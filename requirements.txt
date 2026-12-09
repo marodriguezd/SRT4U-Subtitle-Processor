@@ -1,5 +1,7 @@
 # Exact mirror of [project].dependencies in pyproject.toml (a drift fails CI).
-# 6.6.1 is the verified minimum, <6.12 skips unverified minors; the
+# 6.6.1 is the verified minimum, <6.13 skips unverified minors; the
 # compat-min-pyqt6 job greps the bound here and revalidates it alone.
-PyQt6>=6.6.1,<6.12
+# 6.12.1 (Qt 6.12.0) verified 2026-12-09: full suite green, see
+# compat-max-pyqt6 job, which revalidates the newest version under the cap.
+PyQt6>=6.6.1,<6.13
 deep-translator>=1.11.4
