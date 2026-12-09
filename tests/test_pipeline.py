@@ -711,6 +711,27 @@ def test_api_pipeline_job(fakes, api_client):
     )
 
 
+def test_api_pipeline_omitted_form_fields_use_declared_defaults(fakes, api_client):
+    """Omitted boolean Form fields must use their declared defaults.
+
+    FastAPI 0.147 inferred False for omitted booleans, which silently
+    disabled transcription for media input; 0.162.0 restores the declared
+    defaults. Posting a media file with no form fields at all must queue
+    the pipeline (transcribe=True) instead of answering 422.
+    """
+    response = api_client.post(
+        "/api/v1/pipeline",
+        files={"file": ("clip.mp4", b"\x00fakemedia", "video/mp4")},
+        data={},
+    )
+    assert response.status_code == 202
+    job = _wait_job(api_client, response.json()["job_id"])
+    assert job["operation"] == "pipeline"
+    assert job["status"] == "completed"
+    assert job["result"]["success"] is True
+    assert "hola mundo" in job["result"]["output_content"]
+
+
 def test_api_translate_partial_failure_history_records_real_count(fakes, api_client):
     partial_srt = """1
 00:00:01,000 --> 00:00:02,000
