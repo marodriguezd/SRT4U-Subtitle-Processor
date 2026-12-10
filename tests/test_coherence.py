@@ -265,7 +265,7 @@ def test_ci_installs_the_api_extra_for_the_test_suite():
     `ModuleNotFoundError: No module named 'fastapi'` in test_api.py,
     test_pipeline.py and test_transcription.py, and the failure takes down `test`
     and `compat-min-pyqt6`, which in turn skips the three builds and the release.
-    The targeted Python 3.10 job runs the same guards and needs it too.
+    The targeted minimum-Python job runs the same guards and needs it too.
     """
     workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
 

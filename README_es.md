@@ -5,7 +5,7 @@
 # SRT4U - Subtitle Processor
 
 [![Licencia: GPL-3.0-only](https://img.shields.io/badge/Licencia-GPL--3.0--only-blue.svg)](LICENSE)
-[![Python: 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB.svg?logo=python&logoColor=white)](https://python.org)
+[![Python: 3.14+](https://img.shields.io/badge/Python-3.14+-3776AB.svg?logo=python&logoColor=white)](https://python.org)
 [![PyQt6](https://img.shields.io/badge/GUI-PyQt6-41CD52.svg?logo=qt&logoColor=white)](https://pypi.org/project/PyQt6/)
 [![Plataformas](https://img.shields.io/badge/Plataformas-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)]()
 
@@ -54,7 +54,7 @@ Release estable actual: **[v1.0.0](https://github.com/marodriguezd/SRT4U-Subtitl
 ## Instalación y uso
 
 ### Requisitos
-- Python 3.10 o superior
+- Python 3.14 o superior
 - `pip`
 
 ### Ejecutar desde código fuente
