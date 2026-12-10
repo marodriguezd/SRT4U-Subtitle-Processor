@@ -186,7 +186,7 @@ def test_install_contract_base_has_desktop_stack():
     project = _pyproject()["project"]
     base = project["dependencies"]
     assert any(dep.startswith("PyQt6") for dep in base)
-    assert any(dep.startswith("deep-translator") for dep in base)
+    assert not any(dep.startswith("deep-translator") for dep in base)
 
     desktop_alias = project["optional-dependencies"]["desktop"]
     assert {_normalize_requirement(dep) for dep in desktop_alias} == {

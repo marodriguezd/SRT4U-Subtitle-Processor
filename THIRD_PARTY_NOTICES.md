@@ -21,7 +21,6 @@ its official repository), not from memory.
 |---|---|---|---|---|
 | PyQt6 | 6.11.0 (`PyQt6>=6.6.1,<6.12`) | GPL-3.0-only or Riverbank Commercial License (dual-licensed; SRT4U uses the GPL version, consistent with SRT4U's own GPL-3.0-only license; PyQt6 is *not* available under the LGPL) | https://www.riverbankcomputing.com/software/pyqt/ | Riverbank official PyQt6 documentation ("PyQt6 is dual licensed on all platforms under the Riverbank Commercial License and the GPL v3… PyQt6, unlike most of Qt, is not available under the LGPL") and PyPI metadata for PyQt6 6.11.0 (`license_expression: GPL-3.0-only`) |
 | Qt 6 (bundled via the `PyQt6-Qt6` wheel) | 6.11.2 (`PyQt6-Qt6>=6.11.0,<6.12.0`, pulled in by PyQt6 6.11.0) | LGPL-3.0 (open-source modules; some optional Qt modules are GPL-3.0-only or commercial — SRT4U only uses the standard Widgets/Gui/Core modules) | https://www.qt.io/ and https://doc.qt.io/qt-6/licensing.html | The Qt Company's official licensing pages (Qt available under commercial licenses or LGPLv3/GPLv3; Qt documentation's LGPL page: "Qt is available under the GNU Lesser General Public License version 3") and PyPI metadata for PyQt6-Qt6 6.11.2 (`license: LGPL v3`) |
-| deep-translator | 1.11.4 (`deep-translator>=1.11.4`) | MIT | https://github.com/nidhaloff/deep_translator | PyPI metadata for deep-translator 1.11.4 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
 | faster-whisper | 1.2.1 (`faster-whisper>=1.0`, `[transcription]` extra) | MIT | https://github.com/SYSTRAN/faster-whisper | PyPI metadata for faster-whisper 1.2.1 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
 | CTranslate2 (runtime dependency of faster-whisper) | 4.9.2 (`ctranslate2>=4.0,<5`, required by faster-whisper 1.2.1) | MIT | https://github.com/OpenNMT/CTranslate2 and https://opennmt.net | PyPI metadata for ctranslate2 4.9.2 (`license: MIT`) |
 | FastAPI | 0.146.0 (`fastapi>=0.115,<0.147`, `[api]` extra) | MIT | https://github.com/fastapi/fastapi and https://fastapi.tiangolo.com/ | PyPI metadata for fastapi 0.146.0 (`license_expression: MIT`) |
@@ -71,7 +70,7 @@ is deliberately recorded here as NOT DETERMINED rather than guessed:
 ## Scope notes
 
 - Optional extras change what is installed: the base install contains only
-  PyQt6/Qt and deep-translator; FastAPI, uvicorn, python-multipart and
+  PyQt6/Qt only; FastAPI, uvicorn, python-multipart and
   httpx arrive with `.[api]`, and faster-whisper/CTranslate2 with
   `.[transcription]`. The packaged CI builds install the base stack plus
   PyInstaller and bundle the FFmpeg binary above.
