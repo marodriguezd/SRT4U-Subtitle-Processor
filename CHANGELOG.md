@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **End-to-end media pipeline**: new `MediaPipeline` orchestrator (`PipelineConfig` validated up front, `PipelineResult` with per-stage status/durations, `failed_stage`, `errors`/`warnings`, JSON-safe) chaining transcription/parse → cleaning → analytics → QA → optional translation → final analytics/QA → SRT/VTT export → optional burn-in, reusing `TranscriptionService`, `SubtitleService`, `TranslationService`, and the `VideoBurnerService` recipe (headless `run_burn_in_sync` with real ffmpeg progress since `BurnInWorker` is Qt-bound) with zero duplicated domain logic. `srt4u pipeline` CLI (stage table or `--stats-json`, `--db/--no-history`), `POST /api/v1/pipeline` as a `JobManager` job, and a Pipeline page in the desktop UI (real stages in `ProgressModal`, cooperative cancel, result reuse). Strict QA gates with existing `strict_passed` semantics; translation keeps provider/fallback/retries/`TranslationMetrics`; one main `operation='pipeline'` history row (no texts, media, keys, or secrets). 20 fake-backend tests; see `docs/pipeline.md`.
 - **Hardening / release candidate**: full audit with no new product features — fixed queued-cancel temp leaks (`JobManager.submit(..., on_drop=...)` wired in all upload routes), pipeline API no longer writes/leaks server temp paths (sibling export temp, `output_subtitle: null`, history records the original filename), ffmpeg stderr captured to server logs (generic client message), history API accepts `transcription`/`pipeline` operations like the CLI, `dev` extra in pyproject, and FULL-build guidance in `build_exe.bat`. Verified: base imports without PyQt6/extras (wheel proof), no secrets in logs/errors, cycle-safe fallbacks, bounded retries, SQLite v1→v2, 13 OpenAPI paths. Docs: quickstart + extras + `docs/tech-debt.md`. 360+ tests green with `-m "not network"`; Ruff and format green.
 
+- **Dependency lockfile + SBOM**: `uv.lock` pins every dependency (base,
+  `api`, `transcription`, `dev` extras and the new `build` group) with SHA-256
+  hashes for all platforms; CI installs from it (`uv sync --locked`) and the
+  release publishes a CycloneDX SBOM (`sbom.cdx.json`) next to the checksums.
+  PyInstaller 6.22.3 and Pillow 12.0.0 are pinned in the `build` dependency
+  group. See `docs/dependency-locking.md`.
+
+### Changed
+- **PyQt6 support range raised to `<6.13`**: PyQt6 6.12.1 (Qt 6.12.0) verified with the full deterministic suite green (766 passed, 26 skipped, 3 deselected, ~82% coverage). New `compat-max-pyqt6` CI job installs the newest PyQt6 under the cap and runs the suite against it, so the upper bound can no longer rot silently; it gates the release job like `compat-min-pyqt6`.
+
 ## [1.0.0] - 2026-10-18
 
 Consolidated major release of SRT4U Subtitle Processor.
