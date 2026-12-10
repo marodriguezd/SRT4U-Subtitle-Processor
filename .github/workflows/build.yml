@@ -138,6 +138,77 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests/ -q -m "not network"
 
+  # The upper bound is only a promise while something verifies it: this job
+  # installs the newest PyQt6 under the cap from requirements.txt and runs
+  # the suite against it, so a breaking new minor fails here instead of
+  # silently excluding itself from every install. It is a `needs`
+  # prerequisite of the release job, like compat-min-pyqt6.
+  compat-max-pyqt6:
+    name: Compatibility (maximum PyQt6)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 ffmpeg
+
+      - name: Resolve the PyQt6 upper bound from requirements.txt
+        id: max
+        run: |
+          CAP=$(grep -oP 'PyQt6>=[0-9]+\.[0-9]+\.[0-9]+,<\K[0-9]+\.[0-9]+' requirements.txt)
+          if [ -z "$CAP" ]; then
+            echo "PyQt6 upper bound not found in requirements.txt"
+            exit 1
+          fi
+          MAJOR="${CAP%%.*}"
+          PREV_MINOR=$(( ${CAP##*.} - 1 ))
+          MAX_MINOR="${MAJOR}.${PREV_MINOR}"
+          echo "cap=$CAP" >> "$GITHUB_OUTPUT"
+          echo "minor=$MAX_MINOR" >> "$GITHUB_OUTPUT"
+          echo "Declared PyQt6 cap <${CAP} (newest verified minor ${MAX_MINOR}.x)"
+
+      - name: Install the newest stack under the cap
+        run: |
+          python -m pip install --upgrade pip
+          # `.[api]` for the same reason as the test job; PyQt6 stays inside
+          # the cap through the version range, which the next step verifies.
+          pip install "PyQt6>=${{ steps.max.outputs.minor }},<${{ steps.max.outputs.cap }}" "PyQt6-Qt6>=${{ steps.max.outputs.minor }},<${{ steps.max.outputs.cap }}" pytest ".[api]"
+
+      - name: Verify that the installed version is under the cap
+        env:
+          MAX_PYQT6_MINOR: ${{ steps.max.outputs.minor }}
+          MAX_PYQT6_CAP: ${{ steps.max.outputs.cap }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+
+          from PyQt6.QtCore import PYQT_VERSION_STR, QT_VERSION_STR
+
+          minor = os.environ["MAX_PYQT6_MINOR"]
+          cap = tuple(int(p) for p in os.environ["MAX_PYQT6_CAP"].split("."))
+          installed = tuple(int(p) for p in PYQT_VERSION_STR.split("."))
+          print(f"PyQt6 {PYQT_VERSION_STR} / Qt {QT_VERSION_STR} (cap <{'.'.join(map(str, cap))})")
+          if not PYQT_VERSION_STR.startswith(minor + "."):
+              sys.exit(f"ERROR: expected newest PyQt6 {minor}.x but installed {PYQT_VERSION_STR}")
+          if installed >= cap:
+              sys.exit(f"ERROR: installed PyQt6 {PYQT_VERSION_STR} is at or above the cap")
+          PY
+
+      - name: Run the test suite against the maximum PyQt6
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest tests/ -q -m "not network"
+
   # Guards for the declared `>=3.10` floor: `tomllib` is 3.11+ stdlib, so 3.10
   # installs `tomli` from [dev] and tests/_toml_compat.py selects it.
   compat-min-python:
@@ -171,7 +242,7 @@ jobs:
 
   build-windows:
     name: Build Windows (.exe)
-    needs: [test, compat-min-pyqt6, compat-min-python]
+    needs: [test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -237,7 +308,7 @@ jobs:
 
   build-linux:
     name: Build Linux (.AppImage)
-    needs: [test, compat-min-pyqt6, compat-min-python]
+    needs: [test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -370,7 +441,7 @@ jobs:
 
   build-macos:
     name: Build macOS (.dmg)
-    needs: [test, compat-min-pyqt6, compat-min-python]
+    needs: [test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -440,7 +511,7 @@ jobs:
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-windows, build-linux, build-macos, test, compat-min-pyqt6, compat-min-python]
+    needs: [build-windows, build-linux, build-macos, test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
     runs-on: ubuntu-latest
     # The only writer to the repo: every other job runs on
     # `contents: read`, so a compromised test or build cannot publish.
