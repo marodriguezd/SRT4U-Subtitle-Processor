@@ -52,6 +52,38 @@ WHISPER_MODELS = {
     "turbo": ("~1.6 GB", "fast with good quality"),
 }
 
+#: Model -> Hugging Face repository that faster-whisper resolves the size
+#: name to (see ``faster_whisper.utils._MODELS``). ``turbo`` is the one
+#: exception to the Systran namespace: it resolves to the mobiuslabsgmbh
+#: repository (now also shown as dropbox-dash on the Hub).
+WHISPER_MODEL_REPOS = {
+    "tiny": "Systran/faster-whisper-tiny",
+    "base": "Systran/faster-whisper-base",
+    "small": "Systran/faster-whisper-small",
+    "medium": "Systran/faster-whisper-medium",
+    "large-v3": "Systran/faster-whisper-large-v3",
+    "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+}
+
+#: Model -> pinned Hugging Face revision (commit SHA of the repository
+#: HEAD, verified against the Hub API at https://huggingface.co/api/models/
+#: on 2026-12-10). Passing the size name alone would download whatever
+#: ``main`` points to at download time; the pin makes the one-time download
+#: reproducible and auditable.
+WHISPER_MODEL_REVISIONS = {
+    "tiny": "d90ca5fe260221311c53c58e660288d3deb8d356",
+    "base": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+    "small": "536b0662742c02347bc0e980a01041f333bce120",
+    "medium": "08e178d48790749d25932bbc082711ddcfdfbc4f",
+    "large-v3": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+    "turbo": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+}
+
+
+def model_revision(model: str) -> Optional[str]:
+    """Return the pinned Hugging Face revision for ``model``, if any."""
+    return WHISPER_MODEL_REVISIONS.get(model)
+
 
 def _load_faster_whisper():
     try:
@@ -121,6 +153,7 @@ class WhisperProvider(TranscriptionProvider):
                 device=device,
                 compute_type="int8" if device == "cpu" else "float16",
                 download_root=os.environ.get("SRT4U_WHISPER_MODEL_DIR") or None,
+                revision=model_revision(config.model),
             )
         except Exception as exc:
             if (
@@ -139,6 +172,7 @@ class WhisperProvider(TranscriptionProvider):
                         device="cpu",
                         compute_type="int8",
                         download_root=os.environ.get("SRT4U_WHISPER_MODEL_DIR") or None,
+                        revision=model_revision(config.model),
                     )
                 except Exception as cpu_exc:
                     raise _normalize_error(cpu_exc, config.model) from cpu_exc

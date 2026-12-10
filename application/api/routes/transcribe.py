@@ -19,6 +19,9 @@ TRANSCRIBE_MAX_BYTES = 500 * 1024 * 1024
 _transcribe_note = (
     "Local Whisper transcription can take time: queues a local job "
     "polled at /jobs/{id}. Requires the 'transcription' optional extra. "
+    "The 202 response announces the requested model and its approximate "
+    "one-time download size (model/model_size) before any download; the "
+    "model is downloaded once from Hugging Face if it is not cached. "
     "User media is never sent to external services."
 )
 
@@ -126,4 +129,7 @@ async def transcribe(
     except Exception:
         remove_temp(tmp_path)
         raise
-    return JobCreatedResponse(job_id=job_id, status="queued")
+    model_size, _description = WHISPER_MODELS[model]
+    return JobCreatedResponse(
+        job_id=job_id, status="queued", model=model, model_size=model_size
+    )

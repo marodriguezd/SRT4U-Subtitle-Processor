@@ -408,6 +408,50 @@ def test_api_transcribe_job_lifecycle(fake_registry, api_client):
     assert job["result"]["metrics"]["segment_count"] == 3
 
 
+def test_api_transcribe_announces_model_and_download_size(fake_registry, api_client):
+    """The 202 response must name the model and its size before any download."""
+    from application.services.transcription_whisper import WHISPER_MODELS
+
+    response = api_client.post(
+        "/api/v1/transcribe",
+        files={"file": ("clip.mp4", b"\x00fakemedia", "video/mp4")},
+        data={"model": "small", "language": "es", "output_format": "srt"},
+    )
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["model"] == "small"
+    assert payload["model_size"] == WHISPER_MODELS["small"][0]
+    assert payload["model_size"] == "~465 MB"
+    job = _wait_job(api_client, payload["job_id"])
+    assert job["status"] == "completed"
+
+
+def test_whisper_models_have_pinned_huggingface_revisions():
+    """Every catalogue model must resolve to a repo at a pinned revision."""
+    import re
+
+    from application.services.transcription_whisper import (
+        WHISPER_MODEL_REPOS,
+        WHISPER_MODEL_REVISIONS,
+        WHISPER_MODELS,
+        model_revision,
+    )
+
+    assert set(WHISPER_MODEL_REPOS) == set(WHISPER_MODELS)
+    assert set(WHISPER_MODEL_REVISIONS) == set(WHISPER_MODELS)
+    for model in WHISPER_MODELS:
+        revision = model_revision(model)
+        assert revision is not None
+        assert re.fullmatch(r"[0-9a-f]{40}", revision), (model, revision)
+    for model in ("tiny", "base", "small", "medium", "large-v3"):
+        assert WHISPER_MODEL_REPOS[model] == f"Systran/faster-whisper-{model}"
+    # faster-whisper resolves the ``turbo`` size name outside Systran.
+    assert (
+        WHISPER_MODEL_REPOS["turbo"] == "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+    )
+    assert model_revision("not-a-model") is None
+
+
 def test_api_transcribe_validation(api_client):
     response = api_client.post(
         "/api/v1/transcribe",
