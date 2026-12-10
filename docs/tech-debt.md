@@ -10,6 +10,11 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
   procesa en el hilo UI; delega en `BatchWorker(QThread)`
   (`application/ui/main_window.py`), con el mismo contrato de cancelación
   cooperativa que `ProcessWorker`.
+- **API analyze/qa síncronas** (antes punto 2): los handlers `async` de
+  `analyze` y `qa` ya no ejecutan el trabajo CPU en el bucle de eventos;
+  lo delegan con `asyncio.to_thread`
+  (`application/api/routes/analyze.py`, `application/api/routes/qa.py`),
+  así que una petición pesada no bloquea el resto de la API (bloque 5).
 - **Overlap QA como warning** (antes punto 10): `passed` tolera los
   solapamientos y `strict` los frena; no es un bug. Cubierto por
   `test_detects_overlap_without_treating_touching_edges_as_overlap`,
@@ -26,8 +31,6 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
 
 ## Deuda aceptada
 
-2. **API analyze/qa síncronas en handlers async**: trabajo CPU acotado por el
-   tope de 5 MB; sin necesidad demostrada de `to_thread`.
 3. **PyQt6 en `i18n_service` y `video_burner_service`**: import a nivel de
    módulo. CLI de procesamiento subtitle no crea una aplicación Qt, pero no se
    garantiza que todos los módulos de servicios/API/pipeline importen sin Qt.

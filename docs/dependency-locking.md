@@ -22,20 +22,19 @@ The lockfile is `uv.lock`, generated with [uv](https://docs.astral.sh/uv/)
 rejected: it resolves for the **host platform only**, so a lock generated on
 Linux would pin Linux-only wheel hashes and break the Windows/macOS builds
 that install from it. `uv lock` produces one **universal** lock with the
-hashes for all platforms (Windows/macOS/Linux, x86_64/arm64) and all
-supported Python versions (3.10–3.12 forks), and it reads the extras and
+hashes for all platforms (Windows/macOS/Linux, x86_64/arm64) and the
+supported Python range (the floor is >=3.14), and it reads the extras and
 dependency groups straight from `pyproject.toml` — no extra `requirements.in`
 files.
 
 ## Regenerating the lock
 
 After **any** change to `pyproject.toml` dependencies, extras, or the build
-group (including the FastAPI bump in branch 1a and the PyQt6 work in branch
-1c — both must regenerate the lock in their own branch and resolve the
-conflict by regenerating, never by hand-editing `uv.lock`):
+group (resolve any conflict by regenerating, never by hand-editing
+`uv.lock`):
 
 ```bash
-uv lock --python 3.11   # resolution target matches CI (Python 3.11)
+uv lock --python 3.14   # resolution target matches CI (Python 3.14)
 uv lock --check         # fails when the lock is stale
 ```
 
@@ -66,9 +65,10 @@ The three build jobs install them with
 venv (`uv run --no-sync --frozen pyinstaller …`); no build job installs an
 unpinned tool anymore.
 
-Pillow stays at 12.0.0 (not 13.x): Pillow 13 requires Python >=3.11 and the
-project floor is >=3.10, so 12.0.0 is the newest release supporting the floor.
-When the floor rises to 3.11, Pillow can move to 13.
+Pillow stays at 12.0.0 for now. Pillow 13 requires Python >=3.11 and the
+project floor has risen to >=3.14, so the old blocker is gone; the pin
+simply stays at the locked, verified 12.0.0 until it is deliberately
+raised and the lock regenerated.
 
 ## SBOM (CycloneDX, per release)
 
