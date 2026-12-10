@@ -1,7 +1,8 @@
 @echo off
 REM SRT4U - local Windows build (BASE variant: GUI + CLI).
 REM Same recipe as the "Build Windows (.exe)" job in build.yml; keep both in
-REM sync. Bundles application, assets, LICENSE and a 64-bit static ffmpeg.exe
+REM sync. Bundles application, assets, LICENSE, THIRD_PARTY_NOTICES.md and a
+REM 64-bit static ffmpeg.exe
 REM from .\bin\ (eugeneware/ffmpeg-static, see FFMPEG_VERSION in the workflow).
 
 if not exist "bin\ffmpeg.exe" (
@@ -30,6 +31,7 @@ pyinstaller --noconsole --onefile --name "SRT4U" ^
 --add-data "application;application" ^
 --add-data "assets;assets" ^
 --add-data "LICENSE;." ^
+--add-data "THIRD_PARTY_NOTICES.md;." ^
 --add-binary "bin\ffmpeg.exe;." ^
 --icon "assets\icon.ico" ^
 main.py

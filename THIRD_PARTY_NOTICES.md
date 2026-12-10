@@ -1,0 +1,82 @@
+# Third-Party Notices
+
+SRT4U Subtitle Processor is licensed under GPL-3.0-only (see `LICENSE`).
+It uses, bundles, or is built with the third-party components listed below.
+This file is shipped inside every packaged binary (added to the PyInstaller
+`--add-data` list next to `LICENSE` in `.github/workflows/build.yml` and in
+`build_exe.bat`).
+
+Versions are the ones the project's declared constraints in
+`pyproject.toml` / `requirements.txt` resolve to on PyPI as of
+**2026-12-10** (no lockfile exists yet, so a later install may resolve a
+newer version inside the same declared range; the license of each
+component must be re-checked when a constraint changes). Each license was
+verified against the source cited in the "Verified at" column (the
+project's official site, its PyPI metadata for the resolved version, or
+its official repository), not from memory.
+
+## Components
+
+| Component | Version (resolved 2026-12-10) | License | Origin | Verified at |
+|---|---|---|---|---|
+| PyQt6 | 6.11.0 (`PyQt6>=6.6.1,<6.12`) | GPL-3.0-only or Riverbank Commercial License (dual-licensed; SRT4U uses the GPL version, consistent with SRT4U's own GPL-3.0-only license; PyQt6 is *not* available under the LGPL) | https://www.riverbankcomputing.com/software/pyqt/ | Riverbank official PyQt6 documentation ("PyQt6 is dual licensed on all platforms under the Riverbank Commercial License and the GPL v3… PyQt6, unlike most of Qt, is not available under the LGPL") and PyPI metadata for PyQt6 6.11.0 (`license_expression: GPL-3.0-only`) |
+| Qt 6 (bundled via the `PyQt6-Qt6` wheel) | 6.11.2 (`PyQt6-Qt6>=6.11.0,<6.12.0`, pulled in by PyQt6 6.11.0) | LGPL-3.0 (open-source modules; some optional Qt modules are GPL-3.0-only or commercial — SRT4U only uses the standard Widgets/Gui/Core modules) | https://www.qt.io/ and https://doc.qt.io/qt-6/licensing.html | The Qt Company's official licensing pages (Qt available under commercial licenses or LGPLv3/GPLv3; Qt documentation's LGPL page: "Qt is available under the GNU Lesser General Public License version 3") and PyPI metadata for PyQt6-Qt6 6.11.2 (`license: LGPL v3`) |
+| deep-translator | 1.11.4 (`deep-translator>=1.11.4`) | MIT | https://github.com/nidhaloff/deep_translator | PyPI metadata for deep-translator 1.11.4 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
+| faster-whisper | 1.2.1 (`faster-whisper>=1.0`, `[transcription]` extra) | MIT | https://github.com/SYSTRAN/faster-whisper | PyPI metadata for faster-whisper 1.2.1 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
+| CTranslate2 (runtime dependency of faster-whisper) | 4.9.2 (`ctranslate2>=4.0,<5`, required by faster-whisper 1.2.1) | MIT | https://github.com/OpenNMT/CTranslate2 and https://opennmt.net | PyPI metadata for ctranslate2 4.9.2 (`license: MIT`) |
+| FastAPI | 0.146.0 (`fastapi>=0.115,<0.147`, `[api]` extra) | MIT | https://github.com/fastapi/fastapi and https://fastapi.tiangolo.com/ | PyPI metadata for fastapi 0.146.0 (`license_expression: MIT`) |
+| uvicorn | 0.56.0 (`uvicorn>=0.30`, `[api]` extra) | BSD-3-Clause | https://github.com/Kludex/uvicorn and https://uvicorn.dev/ | PyPI metadata for uvicorn 0.56.0 (`license_expression: BSD-3-Clause`) |
+| python-multipart | 0.0.34 (`python-multipart>=0.0.18`, `[api]` extra) | Apache-2.0 | https://github.com/Kludex/python-multipart | PyPI metadata for python-multipart 0.0.34 (`license_expression: Apache-2.0`) |
+| httpx | 0.29.0 (`httpx>=0.27`, `[api]`/`[dev]` extras) | BSD-3-Clause | https://github.com/encode/httpx and https://www.python-httpx.org | PyPI metadata for httpx 0.29.0 (`license_expression: BSD-3-Clause`) |
+| PyInstaller (build tool only; not a runtime dependency) | 6.22.3 (unpinned `pip install pyinstaller` in the build workflow; latest stable on PyPI at verification time) | GPL-2.0-or-later with the PyInstaller exception (bundles generated from your own code may be shipped under any license compatible with your dependencies; a few PyInstaller files are Apache-2.0) | https://pyinstaller.org/ and https://github.com/pyinstaller/pyinstaller | Official PyInstaller documentation, "License" page for 6.22.3 (dual scheme: GPL 2.0 with the bundling exception, Apache-2.0 for a few files, per `COPYING.txt`) and its PyPI metadata |
+| FFmpeg (static binary bundled in the packaged builds) | Publisher release `b6.1.1` (FFmpeg 6.1.1), from `eugeneware/ffmpeg-static` | **NOT DETERMINED — see the risk note below** | https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1 and https://ffmpeg.org/ | See below: the upstream repository and release do not state the effective license of the shipped binaries |
+
+## FFmpeg: license NOT DETERMINED (highest-risk component)
+
+The packaged builds bundle a static FFmpeg executable downloaded from the
+`b6.1.1` release of `eugeneware/ffmpeg-static` (pinned as `FFMPEG_VERSION`
+in `.github/workflows/build.yml`). **The effective license of that binary
+could not be determined from the upstream repository or release**, so it
+is deliberately recorded here as NOT DETERMINED rather than guessed:
+
+- The `ffmpeg-static` repository itself (its `package.json` and GitHub
+  license detection) is declared **GPL-3.0-or-later**, but that declaration
+  covers the wrapper/distribution project; it does not by itself state the
+  build configuration — and therefore the effective license — of the
+  FFmpeg binaries it republishes.
+- Per its own README ("Sources of the binaries"), `ffmpeg-static` does not
+  build FFmpeg itself: the binaries are downloaded from four different
+  third-party builders (Windows: gyan.dev; Linux: johnvansickle.com;
+  macOS: evermeet.cx and osxexperts.net). FFmpeg upstream is LGPL-2.1-or-
+  later by default and becomes GPL (v2 or v3, depending on the enabled
+  components, e.g. libx264) only when built with `--enable-gpl` /
+  `--enable-version3`; which flags each of those builders used for the
+  exact assets in `b6.1.1` is not documented in the `ffmpeg-static`
+  repository or release notes consulted on 2026-12-10.
+- **Risk:** this is the single bundled component whose obligations are
+  unknown. If the binaries turn out to be GPL builds, distributing them
+  requires, among other things, keeping the GPL notices and providing the
+  complete corresponding source code (or a written offer for it) for the
+  exact FFmpeg 6.1.1 build, including its build scripts and enabled
+  libraries. Until the build configuration of each platform asset is
+  confirmed with the respective builder, treat the bundled FFmpeg as
+  potentially GPL and do not claim it is LGPL.
+
+## Whisper models (NOT redistributed)
+
+| Component | License | Origin | Notes |
+|---|---|---|---|
+| OpenAI Whisper model weights (`tiny`, `base`, `small`, `medium`, `large-v3`, `turbo`) | MIT (code and model weights) | https://github.com/openai/whisper | **Not bundled and not redistributed by SRT4U.** Models are downloaded once, on first use and with prior notice to the user, by `faster-whisper` into the user's local cache (`SRT4U_WHISPER_MODEL_DIR` can relocate it). Verified in OpenAI's official repository: "Whisper's code and model weights are released under the MIT License." The converted CTranslate2-format weights served from the Hugging Face Hub for `faster-whisper` derive from those same MIT-licensed weights. |
+
+## Scope notes
+
+- Optional extras change what is installed: the base install contains only
+  PyQt6/Qt and deep-translator; FastAPI, uvicorn, python-multipart and
+  httpx arrive with `.[api]`, and faster-whisper/CTranslate2 with
+  `.[transcription]`. The packaged CI builds install the base stack plus
+  PyInstaller and bundle the FFmpeg binary above.
+- Transitive dependencies of the components above (for example `starlette`
+  and `pydantic` under FastAPI, or `onnxruntime`, `tokenizers`, `av` and
+  `huggingface-hub` under faster-whisper) are not yet listed individually;
+  completing that list requires the lockfile/SBOM work tracked separately.
+- This document is a good-faith inventory, not legal advice.
