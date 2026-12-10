@@ -442,7 +442,7 @@ jobs:
   build-macos:
     name: Build macOS (.dmg)
     needs: [test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -603,4 +603,3 @@ jobs:
           echo "Promoting draft release to public stable release..."
           gh release edit "$TAG" --draft=false
           echo "Release $TAG successfully published as stable."
-
