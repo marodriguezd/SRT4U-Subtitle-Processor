@@ -164,17 +164,12 @@ real-media e2e with `SRT4U_E2E_MEDIA`, the manual `Integration Tests
 `docs/testing.md`; a skipped test is never a pass. Suite redirects
 `ConfigService` to a temp dir; keep it so.
 
-## 9. Installation dependencies (from `pyproject.toml`, Python `>=3.10`)
+## 9. Installation dependencies (from `pyproject.toml`, Python `>=3.14`)
 
 - **base**: `PyQt6` + `deep-translator`; GUI + headless CLI + analytics + QA +
   translation + history + pipeline over subtitle inputs. `requirements.txt` is
   a documented exact mirror of the base dependency list; a coherence test
   prevents silent drift. The CLI does not create a Qt application.
-- **Lockfile**: `uv.lock` is the pinned, hashed record of `pyproject.toml`
-  (all extras + the `build` dependency group, all platforms); CI installs
-  from it (`uv sync --locked`) and the release publishes a CycloneDX SBOM
-  generated from it. Regenerate with `uv lock` after any dependency change —
-  never hand-edit it. See `docs/dependency-locking.md`.
 - **`.[api]`**: FastAPI + uvicorn (`srt4u serve`, default `127.0.0.1:8000`).
 - **`.[transcription]`**: `faster-whisper` (`srt4u transcribe`, media pipeline
   input). Models (`tiny/base/small/medium/large-v3/turbo`, default `small`)

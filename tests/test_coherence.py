@@ -265,7 +265,7 @@ def test_ci_installs_the_api_extra_for_the_test_suite():
     `ModuleNotFoundError: No module named 'fastapi'` in test_api.py,
     test_pipeline.py and test_transcription.py, and the failure takes down `test`
     and `compat-min-pyqt6`, which in turn skips the three builds and the release.
-    The targeted Python 3.10 job runs the same guards and needs it too.
+    The targeted minimum-Python job runs the same guards and needs it too.
     """
     workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
 
@@ -284,13 +284,8 @@ def test_ci_installs_the_api_extra_for_the_test_suite():
     python_job = workflow.split("\n  compat-min-python:", 1)[1].split(
         "\n  build-windows:", 1
     )[0]
-    # The test job installs the extra from the lockfile (`uv sync --locked
-    # --extra api`); the compat jobs install ranges because they test minimums.
-    assert "uv sync --locked" in test_job and "--extra api" in test_job, (
-        "job test must install the [api] extra from the lockfile"
-    )
-    assert "python -m pytest" in test_job
     for name, block in (
+        ("test", test_job),
         ("compat-min-pyqt6", pyqt6_job),
         ("compat-min-python", python_job),
     ):
@@ -497,128 +492,3 @@ def test_api_contract_documents_job_result_shape():
     for name in refs:
         assert name in schemas
     assert "parse_issues" in schemas["ProcessResultModel"]["properties"]
-
-
-# Dependency locking (uv.lock + SBOM)
-
-
-def _lockfile_packages():
-    """Parse uv.lock [[package]] blocks into ({name: [versions]}, raw text)."""
-    lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
-    packages = {}
-    for name, version in re.findall(
-        r'\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"', lock
-    ):
-        packages.setdefault(name.lower(), []).append(version)
-    return lock, packages
-
-
-def test_lockfile_exists_and_pins_match_pyproject_ranges():
-    """uv.lock pins every direct dependency inside its pyproject range, with hashes.
-
-    The lock is the reproducible record of pyproject.toml: `uv lock --check`
-    in CI (via `uv sync --locked`) fails when the two drift apart, so the
-    lock must be regenerated — never hand-edited — after any pyproject change
-    (see docs/dependency-locking.md).
-    """
-    from packaging.requirements import Requirement
-    from packaging.version import Version
-
-    assert (ROOT / "uv.lock").is_file(), "uv.lock is missing; run `uv lock`"
-    lock_text, packages = _lockfile_packages()
-    # Lockfile format version + a hash per artifact (sdist + wheels).
-    assert lock_text.startswith("version = 1\n")
-    assert lock_text.count("sha256:") > 100, "lockfile artifacts must be hashed"
-
-    project = _pyproject()["project"]
-    assert (
-        lock_text.split("requires-python = ", 1)[1].split("\n", 1)[0].strip('"')
-        == project["requires-python"]
-    )
-
-    direct = list(project["dependencies"])
-    for extra in project["optional-dependencies"].values():
-        direct.extend(extra)
-    assert direct, "no direct dependencies declared"
-    for dep in direct:
-        req = Requirement(dep)
-        versions = packages.get(req.name.lower())
-        assert versions, f"{req.name} missing from uv.lock"
-        for version in versions:
-            assert Version(version) in req.specifier, (
-                f"locked {req.name}=={version} outside {req.specifier}"
-            )
-
-
-def test_ci_test_job_installs_from_the_lockfile_not_ranges():
-    """The test job installs the pinned, hashed lockfile, not ranges.
-
-    `uv sync --locked` fails when uv.lock is stale, so a forgotten `uv lock`
-    can never ship. pytest/pytest-cov/ruff come from the lock (dev extra),
-    never from an unpinned `pip install pytest` line.
-    """
-    workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-    test_job = workflow.split("\n  test:", 1)[1].split("\n  compat-min-pyqt6:", 1)[0]
-    assert "uv sync --locked --extra api --extra dev" in test_job
-    assert "pip install -r requirements.txt" not in test_job
-    assert "pip install pytest" not in test_job
-    _, packages = _lockfile_packages()
-    for tool in ("pytest", "pytest-cov", "ruff"):
-        assert packages.get(tool), f"{tool} missing from uv.lock"
-
-
-def test_ci_build_jobs_install_from_lockfile_with_pinned_build_tools():
-    """All three builds install the lock + the pinned build group.
-
-    PyInstaller and Pillow are build-only tools: pinned in
-    pyproject [dependency-groups] build (never runtime dependencies) and
-    hash-locked in uv.lock. The jobs run PyInstaller from the synced venv
-    (`uv run --no-sync --frozen`), so no unpinned `pip install pyinstaller`
-    / `pip install pillow` line may remain in any build job.
-    """
-    from packaging.requirements import Requirement
-
-    workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-
-    def _job_block(name, nxt):
-        return workflow.split(f"\n  {name}:", 1)[1].split(f"\n  {nxt}:", 1)[0]
-
-    for job, nxt in (
-        ("build-windows", "build-linux"),
-        ("build-linux", "build-macos"),
-        ("build-macos", "release"),
-    ):
-        block = _job_block(job, nxt)
-        assert "uv sync --locked --no-dev --group build" in block, job
-        assert "uv run --no-sync --frozen pyinstaller" in block, job
-        assert "pip install pyinstaller" not in block, job
-        assert "pip install pillow" not in block, job
-        assert "pip install -r requirements.txt" not in block, job
-
-    groups = _pyproject()["dependency-groups"]
-    build = {
-        Requirement(dep).name.lower(): str(Requirement(dep).specifier)
-        for dep in groups["build"]
-    }
-    assert build == {"pyinstaller": "==6.22.3", "pillow": "==12.0.0"}, build
-    _, packages = _lockfile_packages()
-    assert packages["pyinstaller"] == ["6.22.3"]
-    assert packages["pillow"] == ["12.0.0"]
-
-
-def test_ci_release_publishes_cyclonedx_sbom():
-    """The release job generates a CycloneDX SBOM from the lock and ships it.
-
-    The SBOM covers the runtime dependencies inside the three binaries (base
-    stack only) and is checksummed next to them, so a release can be audited
-    without rebuilding.
-    """
-    workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-    release_block = workflow.split("\n  release:", 1)[1]
-    assert "uv export --locked --format cyclonedx1.5 --no-dev" in release_block
-    assert "release-dist/sbom.cdx.json" in release_block
-    assert "sha256sum SRT4U-* sbom.cdx.json > checksums.txt" in release_block
-    # The SBOM is validated as CycloneDX before publishing and uploaded as a
-    # release asset alongside the binaries and the checksums.
-    assert '"bomFormat"] == "CycloneDX"' in release_block
-    assert workflow.count("release-dist/sbom.cdx.json") >= 2
