@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **PyQt6 support range raised to `<6.13`**: PyQt6 6.12.1 (Qt 6.12.0) verified with the full deterministic suite green (766 passed, 26 skipped, 3 deselected, ~82% coverage). New `compat-max-pyqt6` CI job installs the newest PyQt6 under the cap and runs the suite against it, so the upper bound can no longer rot silently; it gates the release job like `compat-min-pyqt6`.
 
+### Security
+- **FastAPI floor raised to `>=0.163.2`**: GHSA-f56c-v883-vx8r (quadratic-cost request-parameter parsing, a denial-of-service vector in the optional local API) affected FastAPI >=0.123.2,<0.163.2; `uv.lock` now resolves FastAPI 0.166.0. The documented 500 MB upload cap is unchanged: it is enforced by the app's own streaming guard, and multi-MB uploads were re-verified against the new version.
+
 ## [1.0.0] - 2026-10-18
 
 Consolidated major release of SRT4U Subtitle Processor.
