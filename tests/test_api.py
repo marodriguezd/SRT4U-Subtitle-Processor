@@ -130,6 +130,47 @@ def test_translate_job_lifecycle(client, mock_provider):
     assert "sk-" not in json.dumps(job)
 
 
+def test_translate_job_surfaces_provider_fallback_in_metrics(client, monkeypatch):
+    """Block 4a: a fallback (default ollama -> google) is visible via the API."""
+
+    class FailingProvider(TranslationProvider):
+        name = "ollama"
+        model = "local-model"
+
+        def translate(self, text, source_language, target_language, *, context=None):
+            raise RuntimeError("local backend down")
+
+        def translate_detailed(
+            self, text, source_language, target_language, *, context=None
+        ):
+            raise RuntimeError("local backend down")
+
+    providers = {"ollama": FailingProvider(), "google": FakeProvider()}
+    monkeypatch.setattr(
+        ProviderRegistry,
+        "get",
+        lambda name, config_service=None: providers[name],
+    )
+    response = _upload(
+        client,
+        path="/api/v1/translate",
+        source_language="en",
+        target_language="es",
+        provider="ollama",
+    )
+    assert response.status_code == 202
+    job = _wait_job(client, response.json()["job_id"])
+    assert job["status"] == "completed"
+    metrics = job["result"]["metrics"]
+    assert metrics["requested_provider"] == "ollama"
+    assert metrics["provider"] == "google"
+    assert metrics["fallback_used"] is True
+    assert metrics["fallback_notice"] == (
+        "Provider fallback used: requested 'ollama' but the translation "
+        "was provided by 'google'."
+    )
+
+
 def test_translate_job_preserves_legacy_encoded_subtitle(client, monkeypatch):
     """B1: the translate job decodes the upload like the rest of the product.
 
