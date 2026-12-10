@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dependency floors raised (CVE fixes)**: the `api` extra now requires
   FastAPI `>=0.162` and `python-multipart >=0.0.30`,
   closing CVE-2026-42561 and CVE-2026-53537 in multipart parsing.
+- **FastAPI floor raised to `>=0.163.2`**: GHSA-f56c-v883-vx8r (quadratic-cost request-parameter parsing, a denial-of-service vector in the optional local API) affected FastAPI >=0.123.2,<0.163.2; `uv.lock` now resolves FastAPI 0.166.0. The documented 500 MB upload cap is unchanged: it is enforced by the app's own streaming guard, and multi-MB uploads were re-verified against the new version.
 
 ## [1.0.0] - 2026-10-18
 
