@@ -11,14 +11,14 @@ requires-python = ">=3.10"
 # Base install is a functional GUI + CLI; requirements.txt mirrors this list
 # exactly and a coherence test fails when the two drift apart.
 dependencies = [
-    "PyQt6>=6.6.1,<6.12",
+    "PyQt6>=6.6.1,<6.13",
     "deep-translator>=1.11.4",
 ]
 
 [project.optional-dependencies]
 # Alias of the base desktop stack; kept so `pip install ".[desktop]"` keeps
 # working for existing scripts and docs.
-desktop = ["PyQt6>=6.6.1,<6.12", "deep-translator>=1.11.4"]
+desktop = ["PyQt6>=6.6.1,<6.13", "deep-translator>=1.11.4"]
 # fastapi 0.147 stopped applying Form defaults to omitted booleans, which
 # silently disables pipeline transcription/cleaning/QA; 0.162.0 restores the
 # declared defaults (FastAPI release notes 0.162.0, PR #16605).
