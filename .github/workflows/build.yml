@@ -39,38 +39,48 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
-          cache: 'pip'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # Pinned to the uv release verified locally when the lock was cut;
+          # bump together with the lockfile regeneration (see
+          # docs/dependency-locking.md).
+          version: "0.13.13"
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 ffmpeg
 
-      - name: Install Python dependencies
+      - name: Install Python dependencies from the lockfile
         run: |
-          python -m pip install --upgrade pip
+          # uv.lock is the pinned, hashed record of pyproject.toml (see
+          # docs/dependency-locking.md). `--locked` fails the job if the lock
+          # is stale, so a forgotten `uv lock` can never ship. The base
+          # ranges stay in requirements.txt for the compat jobs below, which
+          # deliberately test the declared minimums, not the lock.
           # `.[api]` is mandatory: three test modules import fastapi at module
           # level, so without it collection fails and no build or release runs.
-          pip install -r requirements.txt ".[api]"
-          pip install pytest pytest-cov ruff==0.16.9
+          uv sync --locked --extra api --extra dev
 
       - name: "Lint with ruff (ruff.toml: F,E7,E9,B)"
-        run: ruff check application main.py conftest.py tests tools
+        run: .venv/bin/ruff check application main.py conftest.py tests tools
 
       - name: Check formatting with ruff format
-        run: ruff format --check application main.py conftest.py tests tools
+        run: .venv/bin/ruff format --check application main.py conftest.py tests tools
 
       - name: Run screenshot tool smoke test
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest tests/test_screenshot_tool.py -v
+        run: .venv/bin/python -m pytest tests/test_screenshot_tool.py -v
 
       - name: Run full deterministic test suite
         env:
           QT_QPA_PLATFORM: offscreen
         # `-m "not network"` keeps the suite deterministic (network tests are
         # opt-in); coverage is enforced by the pyproject floor, never padded.
-        run: python -m pytest tests/ -q -m "not network" --cov=application --cov-report=term-missing --cov-fail-under=62
+        run: .venv/bin/python -m pytest tests/ -q -m "not network" --cov=application --cov-report=term-missing --cov-fail-under=62
 
   # The minimum bound and the Qt runtime both resolve from requirements.txt,
   # so only that file changes when the bound is raised.
@@ -252,13 +262,18 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
-          cache: 'pip'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
+          # Base stack from uv.lock; PyInstaller + Pillow come from the
+          # [dependency-groups] build group, pinned in pyproject.toml and
+          # hash-locked in uv.lock (see docs/dependency-locking.md).
+          uv sync --locked --no-dev --group build
 
       - name: Download Static FFmpeg (Windows)
         run: |
@@ -267,7 +282,7 @@ jobs:
 
       - name: Build executable with PyInstaller
         run: |
-          pyinstaller --noconsole --onefile --name "SRT4U" `
+          uv run --no-sync --frozen pyinstaller --noconsole --onefile --name "SRT4U" `
             --add-data "application;application" `
             --add-data "assets;assets" `
             --add-data "LICENSE;." `
@@ -343,17 +358,21 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
-          cache: 'pip'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
+          # Base stack from uv.lock; PyInstaller + Pillow from the build
+          # group, pinned in pyproject.toml (see docs/dependency-locking.md).
+          uv sync --locked --no-dev --group build
 
       - name: Build with PyInstaller
         run: |
-          pyinstaller --noconsole --onefile --name "SRT4U" \
+          uv run --no-sync --frozen pyinstaller --noconsole --onefile --name "SRT4U" \
             --add-data "application:application" \
             --add-data "assets:assets" \
             --add-data "LICENSE:." \
@@ -451,13 +470,17 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.11'
-          cache: 'pip'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller pillow
+          # Base stack from uv.lock; PyInstaller + Pillow from the build
+          # group, pinned in pyproject.toml (see docs/dependency-locking.md).
+          uv sync --locked --no-dev --group build
 
       - name: Download Static FFmpeg (macOS)
         run: |
@@ -470,7 +493,7 @@ jobs:
 
       - name: Build .app with PyInstaller
         run: |
-          pyinstaller --windowed --name "SRT4U" \
+          uv run --no-sync --frozen pyinstaller --windowed --name "SRT4U" \
             --add-data "application:application" \
             --add-data "assets:assets" \
             --add-data "LICENSE:." \
@@ -521,6 +544,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
       - name: Download all build artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -556,6 +589,30 @@ jobs:
           done
           echo "tag ${TAG} (commit ${EXPECTED_SHA}) verified; versioned artifacts ${VERSION}"
 
+      - name: Generate CycloneDX SBOM from the lockfile
+        run: |
+          set -euo pipefail
+          mkdir -p release-dist
+          # SBOM of the runtime dependencies shipped inside the three
+          # binaries (base stack only: no dev/build extras, no optional
+          # api/transcription extras). Generated from uv.lock, so the SBOM
+          # versions are exactly the ones the builds installed; each
+          # component carries its distribution URLs + SHA-256 hashes.
+          uv export --locked --format cyclonedx1.5 --no-dev \
+            --preview-features sbom-export --quiet \
+            --output-file release-dist/sbom.cdx.json
+          python - <<'PY'
+          import json
+
+          sbom = json.load(open("release-dist/sbom.cdx.json"))
+          assert sbom["bomFormat"] == "CycloneDX", sbom.get("bomFormat")
+          components = sbom["components"]
+          assert components, "SBOM has no components"
+          print(f"SBOM: {len(components)} components, "
+                f"root {sbom['metadata']['component']['name']} "
+                f"{sbom['metadata']['component']['version']}")
+          PY
+
       - name: Prepare Assets & Generate Checksums
         run: |
           mkdir -p release-dist
@@ -564,7 +621,7 @@ jobs:
           cp release-artifacts/SRT4U-Linux-x86_64/SRT4U-Linux-x86_64.tar.gz release-dist/
           cp release-artifacts/SRT4U-macOS/SRT4U-macOS.dmg release-dist/
           cd release-dist
-          sha256sum SRT4U-* > checksums.txt
+          sha256sum SRT4U-* sbom.cdx.json > checksums.txt
           echo "Generated Checksums:"
           cat checksums.txt
 
@@ -580,6 +637,7 @@ jobs:
             release-dist/SRT4U-Linux-x86_64.AppImage
             release-dist/SRT4U-Linux-x86_64.tar.gz
             release-dist/SRT4U-macOS.dmg
+            release-dist/sbom.cdx.json
             release-dist/checksums.txt
 
       - name: Verify Release Assets & Checksums
