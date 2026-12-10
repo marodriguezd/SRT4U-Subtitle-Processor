@@ -6,8 +6,8 @@ lives in `.agents/` (git-ignored, never committed).
 
 ## 1. Project purpose
 
-SRT4U Subtitle Processor (current version **1.0.0**, released as tag
-`v1.0.0`) is a
+SRT4U Subtitle Processor (current version **1.1.0**, released as tag
+`v1.1.0`) is a
 local-first desktop + headless tool to translate, clean, convert, analyze and
 burn-in subtitle files (`.srt`, `.vtt`, `.ass`, `.ssa`, `.txt`), with optional
 local Whisper transcription of audio/video and an end-to-end media pipeline.
@@ -252,7 +252,7 @@ maintained strictly in professional English.
 
 ## 17. Current version
 
-**1.0.0** (published: tag `v1.0.0` → GitHub Release, stable, 2026-10-18).
+**1.1.0** (published: tag `v1.1.0` → GitHub Release, stable, 2026-12-10).
 
 Single source chain: `pyproject.toml` (authoritative) →
 `application/version.py` (`APP_VERSION`) → CLI `--version` → API
