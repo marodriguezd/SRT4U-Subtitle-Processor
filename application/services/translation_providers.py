@@ -116,15 +116,6 @@ def _open(request, timeout: float):
     return _DEFAULT_OPENER.open(request, timeout=timeout)
 
 
-try:
-    from deep_translator import GoogleTranslator
-
-    HAS_DEEP_TRANSLATOR = True
-except ImportError:
-    GoogleTranslator = None
-    HAS_DEEP_TRANSLATOR = False
-
-
 class TranslationProviderError(Exception):
     """Base error exposed to the translation coordinator; never contains credentials."""
 
@@ -271,10 +262,6 @@ class GoogleProvider(TranslationProvider):
 
     def __init__(self, config_service: Optional[ConfigService] = None):
         self.config_service = config_service
-        self._deep_translator_enabled = HAS_DEEP_TRANSLATOR
-
-    def set_deep_translator_enabled(self, enabled: bool) -> None:
-        self._deep_translator_enabled = enabled
 
     def translate(self, text, source_language, target_language, *, context=None):
         src = "auto" if source_language == "auto" else source_language
@@ -286,24 +273,6 @@ class GoogleProvider(TranslationProvider):
         elif len(tl) == 2:
             tl = tl.lower()
         target_language = tl
-        if self._deep_translator_enabled and GoogleTranslator:
-            try:
-                # deep-translator 1.11.4 has no timeout knob (extra kwargs
-                # become URL query params); the 10 s bound below is urllib-only.
-                translated = GoogleTranslator(
-                    source=src, target=target_language
-                ).translate(text)
-                if not isinstance(translated, str) or not translated.strip():
-                    raise ProviderResponseError("Google returned an empty translation")
-                return translated
-            except ProviderResponseError:
-                raise
-            except Exception as exc:
-                logger.debug(
-                    "deep-translator failed (retrying with the urllib fallback): %s",
-                    type(exc).__name__,
-                )
-
         query = urllib.parse.urlencode(
             {"client": "gtx", "sl": src, "tl": target_language, "dt": "t", "q": text}
         )

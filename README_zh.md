@@ -87,8 +87,8 @@ pip install ".[dev]"            # pytest + ruff，供贡献者
 ```
 
 > [!NOTE]
-> 基础安装（`pip install .`）包含 GUI 与 CLI 栈（PyQt6 +
-> `deep-translator`）以及分析、QA、翻译、历史与字幕输入 pipeline。
+> 基础安装（`pip install .`）包含 GUI 与 CLI 栈（PyQt6）
+> 以及分析、QA、翻译、历史与字幕输入 pipeline。
 > `requirements.txt` 为源码 checkout 与 CI 镜像这些基础要求。`[api]`、`[transcription]` 与
 > `[dev]` extra 增加 FastAPI、`faster-whisper` 与开发工具。Whisper
 > 模型不捆绑；首次使用时提前告知后下载（`SRT4U_WHISPER_MODEL_DIR` 可迁移缓存）。
