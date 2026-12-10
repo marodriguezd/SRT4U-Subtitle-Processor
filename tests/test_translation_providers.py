@@ -110,6 +110,49 @@ def test_google_provider_uses_optional_library_and_validates_response(monkeypatc
         provider.translate("Hello", "auto", "es")
 
 
+def test_google_provider_passes_no_unsupported_kwargs_to_deep_translator(monkeypatch):
+    import application.services.translation_providers as providers
+
+    captured = {}
+
+    class RecordingTranslator:
+        def __init__(self, source, target, **kwargs):
+            captured.update(source=source, target=target, kwargs=kwargs)
+
+        def translate(self, text):
+            return "Hola"
+
+    monkeypatch.setattr(providers, "GoogleTranslator", RecordingTranslator)
+    provider = GoogleProvider()
+    provider.set_deep_translator_enabled(True)
+    assert provider.translate("Hello", "auto", "es") == "Hola"
+    # deep-translator 1.11.4 has no timeout parameter; any extra kwarg would
+    # be forwarded as a URL query param, so the provider must pass none.
+    assert captured == {"source": "auto", "target": "es", "kwargs": {}}
+
+
+def test_deep_translator_1_11_4_exposes_no_timeout_parameter():
+    # Pin the verified API surface of the pinned library (1.11.4): neither
+    # the constructor nor translate() accepts a timeout, and a ``timeout``
+    # constructor kwarg silently lands in the request's URL params. If a
+    # future release adds real timeout support this test fails on purpose:
+    # wire the 10 s bound (matching the urllib fallback) into GoogleProvider
+    # and update this pin instead of letting the gap stay invisible.
+    import application.services.translation_providers as providers
+
+    if not providers.HAS_DEEP_TRANSLATOR:
+        pytest.skip("deep-translator is not installed")
+
+    import inspect
+
+    from deep_translator import GoogleTranslator
+
+    assert "timeout" not in inspect.signature(GoogleTranslator.__init__).parameters
+    assert "timeout" not in inspect.signature(GoogleTranslator.translate).parameters
+    translator = GoogleTranslator(source="en", target="es", timeout=10)
+    assert translator._url_params["timeout"] == 10
+
+
 def test_google_provider_urllib_response_and_timeout_classification(monkeypatch):
     import application.services.translation_providers as providers
 
