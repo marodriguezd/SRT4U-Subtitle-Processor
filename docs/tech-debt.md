@@ -6,6 +6,10 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
 
 ## Deuda cerrada (verificada por la suite)
 
+- **Batch page síncrona** (antes punto 1): `_run_batch_processing` ya no
+  procesa en el hilo UI; delega en `BatchWorker(QThread)`
+  (`application/ui/main_window.py`), con el mismo contrato de cancelación
+  cooperativa que `ProcessWorker`.
 - **Overlap QA como warning** (antes punto 10): `passed` tolera los
   solapamientos y `strict` los frena; no es un bug. Cubierto por
   `test_detects_overlap_without_treating_touching_edges_as_overlap`,
@@ -22,9 +26,6 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
 
 ## Deuda aceptada
 
-1. **Batch page síncrona**: `_run_batch_processing` procesa en el hilo UI
-   (bloquea en lotes grandes). Preexistente; transcripción y pipeline usan
-   workers. Migrar a worker cuando haya demanda real.
 2. **API analyze/qa síncronas en handlers async**: trabajo CPU acotado por el
    tope de 5 MB; sin necesidad demostrada de `to_thread`.
 3. **PyQt6 en `i18n_service` y `video_burner_service`**: import a nivel de
@@ -38,7 +39,9 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
    validación local) ejecutan la suite con `-m "not network"`, de modo que
    la suite primaria es determinista y no depende de servicios externos de
    traducción. Los tests marcados `network` requieren ejecución explícita.
-6. **Jobs en memoria**: se pierden al reiniciar. Por diseño local (sin broker).
+6. **Jobs en memoria**: se pierden al reiniciar. Por diseño local (sin
+   broker). Acotados en memoria por los topes de `application/api/jobs.py`
+   (`DEFAULT_MAX_JOBS=200`, `DEFAULT_MAX_QUEUED_JOBS=50`).
 7. **Descarga única del modelo Whisper**: requiere internet la primera vez,
    siempre anunciada con tamaño. Por diseño.
 8. **Cancelación cooperativa**: la etapa de traducción termina su trabajo
@@ -51,17 +54,6 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
     previsualización elegibles, superficies permanentes oscuras, hover
     `#059669`). Sin equivalencia exacta en `Styles`; no se inventan
     constantes de un solo uso.
-12. **FastAPI ceiling at 0.162.5 (Python 3.10 floor)**: the `api` extra pins
-    `fastapi>=0.162,<0.162.6`. 0.162.0 restores the declared defaults for
-    omitted boolean Form fields (the 0.147 regression behind the old
-    `<0.147` cap); 0.162.6 drops Python 3.10, so the ceiling keeps the
-    declared `>=3.10` floor and the compat-min-python CI job on the same
-    FastAPI line. Moving past 0.162.5 requires raising `requires-python`
-    to `>=3.11` (Python 3.10 reached EOL 2026-10-01) — a decision for
-    Miguel. The query/header/form parameter-extraction refactor in 0.163.2
-    is also out of reach until then. python-multipart floor is `>=0.0.30`
-    (CVE-2026-42561 fixed in 0.0.27, CVE-2026-53537/53538/53539 fixed in
-    0.0.30; CVE-2026-53540 needs 0.0.31).
 
 ## Decisiones del hardening final (comprobado, no se toca)
 

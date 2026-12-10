@@ -58,8 +58,12 @@ benchmarks are queryable.
 ## Uploads
 
 Multipart `.srt/.vtt/.ass/.ssa/.txt`, 5 MB cap (413 above), streamed to temp
-files deleted after the request. Full subtitle texts are never stored in
-SQLite (only aggregate metrics + file identity).
+files deleted after the request. Media uploads to `transcribe` and
+`pipeline` have a higher cap of 500 MB (`TRANSCRIBE_MAX_BYTES` in
+`application/api/routes/transcribe.py`; `pipeline` applies the same 500 MB
+limit when the input is audio/video and the 5 MB cap otherwise). Full
+subtitle texts are never stored in SQLite (only aggregate metrics + file
+identity).
 
 ## Errors
 
