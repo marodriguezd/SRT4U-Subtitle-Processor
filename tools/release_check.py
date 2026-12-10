@@ -23,18 +23,8 @@ STABLE_TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
 def project_version(pyproject_path: Path) -> str:
     """Read ``project.version`` from pyproject.toml (stdlib only)."""
-    text = pyproject_path.read_text(encoding="utf-8")
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10: fall back to a scoped regex
-        section = re.search(r"(?ms)^\[project\]$.*?(?=^\[|\Z)", text)
-        source = section.group(0) if section else text
-        match = re.search(r'^version\s*=\s*"([^"]+)"\s*$', source, re.M)
-        if not match:
-            raise SystemExit(
-                "pyproject.toml: no [project].version entry found"
-            ) from None
-        return match.group(1)
+    import tomllib
+
     with pyproject_path.open("rb") as fh:
         return tomllib.load(fh)["project"]["version"]
 
