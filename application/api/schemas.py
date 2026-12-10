@@ -171,6 +171,10 @@ class ProcessResultModel(BaseModel):
 class JobCreatedResponse(BaseModel):
     job_id: str
     status: str = Field(examples=["queued"])
+    # Only set by /transcribe: the requested Whisper model and its
+    # approximate one-time download size, announced before any download.
+    model: Optional[str] = None
+    model_size: Optional[str] = None
 
 
 class JobStatusResponse(BaseModel):
