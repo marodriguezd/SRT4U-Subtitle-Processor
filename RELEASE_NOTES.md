@@ -13,7 +13,7 @@ SRT4U Subtitle Processor 1.0.0 is the initial production release of the local-fi
 
 ## Platform Binaries
 
-Automated GitHub Actions builds produce signed standalone binaries:
+Automated GitHub Actions builds produce standalone binaries, published with SHA-256 checksums (`checksums.txt`):
 - Windows: x64 standalone executable.
 - Linux: x86_64 AppImage and portable tarball.
 - macOS: Apple Silicon (arm64) DMG. Intel x86_64 Macs are not supported.
