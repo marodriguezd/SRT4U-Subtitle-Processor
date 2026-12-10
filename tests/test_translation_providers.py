@@ -132,12 +132,8 @@ def test_google_provider_passes_no_unsupported_kwargs_to_deep_translator(monkeyp
 
 
 def test_deep_translator_1_11_4_exposes_no_timeout_parameter():
-    # Pin the verified API surface of the pinned library (1.11.4): neither
-    # the constructor nor translate() accepts a timeout, and a ``timeout``
-    # constructor kwarg silently lands in the request's URL params. If a
-    # future release adds real timeout support this test fails on purpose:
-    # wire the 10 s bound (matching the urllib fallback) into GoogleProvider
-    # and update this pin instead of letting the gap stay invisible.
+    # Pin deep-translator 1.11.4's API: no timeout anywhere; a ``timeout``
+    # kwarg lands in the URL params. Fails on purpose if that ever changes.
     import application.services.translation_providers as providers
 
     if not providers.HAS_DEEP_TRANSLATOR:
