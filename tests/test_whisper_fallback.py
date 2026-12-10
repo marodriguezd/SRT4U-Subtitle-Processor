@@ -94,6 +94,18 @@ def _config(device="auto", model="tiny"):
     return TranscriptionConfig(model=model, device=device)
 
 
+def test_model_init_passes_pinned_revision(install_fake, media_file):
+    factory = install_fake(_FakeWhisperFactory())
+
+    tw.WhisperProvider().transcribe(media_file, _config("cpu", model="tiny"))
+
+    assert len(factory.calls) == 1
+    model_arg, kwargs = factory.calls[0]
+    assert model_arg == "tiny"
+    assert kwargs["revision"] == tw.WHISPER_MODEL_REVISIONS["tiny"]
+    assert kwargs["revision"] == "d90ca5fe260221311c53c58e660288d3deb8d356"
+
+
 def test_missing_faster_whisper_raises_install_hint(monkeypatch, media_file):
     monkeypatch.setattr(tw, "_load_faster_whisper", lambda: None)
     provider = tw.WhisperProvider()
