@@ -140,6 +140,7 @@ class TranslationMetricsModel(BaseModel):
     error_type: Optional[str] = None
     retry_count: int = 0
     fallback_used: bool = False
+    fallback_notice: Optional[str] = None
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
