@@ -53,8 +53,9 @@ srt4u history --errors-only --json
 srt4u history --stats
 ```
 
-`--db` overrides the database path per command; `process` also accepts
-`--no-history`. See [docs/database.md](database.md).
+`--db` overrides the database path per command; `process`, `transcribe`
+and `pipeline` also accept `--no-history`. See
+[docs/database.md](database.md).
 
 ## JSON pipeline preset
 
