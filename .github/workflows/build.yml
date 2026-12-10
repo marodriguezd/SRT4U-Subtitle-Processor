@@ -603,3 +603,4 @@ jobs:
           echo "Promoting draft release to public stable release..."
           gh release edit "$TAG" --draft=false
           echo "Release $TAG successfully published as stable."
+
