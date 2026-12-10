@@ -288,6 +288,8 @@ class GoogleProvider(TranslationProvider):
         target_language = tl
         if self._deep_translator_enabled and GoogleTranslator:
             try:
+                # deep-translator 1.11.4 has no timeout knob (extra kwargs
+                # become URL query params); the 10 s bound below is urllib-only.
                 translated = GoogleTranslator(
                     source=src, target=target_language
                 ).translate(text)
