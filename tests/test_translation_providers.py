@@ -401,6 +401,83 @@ def test_fallback_error_type_preserves_original_provider_error(monkeypatch):
     assert result.metrics.provider == "primary"
     assert result.metrics.providers_used == ["primary", "backup"]
     assert result.metrics.fallback_used is True
+    # The failed fallback attempt is visible too, naming both providers.
+    assert result.metrics.fallback_notice is not None
+    assert "'primary'" in result.metrics.fallback_notice
+    assert "'backup'" in result.metrics.fallback_notice
+
+
+def test_fallback_activation_is_visible_in_result_and_log(monkeypatch, caplog):
+    """Default policy ollama -> google must never be silent (block 4a).
+
+    Whoever picked a local provider to keep text on their machine must be
+    able to see that another provider actually produced the translation:
+    in the result metrics, in the serialized payload and in the log.
+    """
+    providers = {"ollama": FakeProvider(), "google": FakeProvider()}
+    providers["ollama"].error = ProviderAuthenticationError("ollama unavailable")
+    providers["google"].response = ProviderResponse(
+        "translated by google", model="google-model"
+    )
+    monkeypatch.setattr(
+        ProviderRegistry, "get", lambda name, config_service=None: providers[name]
+    )
+    service = TranslationService(config_service=MemoryConfig())
+    caplog.set_level(logging.WARNING, logger="srt4u")
+    result = service.translate_with_metrics(
+        "very private subtitle text", "es", provider="ollama"
+    )
+
+    assert result.metrics.success is True
+    assert result.metrics.fallback_used is True
+    assert result.metrics.requested_provider == "ollama"
+    assert result.metrics.provider == "google"
+    assert result.metrics.fallback_notice == (
+        "Provider fallback used: requested 'ollama' but the translation "
+        "was provided by 'google'."
+    )
+    payload = json.loads(json.dumps(result.to_dict()))
+    assert payload["metrics"]["fallback_notice"] == result.metrics.fallback_notice
+    assert "Translation fallback activated" in caplog.text
+    assert "requested=ollama" in caplog.text
+    assert "fallback_provider=google" in caplog.text
+    # The notice and the log name providers only, never the user's text.
+    assert "very private subtitle text" not in result.metrics.fallback_notice
+    assert "very private subtitle text" not in caplog.text
+    # Aggregation (subtitle files / API) keeps the notice.
+    aggregated = TranslationMetrics.aggregate(
+        [result.metrics],
+        source_language="auto",
+        target_language="es",
+        number_of_cues=1,
+        characters_input=5,
+        characters_output=len(result.text),
+        words_input=1,
+        words_output=3,
+        duration_ms=result.metrics.duration_ms,
+        success=True,
+        requested_provider="ollama",
+    )
+    assert aggregated.fallback_used is True
+    assert aggregated.fallback_notice == result.metrics.fallback_notice
+
+
+def test_no_fallback_leaves_fallback_notice_none(monkeypatch):
+    provider = FakeProvider()
+    monkeypatch.setattr(
+        ProviderRegistry, "get", lambda name, config_service=None: provider
+    )
+    service = TranslationService(config_service=MemoryConfig(), fallbacks={})
+    result = service.translate_with_metrics("hello", "es", provider="fake")
+    assert result.metrics.success is True
+    assert result.metrics.fallback_used is False
+    assert result.metrics.fallback_notice is None
+
+    provider.error = ProviderAuthenticationError("credentials rejected")
+    failed = service.translate_with_metrics("hello", "es", provider="fake")
+    assert failed.metrics.success is False
+    assert failed.metrics.fallback_used is False
+    assert failed.metrics.fallback_notice is None
 
 
 def test_translation_service_rejects_fallback_cycle():
@@ -413,6 +490,21 @@ def test_translation_service_rejects_fallback_cycle():
     assert result.metrics.success is False
     assert result.metrics.error_type == "configuration"
     assert result.metrics.provider == "primary"
+    # Pre-validation failure: error_message stays None (docs/providers.md).
+    assert result.metrics.error_message is None
+
+
+def test_prevalidation_failure_detail_lives_only_in_the_log(caplog):
+    service = TranslationService(
+        config_service=MemoryConfig(),
+        fallbacks={"primary": ["backup"], "backup": ["primary"]},
+    )
+    caplog.set_level(logging.WARNING, logger="srt4u")
+    result = service.translate_with_metrics("text", "es", provider="primary")
+    assert result.metrics.error_message is None
+    assert "circular" not in json.dumps(result.to_dict())
+    assert "Translation failed before provider execution" in caplog.text
+    assert "circular or repeated fallback" in caplog.text
 
 
 def test_translation_service_normalizes_failure_and_keeps_original(monkeypatch):
@@ -527,6 +619,7 @@ def test_translation_service_rejects_overlong_fallback_chain():
     result = service.translate_with_metrics("text", "es", provider="p0")
     assert result.metrics.success is False
     assert result.metrics.error_type == "configuration"
+    assert result.metrics.error_message is None
 
 
 def test_translation_service_rejects_non_string_text():
@@ -535,6 +628,7 @@ def test_translation_service_rejects_non_string_text():
     assert result.text == "123"
     assert result.metrics.success is False
     assert result.metrics.error_type == "configuration"
+    assert result.metrics.error_message is None
 
 
 def test_translation_metrics_aggregate_partial_tokens_stays_null():
@@ -783,6 +877,7 @@ def test_translation_result_serializes_all_metric_fields(monkeypatch):
         "providers_used",
         "error_message",
         "fallback_error_type",
+        "fallback_notice",
     }
     assert expected <= set(payload["metrics"])
     assert payload["metrics"]["input_tokens"] == 4

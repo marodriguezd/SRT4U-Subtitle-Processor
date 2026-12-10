@@ -53,16 +53,16 @@ El registro es pequeño: `register(name, factory, aliases=...)`, `get(name, conf
 
 El núcleo consume errores de SRT4U: `ProviderConfigurationError`, `ProviderAuthenticationError`, `ProviderRateLimitError`, `ProviderTimeoutError`, `ProviderNetworkError`, `ProviderResponseError` y `ProviderUnknownError`. La categoría está disponible como `error_type` y la política de retry como `retryable`. No se filtran excepciones del SDK ni respuestas HTTP completas hacia logs.
 
-Política de seguridad de `error_message`: en fallos normales de provider, `TranslationMetrics.error_message` permanece `None`; el detalle crudo del backend (que podría contener secretos o contenido) nunca se conserva. La categoría viaja en `error_type` y, cuando hay fallback, el tipo original en `fallback_error_type`. Solo errores internos de validación construidos por el propio coordinador (p. ej. texto no cadena, provider desconocido, fallback circular) pueden llevar un mensaje seguro generado localmente.
+Política de seguridad de `error_message`: en fallos normales de provider, `TranslationMetrics.error_message` permanece `None`; el detalle crudo del backend (que podría contener secretos o contenido) nunca se conserva. La categoría viaja en `error_type` y, cuando hay fallback, el tipo original en `fallback_error_type`. La misma invariante cubre los fallos de validación previa del propio coordinador (p. ej. texto no cadena, provider desconocido, fallback circular): `error_message` también permanece `None` y el detalle seguro generado localmente solo se registra en el log interno.
 
-Los retries son opt-in con `TranslationService(max_retries=N)` y se limitan a errores transitorios/reintentables; el default es cero. Por compatibilidad, el fallback histórico DeepL/OpenAI-compatible → Google se conserva y ahora es explícito en `DEFAULT_FALLBACKS`. Se puede desactivar o cambiar pasando, por ejemplo, `fallbacks={}` o `fallbacks={"openai": ["deepl"]}`. Cada fallback se registra como evento; las métricas contienen provider solicitado, providers usados y `fallback_used`. El fallback puede cambiar el proveedor efectivo y conviene activar `fallbacks={}` cuando se requiera fijar estrictamente una implementación.
+Los retries son opt-in con `TranslationService(max_retries=N)` y se limitan a errores transitorios/reintentables; el default es cero. Por compatibilidad, el fallback histórico DeepL/OpenAI-compatible → Google se conserva y ahora es explícito en `DEFAULT_FALLBACKS`. Se puede desactivar o cambiar pasando, por ejemplo, `fallbacks={}` o `fallbacks={"openai": ["deepl"]}`. Cada fallback se registra como evento; las métricas contienen provider solicitado, providers usados y `fallback_used`. La activación del fallback nunca es silenciosa: además del aviso en el log, las métricas llevan `fallback_notice`, un mensaje legible que nombra el provider solicitado y el efectivo (o los intentados si todos fallan), y la API lo expone en su modelo de métricas de traducción. El fallback puede cambiar el proveedor efectivo y conviene activar `fallbacks={}` cuando se requiera fijar estrictamente una implementación.
 
 ## Métricas
 
 `TranslationResult` contiene el texto y un `TranslationMetrics` serializable con `to_dict()`:
 
 - provider y modelo; idiomas; cues, caracteres y palabras de entrada/salida;
-- duración en milisegundos, éxito, tipo/mensaje de error, retries y fallback;
+- duración en milisegundos, éxito, tipo/mensaje de error, retries y fallback (`fallback_used` y, cuando se activa, el aviso legible `fallback_notice`; `null` si no hubo fallback);
 - tokens de entrada/salida/total cuando el endpoint los devuelve;
 - `estimated_cost`, que permanece `null` hasta que exista un cálculo basado en tarifas fiables.
 

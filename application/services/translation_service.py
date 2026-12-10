@@ -190,8 +190,11 @@ class TranslationService:
         for candidate_position, candidate in enumerate(candidates):
             if candidate_position:
                 fallback_used = True
+                # A fallback reroutes text to a backend the user did not
+                # choose (e.g. local Ollama); it must never be silent.
                 logger.warning(
-                    "Translation fallback: requested=%s provider=%s error_type=%s",
+                    "Translation fallback activated: requested=%s "
+                    "fallback_provider=%s error_type=%s",
                     requested,
                     candidate,
                     original_error.error_type if original_error else "unknown",
@@ -274,6 +277,23 @@ class TranslationService:
                     fallback_error_type = safe_error.error_type
 
         success = last_error is None and bool(translated)
+        fallback_notice = None
+        if fallback_used:
+            if success:
+                fallback_notice = (
+                    f"Provider fallback used: requested '{requested}' but the "
+                    f"translation was provided by '{selected}'."
+                )
+            else:
+                attempted_fallbacks = ", ".join(
+                    f"'{name}'"
+                    for name in (attempted_providers[1:] or list(candidates[1:]))
+                )
+                fallback_notice = (
+                    f"Provider fallback attempted: requested '{requested}' "
+                    f"failed and fallback provider(s) {attempted_fallbacks} "
+                    "did not complete the translation."
+                )
         duration_ms = int((time.perf_counter() - started) * 1000)
         error_type = None
         error_message = None
@@ -310,6 +330,7 @@ class TranslationService:
             providers_used=providers_used or attempted_providers,
             error_message=error_message,
             fallback_error_type=fallback_error_type,
+            fallback_notice=fallback_notice,
         )
         result = TranslationResult(translated, metrics)
         self._set_result(result)
@@ -353,6 +374,15 @@ class TranslationService:
         error,
         requested_provider,
     ):
+        # Invariant (docs/providers.md): ``error_message`` stays ``None`` on
+        # every failure; the safe local detail lives only in the log below.
+        logger.warning(
+            "Translation failed before provider execution: provider=%s "
+            "error_type=%s detail=%s",
+            provider,
+            error.error_type,
+            error,
+        )
         return TranslationResult(
             text,
             TranslationMetrics.for_text(
@@ -368,6 +398,6 @@ class TranslationService:
                 retry_count=error.retry_count,
                 requested_provider=requested_provider,
                 providers_used=[],
-                error_message=str(error),
+                error_message=None,
             ),
         )
