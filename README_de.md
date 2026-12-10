@@ -87,8 +87,8 @@ pip install ".[dev]"            # pytest + ruff für Mitwirkende
 ```
 
 > [!NOTE]
-> Die Basisinstallation (`pip install .`) enthält den GUI- und CLI-Stack (PyQt6 +
-> `deep-translator`) sowie Analytik, QA, Übersetzung, Verlauf und die
+> Die Basisinstallation (`pip install .`) enthält den GUI- und CLI-Stack (PyQt6)
+> sowie Analytik, QA, Übersetzung, Verlauf und die
 > Pipeline für Untertitelinputs. `requirements.txt` spiegelt diese Basis-
 > anforderungen für Source-Checkouts und CI. Die Extras `[api]`, `[transcription]` und
 > `[dev]` fügen FastAPI, `faster-whisper` und Entwicklungswerkzeuge hinzu. Whisper-

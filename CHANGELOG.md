@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tomllib` is stdlib. The FastAPI cap the old floor forced is no longer
   needed.
 
+### Removed
+- **deep-translator dependency**: the Google provider now uses only its
+  own urllib integration (10 s timeout). deep-translator 1.11.4 has been
+  unmaintained since 2023 and offers no timeout, so every Google request
+  is now time-bounded; the base install no longer carries the library
+  (nor its `requests`/`beautifulsoup4` transitives).
+
 ### Security
 - **Dependency floors raised (CVE fixes)**: the `api` extra now requires
   FastAPI `>=0.162` and `python-multipart >=0.0.30`,

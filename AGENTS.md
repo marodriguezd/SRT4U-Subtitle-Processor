@@ -166,7 +166,7 @@ real-media e2e with `SRT4U_E2E_MEDIA`, the manual `Integration Tests
 
 ## 9. Installation dependencies (from `pyproject.toml`, Python `>=3.14`)
 
-- **base**: `PyQt6` + `deep-translator`; GUI + headless CLI + analytics + QA +
+- **base**: `PyQt6`; GUI + headless CLI + analytics + QA +
   translation + history + pipeline over subtitle inputs. `requirements.txt` is
   a documented exact mirror of the base dependency list; a coherence test
   prevents silent drift. The CLI does not create a Qt application.

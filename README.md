@@ -86,8 +86,8 @@ pip install ".[transcription]"  # local Whisper: srt4u transcribe / pipeline med
 pip install ".[dev]"            # pytest + ruff for contributors
 ```
 
-The base install (`pip install .`) includes the GUI and CLI stack (PyQt6 +
-`deep-translator`) as well as analytics, QA, translation, history, and the
+The base install (`pip install .`) includes the GUI and CLI stack (PyQt6)
+as well as analytics, QA, translation, history, and the
 pipeline for subtitle inputs. `requirements.txt` mirrors these base
 requirements for source checkouts and CI. The `[api]`, `[transcription]`, and
 `[dev]` extras add FastAPI, `faster-whisper`, and development tools.
