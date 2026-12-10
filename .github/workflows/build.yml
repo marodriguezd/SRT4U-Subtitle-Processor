@@ -286,6 +286,7 @@ jobs:
             --add-data "application;application" `
             --add-data "assets;assets" `
             --add-data "LICENSE;." `
+            --add-data "THIRD_PARTY_NOTICES.md;." `
             --add-binary "ffmpeg.exe;." `
             --icon "assets/icon.ico" `
             main.py
@@ -376,6 +377,7 @@ jobs:
             --add-data "application:application" \
             --add-data "assets:assets" \
             --add-data "LICENSE:." \
+            --add-data "THIRD_PARTY_NOTICES.md:." \
             --add-binary "ffmpeg:." \
             --icon "assets/icon.ico" \
             main.py
@@ -497,6 +499,7 @@ jobs:
             --add-data "application:application" \
             --add-data "assets:assets" \
             --add-data "LICENSE:." \
+            --add-data "THIRD_PARTY_NOTICES.md:." \
             --add-binary "ffmpeg:." \
             --icon "assets/icon.icns" \
             main.py
