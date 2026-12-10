@@ -34,6 +34,9 @@ class TranslationMetrics:
     providers_used: Optional[list[str]] = None
     error_message: Optional[str] = None
     fallback_error_type: Optional[str] = None
+    # Human-readable notice naming the requested and the effective provider
+    # when a fallback handled (or attempted) the request; None otherwise.
+    fallback_notice: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Return JSON-compatible metrics; unknown token/cost values remain null."""
@@ -58,6 +61,7 @@ class TranslationMetrics:
         error_type: Optional[str] = None,
         error_message: Optional[str] = None,
         fallback_error_type: Optional[str] = None,
+        fallback_notice: Optional[str] = None,
     ) -> "TranslationMetrics":
         runs = list(metrics)
         used_providers = (
@@ -112,6 +116,13 @@ class TranslationMetrics:
             fallback_error_type=(
                 fallback_error_type or (fallback_errors[0] if fallback_errors else None)
             ),
+            fallback_notice=(
+                fallback_notice
+                or next(
+                    (run.fallback_notice for run in runs if run.fallback_notice),
+                    None,
+                )
+            ),
         )
 
     @classmethod
@@ -137,6 +148,7 @@ class TranslationMetrics:
         providers_used: Optional[list[str]] = None,
         error_message: Optional[str] = None,
         fallback_error_type: Optional[str] = None,
+        fallback_notice: Optional[str] = None,
     ) -> "TranslationMetrics":
         return cls(
             provider=provider,
@@ -161,6 +173,7 @@ class TranslationMetrics:
             providers_used=providers_used or [provider],
             error_message=error_message,
             fallback_error_type=fallback_error_type,
+            fallback_notice=fallback_notice,
         )
 
 
