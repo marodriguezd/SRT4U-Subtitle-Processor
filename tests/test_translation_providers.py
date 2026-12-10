@@ -110,6 +110,45 @@ def test_google_provider_uses_optional_library_and_validates_response(monkeypatc
         provider.translate("Hello", "auto", "es")
 
 
+def test_google_provider_passes_no_unsupported_kwargs_to_deep_translator(monkeypatch):
+    import application.services.translation_providers as providers
+
+    captured = {}
+
+    class RecordingTranslator:
+        def __init__(self, source, target, **kwargs):
+            captured.update(source=source, target=target, kwargs=kwargs)
+
+        def translate(self, text):
+            return "Hola"
+
+    monkeypatch.setattr(providers, "GoogleTranslator", RecordingTranslator)
+    provider = GoogleProvider()
+    provider.set_deep_translator_enabled(True)
+    assert provider.translate("Hello", "auto", "es") == "Hola"
+    # deep-translator 1.11.4 has no timeout parameter; any extra kwarg would
+    # be forwarded as a URL query param, so the provider must pass none.
+    assert captured == {"source": "auto", "target": "es", "kwargs": {}}
+
+
+def test_deep_translator_1_11_4_exposes_no_timeout_parameter():
+    # Pin deep-translator 1.11.4's API: no timeout anywhere; a ``timeout``
+    # kwarg lands in the URL params. Fails on purpose if that ever changes.
+    import application.services.translation_providers as providers
+
+    if not providers.HAS_DEEP_TRANSLATOR:
+        pytest.skip("deep-translator is not installed")
+
+    import inspect
+
+    from deep_translator import GoogleTranslator
+
+    assert "timeout" not in inspect.signature(GoogleTranslator.__init__).parameters
+    assert "timeout" not in inspect.signature(GoogleTranslator.translate).parameters
+    translator = GoogleTranslator(source="en", target="es", timeout=10)
+    assert translator._url_params["timeout"] == 10
+
+
 def test_google_provider_urllib_response_and_timeout_classification(monkeypatch):
     import application.services.translation_providers as providers
 
