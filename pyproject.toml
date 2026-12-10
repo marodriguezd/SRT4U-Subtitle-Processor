@@ -41,6 +41,16 @@ dev = [
     "tomli>=2; python_version < '3.11'",
 ]
 
+[dependency-groups]
+# Build-only tools, pinned here and hash-locked in uv.lock (never runtime
+# dependencies): PyInstaller bundles the app on all three platforms and
+# Pillow converts the icon on macOS. CI installs this group in the three
+# build jobs (`uv sync --locked --no-dev --group build`); `pip install .`
+# ignores dependency groups, so the base install is unaffected.
+# Pillow stays at 12.0.0 (not 13.x): 13 requires Python >=3.11 and the
+# project floor is >=3.10; 12.0.0 is the newest release supporting 3.10.
+build = ["pyinstaller==6.22.3", "pillow==12.0.0"]
+
 [project.scripts]
 srt4u = "application.cli:main"
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Dependency lockfile + SBOM**: `uv.lock` pins every dependency (base,
+  `api`, `transcription`, `dev` extras and the new `build` group) with SHA-256
+  hashes for all platforms; CI installs from it (`uv sync --locked`) and the
+  release publishes a CycloneDX SBOM (`sbom.cdx.json`) next to the checksums.
+  PyInstaller 6.22.3 and Pillow 12.0.0 are pinned in the `build` dependency
+  group. See `docs/dependency-locking.md`.
+
 ### Changed
 - **PyQt6 support range raised to `<6.13`**: PyQt6 6.12.1 (Qt 6.12.0) verified with the full deterministic suite green (766 passed, 26 skipped, 3 deselected, ~82% coverage). New `compat-max-pyqt6` CI job installs the newest PyQt6 under the cap and runs the suite against it, so the upper bound can no longer rot silently; it gates the release job like `compat-min-pyqt6`.
 
