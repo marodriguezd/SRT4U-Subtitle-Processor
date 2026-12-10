@@ -38,7 +38,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
 
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -94,7 +94,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
           cache: 'pip'
 
       - name: Install system dependencies
@@ -163,7 +163,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
           cache: 'pip'
 
       - name: Install system dependencies
@@ -219,8 +219,8 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests/ -q -m "not network"
 
-  # Guards for the declared `>=3.10` floor: `tomllib` is 3.11+ stdlib, so 3.10
-  # installs `tomli` from [dev] and tests/_toml_compat.py selects it.
+  # Guards for the declared `>=3.14` floor: the pyproject-reading tests run
+  # on the minimum supported Python, which is also the reference version.
   compat-min-python:
     name: Compatibility (minimum Python)
     runs-on: ubuntu-latest
@@ -231,7 +231,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.10'
+          python-version: '3.14'
           cache: 'pip'
 
       - name: Install system dependencies
@@ -245,7 +245,7 @@ jobs:
           python --version
           pip install -r requirements.txt ".[api]" ".[dev]"
 
-      - name: Run the pyproject-reading guards on Python 3.10
+      - name: Run the pyproject-reading guards on Python 3.14
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests/test_coherence.py tests/test_analytics_packaging.py tests/test_hardening_portfolio.py -q -m "not network"
@@ -261,7 +261,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
 
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -358,7 +358,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
 
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -471,7 +471,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
 
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -550,7 +550,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
 
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -664,4 +664,3 @@ jobs:
           echo "Promoting draft release to public stable release..."
           gh release edit "$TAG" --draft=false
           echo "Release $TAG successfully published as stable."
-
