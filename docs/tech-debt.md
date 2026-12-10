@@ -51,6 +51,17 @@ determinista (`-m "not network"`: 765 passed, 26 skipped, 3 deselected).
     previsualización elegibles, superficies permanentes oscuras, hover
     `#059669`). Sin equivalencia exacta en `Styles`; no se inventan
     constantes de un solo uso.
+12. **FastAPI ceiling at 0.162.5 (Python 3.10 floor)**: the `api` extra pins
+    `fastapi>=0.162,<0.162.6`. 0.162.0 restores the declared defaults for
+    omitted boolean Form fields (the 0.147 regression behind the old
+    `<0.147` cap); 0.162.6 drops Python 3.10, so the ceiling keeps the
+    declared `>=3.10` floor and the compat-min-python CI job on the same
+    FastAPI line. Moving past 0.162.5 requires raising `requires-python`
+    to `>=3.11` (Python 3.10 reached EOL 2026-10-01) — a decision for
+    Miguel. The query/header/form parameter-extraction refactor in 0.163.2
+    is also out of reach until then. python-multipart floor is `>=0.0.30`
+    (CVE-2026-42561 fixed in 0.0.27, CVE-2026-53537/53538/53539 fixed in
+    0.0.30; CVE-2026-53540 needs 0.0.31).
 
 ## Decisiones del hardening final (comprobado, no se toca)
 
