@@ -87,8 +87,8 @@ pip install ".[dev]"            # pytest + ruff per contributori
 ```
 
 > [!NOTE]
-> L'installazione base (`pip install .`) include lo stack GUI e CLI (PyQt6 +
-> `deep-translator`) oltre ad analitica, QA, traduzione, cronologia e
+> L'installazione base (`pip install .`) include lo stack GUI e CLI (PyQt6)
+> oltre ad analitica, QA, traduzione, cronologia e
 > pipeline per input di sottotitoli. `requirements.txt` rispecchia questi requisiti
 > base per checkout sorgenti e CI. Gli extra `[api]`, `[transcription]` e
 > `[dev]` aggiungono FastAPI, `faster-whisper` e strumenti di sviluppo. I modelli
