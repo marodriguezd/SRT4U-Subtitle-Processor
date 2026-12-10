@@ -1836,6 +1836,53 @@ class MainWindow(QMainWindow):
         page_layout.addWidget(container, alignment=Qt.AlignmentFlag.AlignHCenter)
         return page
 
+    def _make_api_key_toggle(self, field: QLineEdit) -> QPushButton:
+        """Create the show/hide toggle paired with an API key field."""
+        button = QPushButton()
+        button.setProperty("class", "secondary-btn")
+        button.clicked.connect(
+            lambda _checked=False, f=field, b=button: self._toggle_api_key_visibility(
+                f, b
+            )
+        )
+        self._sync_api_key_toggle(button, field)
+        return button
+
+    def _sync_api_key_toggle(self, button: QPushButton, field: QLineEdit) -> None:
+        """Sync a toggle's icon and label with the field's echo mode."""
+        is_hidden = field.echoMode() == QLineEdit.EchoMode.Password
+        icon_name = "eye" if is_hidden else "eye_off"
+        label = t("settings.show_api_key" if is_hidden else "settings.hide_api_key")
+        button.setIcon(
+            Icons.get_icon(
+                icon_name,
+                normal_color=Icons.DEFAULT_MUTED,
+                active_color="#FFFFFF",
+                size=16,
+            )
+        )
+        button.setToolTip(label)
+        button.setAccessibleName(label)
+
+    def _toggle_api_key_visibility(self, field: QLineEdit, button: QPushButton) -> None:
+        """Toggle an API key field between password and normal echo modes."""
+        if field.echoMode() == QLineEdit.EchoMode.Password:
+            field.setEchoMode(QLineEdit.EchoMode.Normal)
+        else:
+            field.setEchoMode(QLineEdit.EchoMode.Password)
+        self._sync_api_key_toggle(button, field)
+
+    def _refresh_api_key_toggles(self) -> None:
+        """Re-sync API key toggles after a language change."""
+        for field_name, button_name in (
+            ("txt_deepl_key", "btn_toggle_deepl_key"),
+            ("txt_openai_key", "btn_toggle_openai_key"),
+        ):
+            field = getattr(self, field_name, None)
+            button = getattr(self, button_name, None)
+            if field is not None and button is not None:
+                self._sync_api_key_toggle(button, field)
+
     def _build_settings_page(self) -> QWidget:
         page = QWidget()
         page_layout = QVBoxLayout(page)
@@ -1910,8 +1957,14 @@ class MainWindow(QMainWindow):
         d_layout.addWidget(self.lbl_deepl_desc)
 
         self.txt_deepl_key = QLineEdit()
+        self.txt_deepl_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.txt_deepl_key.setPlaceholderText(t("settings.deepl_placeholder"))
-        d_layout.addWidget(self.txt_deepl_key)
+        self.btn_toggle_deepl_key = self._make_api_key_toggle(self.txt_deepl_key)
+        deepl_key_layout = QHBoxLayout()
+        deepl_key_layout.setSpacing(8)
+        deepl_key_layout.addWidget(self.txt_deepl_key)
+        deepl_key_layout.addWidget(self.btn_toggle_deepl_key)
+        d_layout.addLayout(deepl_key_layout)
 
         type_layout = QHBoxLayout()
         self.rb_deepl_free = QRadioButton(t("settings.deepl_free"))
@@ -1942,8 +1995,14 @@ class MainWindow(QMainWindow):
         o_layout.addWidget(self.lbl_openai_title)
 
         self.txt_openai_key = QLineEdit()
+        self.txt_openai_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.txt_openai_key.setPlaceholderText(t("settings.openai_key_placeholder"))
-        o_layout.addWidget(self.txt_openai_key)
+        self.btn_toggle_openai_key = self._make_api_key_toggle(self.txt_openai_key)
+        openai_key_layout = QHBoxLayout()
+        openai_key_layout.setSpacing(8)
+        openai_key_layout.addWidget(self.txt_openai_key)
+        openai_key_layout.addWidget(self.btn_toggle_openai_key)
+        o_layout.addLayout(openai_key_layout)
 
         self.txt_openai_url = QLineEdit()
         self.txt_openai_url.setPlaceholderText(t("settings.openai_url_placeholder"))
@@ -3264,6 +3323,7 @@ class MainWindow(QMainWindow):
             self.txt_openai_model.setPlaceholderText(
                 t("settings.openai_model_placeholder")
             )
+            self._refresh_api_key_toggles()
             self.btn_save_settings.setText(t("settings.btn_save"))
 
         if hasattr(self, "lbl_completed_title"):
