@@ -27,11 +27,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release publishes a CycloneDX SBOM (`sbom.cdx.json`) next to the checksums.
   PyInstaller 6.22.3 and Pillow 12.0.0 are pinned in the `build` dependency
   group. See `docs/dependency-locking.md`.
+- **Third-party notices in the binaries**: the PyInstaller builds (and
+  `build_exe.bat`) now bundle `THIRD_PARTY_NOTICES.md` next to `LICENSE`,
+  so the shipped executables carry the third-party license notices.
+- **Visible provider fallback**: when a translation falls back to another
+  provider, the result now says so — `fallback_notice` on the translation
+  result and in the API schema names the fallback instead of switching
+  silently.
+- **Masked API key fields**: the DeepL and OpenAI key fields in Settings
+  are password fields with per-field show/hide toggles; keys are no longer
+  displayed in clear text on screen.
+- **CLI `--db` for analyze/qa**: `srt4u analyze` and `srt4u qa` now accept
+  `--db` like the other commands, writing their history rows to the chosen
+  database instead of always using the default one.
 
 ### Changed
-- **PyQt6 support range raised to `<6.13`**: PyQt6 6.12.1 (Qt 6.12.0) verified with the full deterministic suite green (766 passed, 26 skipped, 3 deselected, ~82% coverage). New `compat-max-pyqt6` CI job installs the newest PyQt6 under the cap and runs the suite against it, so the upper bound can no longer rot silently; it gates the release job like `compat-min-pyqt6`.
+- **PyQt6 support range raised to `<6.13`**: PyQt6 6.12.1 (Qt 6.12.0) verified with the full deterministic suite green. New `compat-max-pyqt6` CI job installs the newest PyQt6 under the cap and runs the suite against it, so the upper bound can no longer rot silently; it gates the release job like `compat-min-pyqt6`.
+- **Whisper models pinned to verified revisions**: every faster-whisper
+  model is pinned to a verified Hugging Face revision (passed as
+  `revision=` when the model loads), and `POST /api/v1/transcribe` now
+  announces `model` and `model_size` in its 202 response, so the first
+  (up to ~3 GB) model download is never a surprise. faster-whisper is
+  capped at `<2`.
+- **API analyze/qa off the event loop**: the `analyze` and `qa` handlers
+  run their CPU-bound work via `asyncio.to_thread`, so a heavy request no
+  longer blocks the local API.
+- **Python 3.14 is now the floor**: `requires-python >=3.14` (the current
+  stable line), CI runs Python 3.14 throughout, and `tomli` is gone —
+  `tomllib` is stdlib. The FastAPI cap the old floor forced is no longer
+  needed.
 
 ### Security
+- **Dependency floors raised (CVE fixes)**: the `api` extra now requires
+  FastAPI `>=0.162` and `python-multipart >=0.0.30`,
+  closing CVE-2026-42561 and CVE-2026-53537 in multipart parsing.
 - **FastAPI floor raised to `>=0.163.2`**: GHSA-f56c-v883-vx8r (quadratic-cost request-parameter parsing, a denial-of-service vector in the optional local API) affected FastAPI >=0.123.2,<0.163.2; `uv.lock` now resolves FastAPI 0.166.0. The documented 500 MB upload cap is unchanged: it is enforced by the app's own streaming guard, and multi-MB uploads were re-verified against the new version.
 
 ## [1.0.0] - 2026-10-18
