@@ -576,6 +576,29 @@ def test_cli_benchmark_store_and_qa_record(tmp_path, monkeypatch, capsys):
         assert len(store.recent_runs(operation="qa")) == 1
 
 
+def test_cli_analyze_and_qa_honor_db_flag(tmp_path, capsys):
+    import application.cli as cli
+
+    source = tmp_path / "input.srt"
+    source.write_text("1\n00:00:01,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
+    custom_db = tmp_path / "custom.db"
+    # The autouse isolation fixture points SRT4U_HISTORY_DB at
+    # tmp_path / "history.db", so that file is the default database here.
+    default_db = tmp_path / "history.db"
+
+    assert cli.main(["analyze", str(source), "--db", str(custom_db)]) == 0
+    capsys.readouterr()
+    assert cli.main(["qa", str(source), "--db", str(custom_db)]) == 0
+    capsys.readouterr()
+
+    with HistoryStore(str(custom_db)) as store:
+        assert len(store.recent_runs(operation="analyze")) == 1
+        assert len(store.recent_runs(operation="qa")) == 1
+    if default_db.exists():
+        with HistoryStore(str(default_db)) as store:
+            assert store.recent_runs() == []
+
+
 def test_history_page_renders_recent_runs(qapp, tmp_path, monkeypatch):
     from application.ui.main_window import MainWindow
 

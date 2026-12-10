@@ -110,6 +110,42 @@ def test_qa_and_strict_policy(client):
     assert response.status_code in {200, 409}
 
 
+def test_analyze_and_qa_run_service_off_the_event_loop(client, monkeypatch):
+    """The synchronous service calls must not run on the event-loop thread."""
+    import asyncio
+
+    from application.services.subtitle_service import SubtitleService
+
+    on_event_loop = []
+    real_analyze = SubtitleService.analyze_file
+    real_qa = SubtitleService.qa_file
+
+    def spy_analyze(self, path):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            on_event_loop.append(False)
+        else:
+            on_event_loop.append(True)
+        return real_analyze(self, path)
+
+    def spy_qa(self, path):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            on_event_loop.append(False)
+        else:
+            on_event_loop.append(True)
+        return real_qa(self, path)
+
+    monkeypatch.setattr(SubtitleService, "analyze_file", spy_analyze)
+    monkeypatch.setattr(SubtitleService, "qa_file", spy_qa)
+
+    assert _upload(client).status_code == 200
+    assert _upload(client, path="/api/v1/qa").status_code == 200
+    assert on_event_loop == [False, False]
+
+
 def test_translate_job_lifecycle(client, mock_provider):
     response = _upload(
         client,

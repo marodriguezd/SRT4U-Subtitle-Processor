@@ -1,5 +1,7 @@
 """QA endpoint: the exact deterministic engine used by the CLI."""
 
+import asyncio
+
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from typing import Annotated, Optional
 
@@ -34,7 +36,7 @@ async def qa(
     try:
         service = new_service()
         try:
-            qa_report = service.qa_file(str(tmp_path))
+            qa_report = await asyncio.to_thread(service.qa_file, str(tmp_path))
         except FileNotFoundError as exc:
             raise HTTPException(status_code=400, detail="file not found") from exc
         except (OSError, UnicodeError, ValueError) as exc:
