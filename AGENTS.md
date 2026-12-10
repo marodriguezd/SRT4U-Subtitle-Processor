@@ -164,7 +164,7 @@ real-media e2e with `SRT4U_E2E_MEDIA`, the manual `Integration Tests
 `docs/testing.md`; a skipped test is never a pass. Suite redirects
 `ConfigService` to a temp dir; keep it so.
 
-## 9. Installation dependencies (from `pyproject.toml`, Python `>=3.10`)
+## 9. Installation dependencies (from `pyproject.toml`, Python `>=3.14`)
 
 - **base**: `PyQt6` + `deep-translator`; GUI + headless CLI + analytics + QA +
   translation + history + pipeline over subtitle inputs. `requirements.txt` is
