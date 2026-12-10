@@ -1,5 +1,7 @@
 """Analyze endpoint: same SubtitleAnalyticsService result as the CLI."""
 
+import asyncio
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from ..deps import (
@@ -31,7 +33,9 @@ async def analyze(
     try:
         service = new_service()
         try:
-            analytics, qa_report = service.analyze_file(str(tmp_path))
+            analytics, qa_report = await asyncio.to_thread(
+                service.analyze_file, str(tmp_path)
+            )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=400, detail="file not found") from exc
         except (OSError, UnicodeError, ValueError) as exc:

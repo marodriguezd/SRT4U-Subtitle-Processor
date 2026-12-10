@@ -146,6 +146,11 @@ def _build_parser() -> argparse.ArgumentParser:
             )
         analysis.add_argument("-o", "--output", help="save report to a file")
         analysis.add_argument("--format", choices=("json", "csv"), help="export format")
+        analysis.add_argument(
+            "--db",
+            default=None,
+            help="path to history database (default: user history database)",
+        )
 
     benchmark = subparsers.add_parser(
         "benchmark", help="benchmark providers on a fixed subtitle dataset"
