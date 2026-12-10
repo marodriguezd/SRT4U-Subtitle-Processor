@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
 ### Added
 - **Provider architecture**: `TranslationService` now dispatches through `ProviderRegistry` to `GoogleProvider`, `DeepLProvider`, and `OpenAICompatibleProvider` (`openai`/`llm`/`ollama` aliases share the HTTP implementation; `requested_provider` preserves the user's choice). New `translate_with_metrics()` returns `TranslationResult` next to the legacy `translate_text()` API.
 - **Normalized errors, retries, fallback**: seven `TranslationProviderError` categories with `error_type`/`retryable`; opt-in `max_retries` for transient errors; explicit configurable `fallbacks` (historic DeepL/OpenAI→Google preserved, cycles rejected).
