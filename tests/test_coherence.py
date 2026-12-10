@@ -600,10 +600,10 @@ def test_ci_build_jobs_install_from_lockfile_with_pinned_build_tools():
         Requirement(dep).name.lower(): str(Requirement(dep).specifier)
         for dep in groups["build"]
     }
-    assert build == {"pyinstaller": "==6.22.3", "pillow": "==12.0.0"}, build
+    assert build == {"pyinstaller": "==6.22.3", "pillow": "==13.0.0"}, build
     _, packages = _lockfile_packages()
     assert packages["pyinstaller"] == ["6.22.3"]
-    assert packages["pillow"] == ["12.0.0"]
+    assert packages["pillow"] == ["13.0.0"]
 
 
 def test_ci_release_publishes_cyclonedx_sbom():
