@@ -24,7 +24,7 @@ desktop = ["PyQt6>=6.6.1,<6.13", "deep-translator>=1.11.4"]
 # regression. 0.162.6+ requires Python >=3.11, which the >=3.14 floor
 # already satisfies, so no upper cap is needed here.
 api = ["fastapi>=0.162", "uvicorn>=0.30", "python-multipart>=0.0.30", "httpx>=0.27"]
-transcription = ["faster-whisper>=1.0"]
+transcription = ["faster-whisper>=1.0,<2"]
 # ``tomllib`` is stdlib since Python 3.11 and the floor is 3.14, so the
 # coherence and packaging guards need no TOML backport.
 dev = [

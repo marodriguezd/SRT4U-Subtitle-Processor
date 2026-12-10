@@ -216,10 +216,11 @@ server-side; pipeline exports to a sibling temp and returns
 
 ## 13. GUI
 
-Long work runs in `QThread` workers (`TranscribeWorker`, `PipelineWorker`,
-`BurnInWorker`) with cooperative cancel and `ProgressModal` (real stages,
-never invented percentages). 11 pages incl. Transcribe (p.9), Pipeline
-(p.10), History; nav order `[home, studio, clean, convert, batch, transcribe,
+Long work runs in `QThread` workers (`ProcessWorker`, `TranscribeWorker`,
+`PipelineWorker`, `BurnInWorker`, `BatchWorker`) with cooperative cancel
+and `ProgressModal` (real stages, never invented percentages). 11 pages
+incl. Transcribe (p.9), Pipeline (p.10), History; nav order `[home, studio,
+clean, convert, batch, transcribe,
 pipeline, history, settings, about]`. All user strings via `t()`; dialogs
 themed non-native (`message_boxes.py`); `Styles.sync_minimum_size()` keeps
 dialog minimums content-derived; layouts must survive German-length strings

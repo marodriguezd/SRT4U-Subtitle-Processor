@@ -1065,7 +1065,7 @@ requires-dist = [
     { name = "deep-translator", specifier = ">=1.11.4" },
     { name = "deep-translator", marker = "extra == 'desktop'", specifier = ">=1.11.4" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.162" },
-    { name = "faster-whisper", marker = "extra == 'transcription'", specifier = ">=1.0" },
+    { name = "faster-whisper", marker = "extra == 'transcription'", specifier = ">=1.0,<2" },
     { name = "httpx", marker = "extra == 'api'", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "pyqt6", specifier = ">=6.6.1,<6.13" },
