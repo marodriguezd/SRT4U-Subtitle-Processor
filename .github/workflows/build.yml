@@ -64,23 +64,14 @@ jobs:
           # level, so without it collection fails and no build or release runs.
           uv sync --locked --extra api --extra dev
 
-      - name: "Lint with ruff (ruff.toml: F,E7,E9,B)"
-        run: .venv/bin/ruff check application main.py conftest.py tests tools
-
-      - name: Check formatting with ruff format
-        run: .venv/bin/ruff format --check application main.py conftest.py tests tools
-
-      - name: Run screenshot tool smoke test
+      - name: Run the Gauntlet (fixture guard, format, lint, full suite, guardrails)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: .venv/bin/python -m pytest tests/test_screenshot_tool.py -v
-
-      - name: Run full deterministic test suite
-        env:
-          QT_QPA_PLATFORM: offscreen
-        # `-m "not network"` keeps the suite deterministic (network tests are
-        # opt-in); coverage is enforced by the pyproject floor, never padded.
-        run: .venv/bin/python -m pytest tests/ -q -m "not network" --cov=application --cov-report=term-missing --cov-fail-under=62
+        # One gate, identical locally and in CI: tools/gauntlet.py runs the
+        # fixture guard, ruff format --check, ruff check, the deterministic
+        # suite (`-m "not network"`, coverage floor 62 enforced inside) and
+        # the guardrail tests as a distinct final step.
+        run: .venv/bin/python tools/gauntlet.py
 
   # The minimum bound and the Qt runtime both resolve from requirements.txt,
   # so only that file changes when the bound is raised.
@@ -634,7 +625,9 @@ jobs:
           name: "SRT4U ${{ github.ref_name }} — Subtitle Processor & Translator"
           body_path: RELEASE_NOTES.md
           draft: true
-          prerelease: false  # only vMAJOR.MINOR.PATCH reaches here (release_check guarantees it)
+          # House policy, mechanized: every release is born a pre-release;
+          # Miguel promotes it to Latest himself after testing the binaries.
+          prerelease: true  # only vMAJOR.MINOR.PATCH reaches here (release_check guarantees it)
           files: |
             release-dist/SRT4U-Windows-x64.exe
             release-dist/SRT4U-Linux-x86_64.AppImage
@@ -655,13 +648,13 @@ jobs:
           echo "Verifying draft release exists on GitHub..."
           gh release view "$TAG"
 
-      - name: Publish Stable Release
+      - name: Publish Pre-Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          echo "Promoting draft release to public stable release..."
+          echo "Publishing draft as a pre-release (Latest stays untouched)..."
           gh release edit "$TAG" --draft=false
-          echo "Release $TAG successfully published as stable."
+          echo "Release $TAG published as a pre-release; promotion to Latest is Miguel's manual step after testing."
 

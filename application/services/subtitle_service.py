@@ -335,9 +335,9 @@ class SubtitleService:
         self._last_ass_styles = {}
         if format_lower == "vtt":
             return self._parse_vtt(content)
-        elif format_lower in ["ass", "ssa"]:
+        if format_lower in ["ass", "ssa"]:
             return self._parse_ass(content)
-        elif format_lower == "txt":
+        if format_lower == "txt":
             return self._parse_txt(content)
         return self._parse_srt(content)
 
@@ -1031,9 +1031,9 @@ class SubtitleService:
         fmt = target_format.lower().lstrip(".")
         if fmt == "vtt":
             return self._format_vtt(items)
-        elif fmt in ["ass", "ssa"]:
+        if fmt in ["ass", "ssa"]:
             return self._format_ass(items, styles=ass_styles)
-        elif fmt == "txt":
+        if fmt == "txt":
             return self._format_txt(items)
         return self._format_srt(items)
 

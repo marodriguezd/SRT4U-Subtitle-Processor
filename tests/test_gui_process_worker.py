@@ -32,14 +32,14 @@ class _FakeService:
 
 
 def _worker(service, **overrides):
-    params = dict(
-        file_path="/tmp/synthetic.srt",
-        do_clean=True,
-        do_translate=False,
-        target_lang="es",
-        source_lang="en",
-        engine="google",
-    )
+    params = {
+        "file_path": "/tmp/synthetic.srt",
+        "do_clean": True,
+        "do_translate": False,
+        "target_lang": "es",
+        "source_lang": "en",
+        "engine": "google",
+    }
     params.update(overrides)
     worker = ProcessWorker(service=service, **params)
     signals = {"completed": [], "failed": [], "cancelled": [], "steps": []}
