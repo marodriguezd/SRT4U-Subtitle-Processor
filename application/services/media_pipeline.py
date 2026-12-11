@@ -596,7 +596,7 @@ class MediaPipeline:
                 progress_callback=_progress,
                 cancel_event=cancel_event,
             )
-        except (TranscriptionCancelledError, SubtitleCancelledError):
+        except TranscriptionCancelledError, SubtitleCancelledError:
             raise PipelineStageError(
                 STAGE_TRANSLATE, "cancelled", "pipeline cancelled"
             ) from None

@@ -28,7 +28,7 @@ from PyQt6.QtGui import QImage
 
 try:
     from PyQt6.QtMultimedia import QMediaPlayer
-except (ImportError, OSError):
+except ImportError, OSError:
     QMediaPlayer = None  # type: ignore[assignment,misc]
 
 from application.services.config_service import ConfigService

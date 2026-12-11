@@ -90,7 +90,7 @@ def _load_faster_whisper():
         from faster_whisper import WhisperModel  # type: ignore[import-not-found]
 
         return WhisperModel
-    except (ImportError, OSError, RuntimeError, AttributeError):
+    except ImportError, OSError, RuntimeError, AttributeError:
         return None
 
 
@@ -268,7 +268,7 @@ class WhisperProvider(TranscriptionProvider):
 def _optional_ms(seconds: object) -> Optional[int]:
     try:
         value = float(seconds)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not math.isfinite(value) or value <= 0:
         return None

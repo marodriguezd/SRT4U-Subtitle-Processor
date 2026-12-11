@@ -1,10 +1,22 @@
-# Lint configuration shared between local runs and CI (build.yml "test" job).
-# Selectors aligned with the audit-agreed scope:
-#   F  = pyflakes (unused imports/variables, undefined names, ...)
-#   E7 = pycodestyle: statements (E701, E711, E712, E721, E722, E731, E741, ...)
-#   E9 = pycodestyle: runtime/parse errors (E902, E999, ...)
-#   B  = flake8-bugbear (likely bugs and antipatterns)
-target-version = "py310"
+# Lint configuration shared between local runs and CI (the Gauntlet,
+# tools/gauntlet.py, runs this scope from the repository root).
+# Selectors:
+#   F   = pyflakes (unused imports/variables, undefined names, ...)
+#   E7  = pycodestyle: statements (E701, E711, E712, E721, E722, E731, E741, ...)
+#   E9  = pycodestyle: runtime/parse errors (E902, E999, ...)
+#   B   = flake8-bugbear (likely bugs and antipatterns)
+#   C4  = flake8-comprehensions (unnecessary collection/call idioms)
+#   RET = flake8-return (superfluous else/elif after return, dead assigns)
+# Families measured and rejected on 2026-12-11 (see the Gauntlet PR):
+# I (42 hits/34 files, over the change-size cap), UP (786/42), SIM (44/16,
+# dominated by SIM115 open-file refactors), N (20/7, mostly Qt-mandated
+# override names), PLR (438/63). Revisit one family per dedicated PR.
+target-version = "py314"
+
+# Product documentation and the analysis notebook are not lint or format
+# targets: CI has always scoped Ruff to the code paths, and the Gauntlet's
+# repository-root invocation must mean the same thing.
+extend-exclude = ["docs", "notebooks"]
 
 [lint]
-select = ["F", "E7", "E9", "B"]
+select = ["F", "E7", "E9", "B", "C4", "RET"]

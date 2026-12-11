@@ -611,12 +611,12 @@ def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
     if isinstance(item.get("providers_used"), str):
         try:
             item["providers_used"] = json.loads(item["providers_used"])
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             item["providers_used"] = []
     if isinstance(item.get("metadata"), str):
         try:
             item["metadata"] = json.loads(item["metadata"])
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             pass
     return item
 
