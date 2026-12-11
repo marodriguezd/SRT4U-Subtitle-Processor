@@ -619,3 +619,35 @@ def test_ci_release_publishes_cyclonedx_sbom():
     # release asset alongside the binaries and the checksums.
     assert '"bomFormat"] == "CycloneDX"' in release_block
     assert workflow.count("release-dist/sbom.cdx.json") >= 2
+
+
+# Agent manual (AGENTS.md / ABOUT.md)
+
+
+def test_agents_manual_citations_resolve():
+    """Every test path (and test name) cited in AGENTS.md must exist.
+
+    The manual is normative because its rules point at real enforcement:
+    a citation that rots would silently turn a checked rule into prose.
+    """
+    manual = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    cited_paths = set(re.findall(r"tests/[\w/]+\.py", manual))
+    assert cited_paths, "AGENTS.md must cite its enforcement tests"
+    missing = [path for path in sorted(cited_paths) if not (ROOT / path).is_file()]
+    assert not missing, f"AGENTS.md cites missing test files: {missing}"
+
+    citations = set(re.findall(r"(tests/[\w/]+\.py)::(test_\w+)", manual))
+    assert citations, "AGENTS.md must cite enforcement tests by name"
+    unresolved = []
+    for path, name in sorted(citations):
+        source = (ROOT / path).read_text(encoding="utf-8")
+        if not re.search(rf"^def {name}\(", source, re.M):
+            unresolved.append(f"{path}::{name}")
+    assert not unresolved, f"AGENTS.md cites missing tests: {unresolved}"
+
+
+def test_about_md_exists_and_names_current_version():
+    """ABOUT.md is the public description: it must track the release."""
+    about = (ROOT / "ABOUT.md").read_text(encoding="utf-8")
+    assert EXPECTED_VERSION in about
+    assert "GPL-3.0-only" in about
