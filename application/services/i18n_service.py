@@ -2280,18 +2280,17 @@ class I18nService(QObject):
 
         if locale_str.startswith("es"):
             return "es"
-        elif locale_str.startswith("fr"):
+        if locale_str.startswith("fr"):
             return "fr"
-        elif locale_str.startswith("pt"):
+        if locale_str.startswith("pt"):
             return "pt"
-        elif locale_str.startswith("de"):
+        if locale_str.startswith("de"):
             return "de"
-        elif locale_str.startswith("it"):
+        if locale_str.startswith("it"):
             return "it"
-        elif locale_str.startswith("zh"):
+        if locale_str.startswith("zh"):
             return "zh-CN"
-        else:
-            return "en"
+        return "en"
 
     def _load_initial_language(self):
         saved_lang = self.config_service.get("ui_language", "auto")

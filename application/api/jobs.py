@@ -244,7 +244,7 @@ class JobManager:
             return None
         try:
             moment = datetime.fromisoformat(stamp)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=timezone.utc)

@@ -27,7 +27,7 @@ try:
     from PyQt6.QtMultimediaWidgets import QVideoWidget
 
     MULTIMEDIA_AVAILABLE = True
-except (ImportError, OSError):
+except ImportError, OSError:
     QMediaPlayer = None  # type: ignore[assignment,misc]
     QAudioOutput = None  # type: ignore[assignment,misc]
     QVideoWidget = None  # type: ignore[assignment,misc]
