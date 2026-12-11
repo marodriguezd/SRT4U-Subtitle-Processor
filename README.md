@@ -112,7 +112,7 @@ python -m application.cli serve  # docs at http://127.0.0.1:8000/docs
 Architecture (GUI/CLI/API → services → providers/SQLite/FFmpeg) and per-area
 guides: [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md),
 [docs/transcription.md](docs/transcription.md), [docs/pipeline.md](docs/pipeline.md),
-[docs/database.md](docs/database.md), [docs/tech-debt.md](docs/tech-debt.md).
+[docs/database.md](docs/database.md).
 
 ### Pre-built Binaries
 

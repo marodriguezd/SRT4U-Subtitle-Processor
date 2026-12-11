@@ -93,7 +93,7 @@ without it and transcription reports the optional-extra install hint.
   consumers, burn-in dialog; no business logic.
 - `tests/` — full suite + fixtures (never write into `tests/fixtures/`).
 - `docs/` — product docs (`cli/api/analytics/qa/transcription/pipeline/
-  database/providers/benchmarking/benchmark_analysis/testing/tech-debt`). Product
+  database/providers/benchmarking/benchmark_analysis/testing`). Product
   documentation: do NOT move.
 - `analysis/`, `notebooks/` — benchmark analysis (stdlib core; pandas/
   matplotlib only as optional analysis-env bridges).
@@ -246,8 +246,9 @@ no secrets. Upload caps enforced; `settings.json` written `0600`.
 
 Product docs (`README*.md`, `CHANGELOG.md`, `docs/`, `RELEASE_NOTES.md`) stay
 versioned in place — never move them to `.agents/`. Describe exactly the
-current state; no marketing, no invented releases. Known-accepted debt lives
-in `docs/tech-debt.md`. Code docstrings, CLI helps, and API schemas are
+current state; no marketing, no invented releases. The known-accepted debt
+register is an internal working document, kept locally (git-ignored), not in
+this public repository. Code docstrings, CLI helps, and API schemas are
 maintained strictly in professional English.
 
 ## 17. Current version
