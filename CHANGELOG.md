@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Public documentation surface**: the internal tech-debt register
+  (`docs/tech-debt.md`) is no longer published in this repository; it is
+  kept as a local working document (git-ignored). The QA and benchmark
+  analysis guides stay: they document shipped features.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

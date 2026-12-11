@@ -440,9 +440,6 @@ def test_current_docs_describe_history_schema_v3():
     assert "schema v2" not in agents
     database = (ROOT / "docs/database.md").read_text(encoding="utf-8")
     assert "## Schema (v3)" in database
-    tech_debt = (ROOT / "docs/tech-debt.md").read_text(encoding="utf-8")
-    assert "v1→v2→v3" in tech_debt
-
     from application.services import history_store
 
     assert history_store.SCHEMA_VERSION == 3
