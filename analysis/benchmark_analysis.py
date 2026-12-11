@@ -72,7 +72,7 @@ def _to_number(value: Any) -> Optional[float]:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return number
 
@@ -142,7 +142,7 @@ def clean_runs(
             try:
                 parsed = json.loads(providers_used)
                 item["providers_used"] = parsed if isinstance(parsed, list) else []
-            except (json.JSONDecodeError, TypeError):
+            except json.JSONDecodeError, TypeError:
                 item["providers_used"] = []
                 notes.append(f"row {index}: unparsable providers_used kept as []")
         item.setdefault("requested_provider", item.get("provider"))

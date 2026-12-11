@@ -383,4 +383,7 @@ def test_coverage_floor_is_configured_and_realistic():
     workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(
         encoding="utf-8"
     )
-    assert "--cov-fail-under" in workflow
+    # CI runs the Gauntlet; the coverage floor flag lives in the gate script.
+    assert "tools/gauntlet.py" in workflow
+    gauntlet = (ROOT / "tools" / "gauntlet.py").read_text(encoding="utf-8")
+    assert "--cov-fail-under=62" in gauntlet

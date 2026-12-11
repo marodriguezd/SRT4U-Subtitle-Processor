@@ -175,8 +175,7 @@ class VideoBurnerService:
                 hours = int(match.group(1))
                 minutes = int(match.group(2))
                 seconds = float(match.group(3))
-                total_ms = int((hours * 3600 + minutes * 60 + seconds) * 1000)
-                return total_ms
+                return int((hours * 3600 + minutes * 60 + seconds) * 1000)
             logger.warning(
                 "FFmpeg did not report the duration of %s; progress will be shown without a percentage",
                 video_path,

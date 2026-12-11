@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **ABOUT.md**: public description of the project (what it does,
   technology, status and licence) at the repository root.
+- **The Gauntlet** (`tools/gauntlet.py`): one verification gate for local
+  runs and CI alike — fixture guard, `ruff format --check`, `ruff check`,
+  the full deterministic suite with the coverage floor, and the guardrail
+  tests as a distinct final step, with a named known-flake protocol for
+  the one timing-sensitive burn-in concurrency test.
+- **Guardrail tests** (`tests/test_guardrails.py`): mechanized forms of
+  manual rules that were prose-only — no agent diary files in the tree,
+  PyQt6 confined to two service modules, no emojis or hardcoded prose in
+  the UI, lazy faster-whisper import, front-ends never importing concrete
+  provider classes, and preservation of linter directives/audit markers.
 
 ### Changed
 - **Public documentation surface**: the internal tech-debt register
@@ -20,6 +30,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manual: every rule names its enforcement (test, lint configuration or
   CI job) or is explicitly marked as discipline-only, and two new
   coherence tests pin the manual's own citations and ABOUT.md's version.
+  Condensed again with the Gauntlet: mechanized rules are one-liners
+  citing their mechanism; prose remains only where no mechanism exists.
+- **Ruff expanded**: `target-version` raised to `py314` (the declared
+  Python floor) and the `C4` and `RET` families enabled with small
+  behaviour-preserving fixes; `I`, `UP`, `SIM`, `N` and `PLR` were
+  measured and rejected (counts recorded in `ruff.toml`).
+- **CI test job runs the Gauntlet**: build.yml's `test` job now invokes
+  `tools/gauntlet.py` instead of separate lint/format/suite steps, so the
+  local and CI gates cannot drift apart.
+- **Releases are born pre-releases**: the release job creates releases
+  with `prerelease: true` and publishes them still flagged; promotion to
+  Latest is Miguel's manual step after testing (house policy, previously
+  applied by hand after publishing).
 
 ## [1.1.0] - 2026-12-10
 

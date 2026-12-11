@@ -289,7 +289,8 @@ def test_ci_installs_the_api_extra_for_the_test_suite():
     assert "uv sync --locked" in test_job and "--extra api" in test_job, (
         "job test must install the [api] extra from the lockfile"
     )
-    assert "python -m pytest" in test_job
+    # The test job runs the suite through the Gauntlet (tools/gauntlet.py).
+    assert "tools/gauntlet.py" in test_job
     for name, block in (
         ("compat-min-pyqt6", pyqt6_job),
         ("compat-min-python", python_job),
@@ -360,9 +361,10 @@ def test_release_workflow_gates_publication_on_tag_validation():
         assert "RELEASE_VERSION" in job_block, job
     assert "RELEASE_VERSION" in release_block
     assert "does not contain version" in release_block
-    # It keeps publishing from the versioned body and as stable.
+    # It publishes from the versioned body, always as a pre-release: the
+    # house policy (Miguel promotes to Latest after testing) is mechanized.
     assert "body_path: RELEASE_NOTES.md" in release_block
-    assert "prerelease: false" in release_block
+    assert "prerelease: true" in release_block
 
 
 def test_release_gate_rejects_wrong_version_and_prerelease_tags():
