@@ -109,7 +109,7 @@ python -m application.cli serve  # 文档见 http://127.0.0.1:8000/docs
 架构（GUI/CLI/API → services → providers/SQLite/FFmpeg）与各领域指南：
 [docs/cli.md](docs/cli.md)、[docs/api.md](docs/api.md)、
 [docs/transcription.md](docs/transcription.md)、[docs/pipeline.md](docs/pipeline.md)、
-[docs/database.md](docs/database.md)、[docs/tech-debt.md](docs/tech-debt.md)。
+[docs/database.md](docs/database.md)。
 
 ### 预编译二进制
 
