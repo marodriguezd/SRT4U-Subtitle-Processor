@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **ABOUT.md**: public description of the project (what it does,
+  technology, status and licence) at the repository root.
+
 ### Changed
 - **Public documentation surface**: the internal tech-debt register
   (`docs/tech-debt.md`) is no longer published in this repository; it is
   kept as a local working document (git-ignored). The QA and benchmark
   analysis guides stay: they document shipped features.
+- **AGENTS.md rewritten from scratch** as a deterministic engineering
+  manual: every rule names its enforcement (test, lint configuration or
+  CI job) or is explicitly marked as discipline-only, and two new
+  coherence tests pin the manual's own citations and ABOUT.md's version.
 
 ## [1.1.0] - 2026-12-10
 
