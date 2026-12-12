@@ -11,8 +11,8 @@ import pytest
 
 from application.services.i18n_service import t
 from application.services.media_pipeline import (
-    PipelineStageError,
     STAGE_BURN,
+    PipelineStageError,
     run_burn_in_sync,
 )
 from application.services.subtitle_service import SubtitleItem

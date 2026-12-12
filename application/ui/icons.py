@@ -4,11 +4,11 @@ Provides crisp, vector-based SVG icons recolorable dynamically for dark/light th
 Completely eliminates dependency on OS emoji fonts on Linux, Windows, and macOS.
 """
 
-from PyQt6.QtGui import QIcon, QPixmap, QPainter
-from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtCore import QByteArray, Qt
-
 from typing import Dict, Tuple
+
+from PyQt6.QtCore import QByteArray, Qt
+from PyQt6.QtGui import QIcon, QPainter, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
 
 # SVG Definitions (Lucide style stroke-based icons with stroke="currentColor")
 _SVG_ICONS = {

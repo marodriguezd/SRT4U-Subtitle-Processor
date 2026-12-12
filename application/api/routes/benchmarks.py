@@ -4,13 +4,13 @@ from typing import List
 
 from fastapi import APIRouter, HTTPException
 
+from ...services.history_store import HistoryError
 from ..deps import open_history
 from ..schemas import (
     BenchmarkDetailResponse,
     BenchmarkListResponse,
     BenchmarkSummaryModel,
 )
-from ...services.history_store import HistoryError
 
 router = APIRouter(tags=["benchmarks"])
 

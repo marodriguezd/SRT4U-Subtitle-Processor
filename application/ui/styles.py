@@ -404,7 +404,7 @@ class Styles:
         Only affects labels and buttons inheriting the theme background,
         not widgets on permanently dark surfaces like the video player.
         """
-        from PyQt6.QtWidgets import QLabel, QAbstractButton
+        from PyQt6.QtWidgets import QAbstractButton, QLabel
 
         main = cls.INLINE_TEXT_DARK if dark else cls.TEXT_MAIN_LIGHT
         muted = cls.INLINE_MUTED_DARK if dark else cls.TEXT_MUTED_LIGHT

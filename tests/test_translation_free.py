@@ -1,6 +1,7 @@
 import pytest
+
+from application.services.subtitle_service import SubtitleItem, SubtitleService
 from application.services.translation_service import TranslationService
-from application.services.subtitle_service import SubtitleService, SubtitleItem
 
 
 @pytest.fixture
