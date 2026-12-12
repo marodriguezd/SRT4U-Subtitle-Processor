@@ -5,7 +5,7 @@ import pytest
 
 from application.services.i18n_service import get_i18n
 from application.services.subtitle_service import SubtitleItem
-from application.services.video_burner_service import VideoBurnerService, BurnInOptions
+from application.services.video_burner_service import BurnInOptions, VideoBurnerService
 from application.ui.burn_in_dialog import BurnInDialog
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")

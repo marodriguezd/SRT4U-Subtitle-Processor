@@ -41,8 +41,8 @@ from .transcription_service import (
     VIDEO_EXTENSIONS,
     TranscriptionService,
 )
-from .translation_service import TranslationService
 from .transcription_whisper import WHISPER_MODELS
+from .translation_service import TranslationService
 
 logger = get_logger("pipeline")
 

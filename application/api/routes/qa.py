@@ -1,9 +1,9 @@
 """QA endpoint: the exact deterministic engine used by the CLI."""
 
 import asyncio
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from typing import Annotated, Optional
 
 from ..deps import (
     new_service,

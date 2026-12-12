@@ -14,12 +14,13 @@ import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, List, Tuple
+from typing import List, Optional, Tuple
+
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from ..logging_setup import get_logger
-from .i18n_service import t
 from . import ass_utils
+from .i18n_service import t
 from .subtitle_service import SubtitleItem
 
 logger = get_logger("burner")

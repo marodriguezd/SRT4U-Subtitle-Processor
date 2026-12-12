@@ -4,6 +4,13 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
+from ...services.history_store import record_result_safely
+from ...services.subtitle_service import (
+    ProcessingResult,
+    ProcessingStats,
+    read_subtitle_file,
+)
+from ...services.translation_service import TranslationService
 from ..deps import (
     new_service,
     remove_temp,
@@ -15,13 +22,6 @@ from ..deps import (
 )
 from ..jobs import JobError, JobManager
 from ..schemas import JobCreatedResponse, ProcessResultModel, TranslationResultModel
-from ...services.history_store import record_result_safely
-from ...services.subtitle_service import (
-    ProcessingResult,
-    ProcessingStats,
-    read_subtitle_file,
-)
-from ...services.translation_service import TranslationService
 
 router = APIRouter(tags=["translate"])
 

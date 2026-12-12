@@ -4,13 +4,13 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
-from ..deps import remove_temp, safe_detail, sanitize_upload_filename, save_upload
-from ..jobs import JobError, JobManager
-from ..schemas import JobCreatedResponse, TranscriptionResultModel
 from ...services.history_store import HistoryStore
 from ...services.transcription_providers import TranscriptionError
 from ...services.transcription_service import MEDIA_EXTENSIONS, TranscriptionService
 from ...services.transcription_whisper import WHISPER_MODELS
+from ..deps import remove_temp, safe_detail, sanitize_upload_filename, save_upload
+from ..jobs import JobError, JobManager
+from ..schemas import JobCreatedResponse, TranscriptionResultModel
 
 router = APIRouter(tags=["transcribe"])
 

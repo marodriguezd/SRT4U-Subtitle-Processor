@@ -1,5 +1,7 @@
 import os
+
 import pytest
+
 from application.services.subtitle_service import SubtitleService
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")

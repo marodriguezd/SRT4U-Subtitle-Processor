@@ -1,18 +1,17 @@
-import re
-import os
-import time
-import threading
 import concurrent.futures
+import os
+import re
+import threading
+import time
 from dataclasses import dataclass, field
-from typing import Optional, Callable, List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from ..logging_setup import get_logger
-from .translation_service import TranslationService
+from . import ass_utils, timestamps
 from .subtitle_analytics import SubtitleAnalytics, SubtitleAnalyticsService
 from .subtitle_qa import QAReport, QARules, SubtitleQA
 from .translation_models import TranslationMetrics
-from . import ass_utils
-from . import timestamps
+from .translation_service import TranslationService
 
 logger = get_logger("subtitles")
 

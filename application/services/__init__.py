@@ -1,3 +1,4 @@
+from . import transcription_whisper as transcription_whisper  # noqa: F401
 from .subtitle_analytics import (
     ContentMetrics,
     ProcessingMetrics,
@@ -32,7 +33,6 @@ from .transcription_service import (
     VIDEO_EXTENSIONS,
     TranscriptionService,
 )
-from . import transcription_whisper as transcription_whisper  # noqa: F401
 
 __all__ = [
     "AUDIO_EXTENSIONS",

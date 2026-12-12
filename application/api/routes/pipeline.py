@@ -5,6 +5,15 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
+from ...services.media_pipeline import (
+    EXPORT_FORMATS,
+    MEDIA_EXTENSIONS,
+    SUBTITLE_EXTENSIONS,
+    MediaPipeline,
+    PipelineConfig,
+    PipelineConfigError,
+)
+from ...services.transcription_whisper import WHISPER_MODELS
 from ..deps import (
     MAX_UPLOAD_BYTES,
     remove_temp,
@@ -15,15 +24,6 @@ from ..deps import (
 )
 from ..jobs import JobError, JobManager
 from ..schemas import JobCreatedResponse
-from ...services.media_pipeline import (
-    EXPORT_FORMATS,
-    MEDIA_EXTENSIONS,
-    SUBTITLE_EXTENSIONS,
-    MediaPipeline,
-    PipelineConfig,
-    PipelineConfigError,
-)
-from ...services.transcription_whisper import WHISPER_MODELS
 
 router = APIRouter(tags=["pipeline"])
 

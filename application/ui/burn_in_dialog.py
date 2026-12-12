@@ -5,33 +5,34 @@ Visual configuration dialogs and real-time progress modal for subtitle burn-in
 
 import os
 from typing import List
-from PyQt6.QtCore import Qt, QSize, pyqtSignal
+
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QDialog,
-    QVBoxLayout,
-    QHBoxLayout,
-    QGridLayout,
-    QLabel,
-    QPushButton,
-    QLineEdit,
-    QComboBox,
-    QProgressBar,
-    QFrame,
     QCheckBox,
+    QComboBox,
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
 )
 
 from ..logging_setup import get_logger
+from ..platform_utils import open_path, reveal_path
+from ..services.i18n_service import t
 from ..services.subtitle_service import SubtitleItem
 from ..services.video_burner_service import (
     BurnInOptions,
     BurnInWorker,
     paths_refer_to_same_file,
 )
-from ..services.i18n_service import t
-from ..platform_utils import open_path, reveal_path
 from .file_dialogs import ask_open_file, ask_save_file
-from .message_boxes import ThemedMessageBox
 from .icons import Icons
+from .message_boxes import ThemedMessageBox
 from .styles import Styles, sync_minimum_size
 
 logger = get_logger("ui")

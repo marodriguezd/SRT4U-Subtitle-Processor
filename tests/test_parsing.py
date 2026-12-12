@@ -1,10 +1,12 @@
 import os
+
 import pytest
+
 from application.services.subtitle_service import (
     SubtitleService,
+    ms_to_ass_time,
     ms_to_srt_time,
     ms_to_vtt_time,
-    ms_to_ass_time,
     parse_timestamp_to_ms,
 )
 
