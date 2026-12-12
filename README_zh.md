@@ -22,7 +22,7 @@
 - **多语言界面（i18n）**：
   - 启动时经 `QLocale` 自动检测系统语言。
   - 运行时实时切换语言，无需重启应用。
-  - 支持 7 种语言：英语（`en`）、西班牙语（`es`）、葡萄牙语（`pt`）、德语（`de`）、意大利语（`it`）、法语（`fr`）与简体中文（`zh-CN`）。
+  - 支持 6 种语言：英语（`en`）、西班牙语（`es`）、德语（`de`）、意大利语（`it`）、法语（`fr`）与简体中文（`zh-CN`）。
   - 双入口：顶栏快速切换器与设置页持久化选择。
 - **视频烧录（硬字幕导出）**：
   - 将字幕永久嵌入视频文件（`.mp4`、`.mkv`、`.webm` 等）。
@@ -160,7 +160,7 @@ CLI 以 `--stats` 或 `--stats-json` 打印，`estimated_cost` 保持 `null`—�
 ## 运行测试
 
 测试套件覆盖解析、清理、跨格式转换、免费翻译、UI 流程、UI 布局回归
-（7 语言 × 2 主题的截断文本检测）与对话框几何不变式：
+（6 语言 × 2 主题的截断文本检测）与对话框几何不变式：
 
 ```bash
 pytest tests/ -m "not network"  # 无需网络、密钥或 Whisper 模型
@@ -174,14 +174,14 @@ pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # �
 ### 截图画廊生成器
 
 `tools/regenerate_screenshots.py` 重新生成 UI 评审用的离屏可视验证画廊：
-主窗口页面（Home、Settings、About）× 7 种 UI 语言 × 深/浅主题，外加烧录对话框、
+主窗口页面（Home、Settings、About）× 6 种 UI 语言 × 深/浅主题，外加烧录对话框、
 进度弹窗、主题化文件对话框（深/浅）与每语言消息框。
 
 ```bash
 QT_QPA_PLATFORM=offscreen python tools/regenerate_screenshots.py [--out DIR] [--langs en,es,...]
 ```
 
-- 输出默认到 `/tmp/srt4u-shots`（7 种 UI 语言共 74 PNG）；目标目录旧 PNG 被覆盖。
+- 输出默认到 `/tmp/srt4u-shots`（6 种 UI 语言共 64 PNG）；目标目录旧 PNG 被覆盖。
 - 无显示器时使用 Qt offscreen 平台，且 FFmpeg 烧录 worker 已被禁用，可 headless 安全运行。
 - 打印每对话框的结果尺寸与声明最小尺寸作快速几何 sanity 检查（期望 `size == min`）。
 - 该工具由 `tests/test_screenshot_tool.py` 烟雾测试防 bit-rot，每个 CI 测试任务都在子进程中运行它。

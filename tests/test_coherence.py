@@ -24,7 +24,12 @@ def _i18n_catalogs():
 
 def test_i18n_key_parity_and_no_empty_values():
     catalogs = _i18n_catalogs()
-    assert set(catalogs) == {"en", "es", "pt", "de", "it", "fr", "zh-CN"}
+    # The UI language set is closed: exactly these six catalogs, no more.
+    closed_set = {"es", "en", "de", "fr", "it", "zh-CN"}
+    assert set(catalogs) == closed_set
+    from application.services.i18n_service import I18nService
+
+    assert set(I18nService.SUPPORTED_LANGUAGES) == closed_set
     reference = set(catalogs["en"])
     assert len(reference) > 200
     for lang, catalog in catalogs.items():
@@ -153,7 +158,7 @@ def test_burn_in_terminology_no_quema_in_cli_api():
         assert "quema" not in text.lower(), f"colloquial burn term in {path.name}"
 
 
-@pytest.mark.parametrize("lang", ["en", "es", "pt", "de", "it", "fr", "zh-CN"])
+@pytest.mark.parametrize("lang", ["en", "es", "de", "it", "fr", "zh-CN"])
 def test_format_placeholders_survive_translation(lang):
     catalogs = _i18n_catalogs()
     for key in (

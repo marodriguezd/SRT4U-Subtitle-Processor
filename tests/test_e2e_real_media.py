@@ -770,12 +770,12 @@ def test_19_home_options_are_persisted(qapp, tmp_path):
 
 
 def test_20_every_ui_language_processes_the_real_file(qapp, tmp_path):
-    """All 7 UI languages with the real content, no clipping or errors."""
+    """All 6 UI languages with the real content, no clipping or errors."""
     service = SubtitleService()
     with open(SRT_PATH, encoding="utf-8") as handle:
         original = handle.read()
 
-    for language in ("en", "es", "pt", "de", "it", "fr", "zh-CN"):
+    for language in ("en", "es", "de", "it", "fr", "zh-CN"):
         win = MainWindow()
         win.i18n.set_language(language, save_to_config=False)
         win._switch_page(1)

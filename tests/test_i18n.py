@@ -60,7 +60,7 @@ def test_changing_the_combo_refreshes_the_effective_language(qapp):
 
 def test_i18n_service_translations():
     service = I18nService()
-    languages = ["en", "es", "pt", "de", "it", "fr", "zh-CN"]
+    languages = ["en", "es", "de", "it", "fr", "zh-CN"]
     for lang in languages:
         assert lang in service.supported_languages
 
@@ -71,10 +71,6 @@ def test_i18n_service_translations():
     service.set_language("es")
     assert service.t("nav.home") == "Inicio"
     assert service.t("nav.about") == "Acerca de"
-
-    service.set_language("pt")
-    assert service.t("nav.home") == "Início"
-    assert service.t("nav.about") == "Sobre"
 
     service.set_language("de")
     assert service.t("nav.home") == "Startseite"
