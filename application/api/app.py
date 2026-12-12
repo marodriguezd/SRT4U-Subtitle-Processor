@@ -11,13 +11,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from .jobs import JobManager, JobQueueFullError
-from .schemas import (
-    APP_VERSION,
-    PipelineResultModel,
-    ProcessResultModel,
-    TranscriptionResultModel,
-    TranslationResultModel,
-)
 from .routes import (
     analyze,
     benchmarks,
@@ -28,6 +21,13 @@ from .routes import (
     qa,
     transcribe,
     translate,
+)
+from .schemas import (
+    APP_VERSION,
+    PipelineResultModel,
+    ProcessResultModel,
+    TranscriptionResultModel,
+    TranslationResultModel,
 )
 
 API_PREFIX = "/api/v1"

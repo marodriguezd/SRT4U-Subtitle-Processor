@@ -23,8 +23,8 @@ import time
 
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
-from PyQt6.QtWidgets import QTableWidgetItem
 from PyQt6.QtGui import QImage
+from PyQt6.QtWidgets import QTableWidgetItem
 
 try:
     from PyQt6.QtMultimedia import QMediaPlayer
@@ -32,7 +32,7 @@ except ImportError, OSError:
     QMediaPlayer = None  # type: ignore[assignment,misc]
 
 from application.services.config_service import ConfigService
-from application.services.i18n_service import get_i18n
+from application.services.i18n_service import get_i18n, t
 from application.services.subtitle_service import SubtitleService
 from application.services.translation_service import TranslationService
 from application.services.video_burner_service import (
@@ -42,7 +42,6 @@ from application.services.video_burner_service import (
 )
 from application.ui.burn_in_dialog import BurnInDialog
 from application.ui.main_window import MainWindow, ProcessWorker
-from application.services.i18n_service import t
 from application.ui.widgets import VideoPreviewPlayer
 
 MEDIA_DIR = os.environ.get("SRT4U_E2E_MEDIA", "")

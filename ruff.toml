@@ -7,10 +7,11 @@
 #   B   = flake8-bugbear (likely bugs and antipatterns)
 #   C4  = flake8-comprehensions (unnecessary collection/call idioms)
 #   RET = flake8-return (superfluous else/elif after return, dead assigns)
+#   I   = isort (import sorting; adopted 2026-12-12, 43 hits auto-fixed)
 # Families measured and rejected on 2026-12-11 (see the Gauntlet PR):
-# I (42 hits/34 files, over the change-size cap), UP (786/42), SIM (44/16,
-# dominated by SIM115 open-file refactors), N (20/7, mostly Qt-mandated
-# override names), PLR (438/63). Revisit one family per dedicated PR.
+# UP (786/42), SIM (44/16, dominated by SIM115 open-file refactors),
+# N (20/7, mostly Qt-mandated override names), PLR (438/63). Revisit one
+# family per dedicated PR.
 target-version = "py314"
 
 # Product documentation and the analysis notebook are not lint or format
@@ -19,4 +20,4 @@ target-version = "py314"
 extend-exclude = ["docs", "notebooks"]
 
 [lint]
-select = ["F", "E7", "E9", "B", "C4", "RET"]
+select = ["F", "E7", "E9", "B", "C4", "RET", "I"]

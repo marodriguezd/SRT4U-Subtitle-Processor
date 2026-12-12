@@ -847,7 +847,7 @@ def test_p1_process_stats_model_includes_parse_issues():
     of a fabricated zero (B3); ``/process`` has its own model that carries the
     value the parser actually produced.
     """
-    from application.api.schemas import ProcessStatsModel, ProcessingMetricsModel
+    from application.api.schemas import ProcessingMetricsModel, ProcessStatsModel
 
     assert ProcessingMetricsModel(processing_time_seconds=0.1).parse_issues is None
     assert ProcessStatsModel(parse_issues=2).parse_issues == 2

@@ -14,18 +14,18 @@ import threading
 import time
 
 import pytest
+from PyQt6.QtWidgets import QTableWidgetItem
 
+from application.services.atomic_write import atomic_write_text
 from application.services.subtitle_service import (
-    SubtitleService,
     SubtitleCancelledError,
-    parse_timestamp_to_ms,
+    SubtitleService,
+    ms_to_ass_time,
     ms_to_srt_time,
     ms_to_vtt_time,
-    ms_to_ass_time,
+    parse_timestamp_to_ms,
 )
-from application.services.atomic_write import atomic_write_text
 from application.ui.main_window import MainWindow, ProcessWorker
-from PyQt6.QtWidgets import QTableWidgetItem
 
 
 @pytest.fixture
@@ -400,10 +400,11 @@ def test_run_burn_in_sync_failure_before_temp_output_cleans_up_safely(
 def test_parallel_translation_cancelled_error_handling(monkeypatch):
     """If a future raises CancelledError during as_completed, translate_subtitles handles it as SubtitleCancelledError."""
     import concurrent.futures
+
     from application.services.subtitle_service import (
-        SubtitleService,
-        SubtitleItem,
         SubtitleCancelledError,
+        SubtitleItem,
+        SubtitleService,
     )
 
     service = SubtitleService()
@@ -430,8 +431,8 @@ def test_parallel_translation_cancelled_error_handling(monkeypatch):
 
 def test_subtitle_analytics_ignores_none_subtitle_index_for_rule_violations():
     """SubtitleAnalyticsService must not count findings with subtitle_index=None as affected cues."""
-    from application.services.subtitle_qa import QAFinding, QAReport
     from application.services.subtitle_analytics import SubtitleAnalyticsService
+    from application.services.subtitle_qa import QAFinding, QAReport
 
     svc = SubtitleAnalyticsService()
     # A report with no cue index (e.g. global finding with rule name 'cps_exceeded')
@@ -451,12 +452,12 @@ def test_subtitle_analytics_ignores_none_subtitle_index_for_rule_violations():
 
 def test_burn_in_worker_cancelled_before_start(tmp_path, monkeypatch):
     """BurnInWorker cancelled before run() must emit cancelled and not run FFmpeg."""
+    from application.services.subtitle_service import SubtitleItem
     from application.services.video_burner_service import (
-        BurnInWorker,
         BurnInOptions,
+        BurnInWorker,
         VideoBurnerService,
     )
-    from application.services.subtitle_service import SubtitleItem
 
     video = tmp_path / "vid.mp4"
     video.write_bytes(b"dummy")
@@ -488,12 +489,13 @@ def test_burn_in_worker_reaps_process_on_cancellation(tmp_path, monkeypatch):
     """BurnInWorker must terminate and wait on the child process when cancelled."""
     import subprocess
     from io import StringIO
+
+    from application.services.subtitle_service import SubtitleItem
     from application.services.video_burner_service import (
-        BurnInWorker,
         BurnInOptions,
+        BurnInWorker,
         VideoBurnerService,
     )
-    from application.services.subtitle_service import SubtitleItem
 
     video = tmp_path / "vid.mp4"
     video.write_bytes(b"dummy")
@@ -563,9 +565,10 @@ def test_burn_in_worker_reaps_process_on_cancellation(tmp_path, monkeypatch):
 def test_run_burn_in_sync_reaps_process_on_exception(tmp_path, monkeypatch):
     """run_burn_in_sync must terminate and wait on FFmpeg if an exception occurs during loop."""
     import subprocess
+
     from application.services.media_pipeline import run_burn_in_sync
-    from application.services.video_burner_service import VideoBurnerService
     from application.services.subtitle_service import SubtitleItem
+    from application.services.video_burner_service import VideoBurnerService
 
     video = tmp_path / "vid.mp4"
     video.write_bytes(b"dummy")
@@ -625,8 +628,8 @@ def test_run_burn_in_sync_reaps_process_on_exception(tmp_path, monkeypatch):
 
 def test_burn_in_progress_modal_reject_cancels_worker(qapp, tmp_path, monkeypatch):
     """Rejecting BurnInProgressModal must cancel the active worker and wait."""
-    from application.ui.burn_in_dialog import BurnInProgressModal, BurnInOptions
     from application.services.video_burner_service import BurnInWorker
+    from application.ui.burn_in_dialog import BurnInOptions, BurnInProgressModal
 
     cancelled = []
     running = True

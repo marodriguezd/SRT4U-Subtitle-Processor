@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .services.atomic_write import atomic_write_text
-from .version import APP_VERSION
 from .services.history_store import record_result_safely, record_safely
 from .services.subtitle_service import SubtitleService
 from .services.translation_providers import ProviderRegistry
+from .version import APP_VERSION
 
 #: Deep-audit L7: the provider catalogue lives in the registry, so the CLI,
 #: the API and the GUI can never accept different provider names.

@@ -3,7 +3,7 @@
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Dict, Optional
 
-from .subtitle_qa import QARules, QAReport, SubtitleQA
+from .subtitle_qa import QAReport, QARules, SubtitleQA
 
 if TYPE_CHECKING:
     from .subtitle_service import SubtitleItem

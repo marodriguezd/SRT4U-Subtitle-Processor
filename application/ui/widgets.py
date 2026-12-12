@@ -5,21 +5,22 @@ Glassmorphism visual components matching the SRT4U mockup with high contrast and
 import os
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
-from typing import Optional, List
-from PyQt6.QtCore import Qt, QRectF, QSize, pyqtSignal, QUrl, QPoint, QEvent
-from PyQt6.QtGui import QPainter, QColor, QBrush, QPen, QFont, QPaintEvent
+from typing import List, Optional
+
+from PyQt6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QUrl, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPaintEvent, QPen
 from PyQt6.QtWidgets import (
-    QWidget,
+    QAbstractButton,
+    QDialog,
     QFrame,
     QHBoxLayout,
-    QVBoxLayout,
     QLabel,
+    QPlainTextEdit,
     QPushButton,
-    QAbstractButton,
     QScrollArea,
     QSlider,
-    QDialog,
-    QPlainTextEdit,
+    QVBoxLayout,
+    QWidget,
 )
 
 try:
@@ -33,11 +34,11 @@ except ImportError, OSError:
     QVideoWidget = None  # type: ignore[assignment,misc]
     MULTIMEDIA_AVAILABLE = False
 
+from ..services.i18n_service import t
+from ..services.subtitle_service import SubtitleItem
+from .file_dialogs import ask_open_file
 from .icons import Icons
 from .styles import Styles, sync_minimum_size
-from .file_dialogs import ask_open_file
-from ..services.subtitle_service import SubtitleItem
-from ..services.i18n_service import t
 
 
 class ModernToggle(QAbstractButton):

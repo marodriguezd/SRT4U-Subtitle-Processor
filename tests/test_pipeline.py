@@ -12,10 +12,10 @@ from application.api.app import create_app
 from application.api.jobs import JobManager
 from application.services.history_store import HistoryStore
 from application.services.media_pipeline import (
+    STAGE_ORDER,
     MediaPipeline,
     PipelineConfig,
     PipelineConfigError,
-    STAGE_ORDER,
     record_pipeline_result,
 )
 from application.services.transcription_models import (
