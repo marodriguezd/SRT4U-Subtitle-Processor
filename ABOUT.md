@@ -34,8 +34,8 @@ is required — the free Google Translate tier needs no API key.
 - **Remember** every run in a local SQLite history with aggregate metrics
   only — subtitle texts, transcripts, media and API keys are never stored.
 
-Three front-ends share the same core: a PyQt6 desktop application (7 UI
-languages: English, Spanish, Portuguese, German, Italian, French and
+Three front-ends share the same core: a PyQt6 desktop application (6 UI
+languages: English, Spanish, German, Italian, French and
 Simplified Chinese, with dark/light glass themes), a headless CLI
 (`srt4u`, 8 subcommands) for batch and scripted work, and an optional local
 REST API (`/api/v1`, OpenAPI-documented, bound to localhost by default)

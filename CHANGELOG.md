@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provider classes, and preservation of linter directives/audit markers.
 
 ### Changed
+- **Closed UI language set**: the interface now ships in exactly six
+  languages — Spanish, English, German, French, Italian and Simplified
+  Chinese. The Portuguese UI localization was removed (Portuguese remains
+  available as a subtitle translation target), and the six remaining
+  catalogues were reviewed in full: mistranslations, untranslated
+  leftovers, register and terminology inconsistencies, and punctuation
+  conventions corrected (101 strings). The coherence suite now asserts
+  the closed set exactly.
 - **Public documentation surface**: the internal tech-debt register
   (`docs/tech-debt.md`) is no longer published in this repository; it is
   kept as a local working document (git-ignored). The QA and benchmark
