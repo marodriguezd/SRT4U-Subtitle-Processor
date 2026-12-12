@@ -434,10 +434,6 @@ State as of 12 December 2026:
 Closed, verifiable pending list — when an item closes, it leaves this
 list in the same task that closes it:
 
-- [ ] `THIRD_PARTY_NOTICES.md`'s resolved-version table predates the
-  lockfile: it still states that no lockfile exists and lists superseded
-  constraints (PyQt6 `<6.12`, the FastAPI 0.146 line, an unpinned
-  PyInstaller). Refresh it against `uv.lock`.
 - [ ] The bundled FFmpeg binary's effective licence is NOT DETERMINED
   (documented in `THIRD_PARTY_NOTICES.md`): the highest-risk bundled
   component, unresolved upstream.
