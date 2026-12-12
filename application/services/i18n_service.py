@@ -2,7 +2,8 @@
 
 import os
 from typing import Dict, Optional
-from PyQt6.QtCore import QObject, pyqtSignal, QLocale
+
+from PyQt6.QtCore import QLocale, QObject, pyqtSignal
 
 from ..logging_setup import get_logger
 from ..version import APP_VERSION

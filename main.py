@@ -3,14 +3,16 @@ SRT4U entry point. Initializes logging, QApplication, creates the main window,
 and starts the event loop.
 """
 
-import sys
-import os
 import ctypes
+import os
 import subprocess
+import sys
 import tempfile
 import threading
-from PyQt6.QtWidgets import QApplication
+
 from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication
+
 from application.logging_setup import (
     get_logger,
     install_qt_message_handler,

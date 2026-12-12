@@ -3,76 +3,76 @@ import os
 import sys
 import threading
 import time
-from typing import Optional, List
+from typing import List, Optional
 
-from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal, QUrl, QSize
+from PyQt6.QtCore import QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication,
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QGridLayout,
-    QStackedWidget,
-    QLabel,
-    QPushButton,
-    QComboBox,
-    QTableWidget,
-    QTableWidgetItem,
-    QHeaderView,
-    QLineEdit,
-    QRadioButton,
     QButtonGroup,
+    QCheckBox,
+    QComboBox,
     QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QRadioButton,
     QScrollArea,
     QSplitter,
-    QCheckBox,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
-from .styles import Styles
-from .icons import Icons
-from .widgets import (
-    ModernToggle,
-    DropZone,
-    OptionCard,
-    MetricCard,
-    SubtitleDiffViewer,
-    VideoPreviewPlayer,
-    ProgressModal,
-    LogoBadge,
-)
-from .burn_in_dialog import BurnInDialog, BurnInProgressModal, BurnInOptions
+from ..logging_setup import get_logger
 from ..platform_utils import open_path, reveal_path
-from .file_dialogs import ask_open_file, ask_open_files, ask_save_file
-from .message_boxes import ThemedMessageBox
 from ..services.config_service import ConfigService
-from ..services.subtitle_service import (
-    SubtitleCancelledError,
-    SubtitleService,
-    ProcessingResult,
-    read_subtitle_file,
-)
-from ..services.translation_service import TranslationService
-from ..services.transcription_providers import (
-    TranscriptionCancelledError,
-    TranscriptionError,
-)
+from ..services.i18n_service import get_i18n, t
 from ..services.media_pipeline import (
     MediaPipeline,
     PipelineConfig,
     PipelineConfigError,
     record_pipeline_result,
 )
+from ..services.subtitle_service import (
+    ProcessingResult,
+    SubtitleCancelledError,
+    SubtitleService,
+    read_subtitle_file,
+)
+from ..services.transcription_providers import (
+    TranscriptionCancelledError,
+    TranscriptionError,
+)
 from ..services.transcription_service import MEDIA_EXTENSIONS, TranscriptionService
-from ..services.i18n_service import t, get_i18n
+from ..services.translation_service import TranslationService
 from ..version import (
     APP_AUTHOR_NAME,
     APP_GITHUB_OWNER,
     APP_GITHUB_PROFILE_URL,
     APP_GITHUB_REPO_URL,
 )
-from ..logging_setup import get_logger
+from .burn_in_dialog import BurnInDialog, BurnInOptions, BurnInProgressModal
+from .file_dialogs import ask_open_file, ask_open_files, ask_save_file
+from .icons import Icons
+from .message_boxes import ThemedMessageBox
+from .styles import Styles
+from .widgets import (
+    DropZone,
+    LogoBadge,
+    MetricCard,
+    ModernToggle,
+    OptionCard,
+    ProgressModal,
+    SubtitleDiffViewer,
+    VideoPreviewPlayer,
+)
 
 logger = get_logger("ui")
 

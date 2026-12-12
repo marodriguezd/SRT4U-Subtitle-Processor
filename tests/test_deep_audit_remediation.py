@@ -7,15 +7,15 @@ test suite. They are written to fail against the pre-fix implementation.
 import os
 import re
 import sqlite3
-from pathlib import Path
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
 from application.services import ass_utils
 from application.services.config_service import ConfigService
-from application.services.history_store import HistoryStore, SCHEMA_VERSION
+from application.services.history_store import SCHEMA_VERSION, HistoryStore
 from application.services.subtitle_service import (
     ParseIssue,
     SubtitleCancelledError,

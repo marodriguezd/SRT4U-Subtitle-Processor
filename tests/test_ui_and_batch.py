@@ -2,14 +2,14 @@ import copy
 import os
 import shutil
 
+from application.services.subtitle_service import SubtitleItem, SubtitleService
 from application.ui.main_window import MainWindow
 from application.ui.widgets import (
-    ModernToggle,
     CircularProgress,
     DropZone,
+    ModernToggle,
     SubtitleDiffViewer,
 )
-from application.services.subtitle_service import SubtitleService, SubtitleItem
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
 
