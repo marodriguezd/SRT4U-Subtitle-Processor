@@ -6,28 +6,28 @@ This file is shipped inside every packaged binary (added to the PyInstaller
 `--add-data` list next to `LICENSE` in `.github/workflows/build.yml` and in
 `build_exe.bat`).
 
-Versions are the ones the project's declared constraints in
-`pyproject.toml` / `requirements.txt` resolve to on PyPI as of
-**2026-12-10** (no lockfile exists yet, so a later install may resolve a
-newer version inside the same declared range; the license of each
-component must be re-checked when a constraint changes). Each license was
-verified against the source cited in the "Verified at" column (the
-project's official site, its PyPI metadata for the resolved version, or
-its official repository), not from memory.
+Versions are the ones pinned in `uv.lock` (format version 1, SHA-256
+per artifact) as of **2026-12-12**; a later `uv lock` may resolve a
+newer version inside the same declared range in `pyproject.toml`, and
+the license of each component must be re-checked when a constraint
+changes. Each license was verified against the source cited in the
+"Verified at" column (the project's official site, its PyPI metadata
+for the locked version, or its official repository), not from memory.
 
 ## Components
 
-| Component | Version (resolved 2026-12-10) | License | Origin | Verified at |
+| Component | Version (locked 2026-12-12) | License | Origin | Verified at |
 |---|---|---|---|---|
-| PyQt6 | 6.11.0 (`PyQt6>=6.6.1,<6.12`) | GPL-3.0-only or Riverbank Commercial License (dual-licensed; SRT4U uses the GPL version, consistent with SRT4U's own GPL-3.0-only license; PyQt6 is *not* available under the LGPL) | https://www.riverbankcomputing.com/software/pyqt/ | Riverbank official PyQt6 documentation ("PyQt6 is dual licensed on all platforms under the Riverbank Commercial License and the GPL v3… PyQt6, unlike most of Qt, is not available under the LGPL") and PyPI metadata for PyQt6 6.11.0 (`license_expression: GPL-3.0-only`) |
-| Qt 6 (bundled via the `PyQt6-Qt6` wheel) | 6.11.2 (`PyQt6-Qt6>=6.11.0,<6.12.0`, pulled in by PyQt6 6.11.0) | LGPL-3.0 (open-source modules; some optional Qt modules are GPL-3.0-only or commercial — SRT4U only uses the standard Widgets/Gui/Core modules) | https://www.qt.io/ and https://doc.qt.io/qt-6/licensing.html | The Qt Company's official licensing pages (Qt available under commercial licenses or LGPLv3/GPLv3; Qt documentation's LGPL page: "Qt is available under the GNU Lesser General Public License version 3") and PyPI metadata for PyQt6-Qt6 6.11.2 (`license: LGPL v3`) |
-| faster-whisper | 1.2.1 (`faster-whisper>=1.0`, `[transcription]` extra) | MIT | https://github.com/SYSTRAN/faster-whisper | PyPI metadata for faster-whisper 1.2.1 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
+| PyQt6 | 6.12.1 (`PyQt6>=6.6.1,<6.13`) | GPL-3.0-only or Riverbank Commercial License (dual-licensed; SRT4U uses the GPL version, consistent with SRT4U's own GPL-3.0-only license; PyQt6 is *not* available under the LGPL) | https://www.riverbankcomputing.com/software/pyqt/ | Riverbank official PyQt6 documentation ("PyQt6 is dual licensed on all platforms under the Riverbank Commercial License and the GPL v3… PyQt6, unlike most of Qt, is not available under the LGPL") and PyPI metadata for PyQt6 6.12.1 (`license_expression: GPL-3.0-only`) |
+| Qt 6 (bundled via the `PyQt6-Qt6` wheel) | 6.12.1 (pulled in by PyQt6 6.12.1) | LGPL-3.0 (open-source modules; some optional Qt modules are GPL-3.0-only or commercial — SRT4U only uses the standard Widgets/Gui/Core modules) | https://www.qt.io/ and https://doc.qt.io/qt-6/licensing.html | The Qt Company's official licensing pages (Qt available under commercial licenses or LGPLv3/GPLv3; Qt documentation's LGPL page: "Qt is available under the GNU Lesser General Public License version 3") and PyPI metadata for PyQt6-Qt6 6.12.1 (`license: LGPL v3`) |
+| faster-whisper | 1.2.1 (`faster-whisper>=1.0,<2`, `[transcription]` extra) | MIT | https://github.com/SYSTRAN/faster-whisper | PyPI metadata for faster-whisper 1.2.1 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
 | CTranslate2 (runtime dependency of faster-whisper) | 4.9.2 (`ctranslate2>=4.0,<5`, required by faster-whisper 1.2.1) | MIT | https://github.com/OpenNMT/CTranslate2 and https://opennmt.net | PyPI metadata for ctranslate2 4.9.2 (`license: MIT`) |
-| FastAPI | 0.146.0 (`fastapi>=0.115,<0.147`, `[api]` extra) | MIT | https://github.com/fastapi/fastapi and https://fastapi.tiangolo.com/ | PyPI metadata for fastapi 0.146.0 (`license_expression: MIT`) |
+| FastAPI | 0.166.0 (`fastapi>=0.163.2`, no upper cap, `[api]` extra) | MIT | https://github.com/fastapi/fastapi and https://fastapi.tiangolo.com/ | PyPI metadata for fastapi 0.166.0 (`license_expression: MIT`) |
 | uvicorn | 0.56.0 (`uvicorn>=0.30`, `[api]` extra) | BSD-3-Clause | https://github.com/Kludex/uvicorn and https://uvicorn.dev/ | PyPI metadata for uvicorn 0.56.0 (`license_expression: BSD-3-Clause`) |
-| python-multipart | 0.0.34 (`python-multipart>=0.0.18`, `[api]` extra) | Apache-2.0 | https://github.com/Kludex/python-multipart | PyPI metadata for python-multipart 0.0.34 (`license_expression: Apache-2.0`) |
+| python-multipart | 0.0.34 (`python-multipart>=0.0.30`, `[api]` extra) | Apache-2.0 | https://github.com/Kludex/python-multipart | PyPI metadata for python-multipart 0.0.34 (`license_expression: Apache-2.0`) |
 | httpx | 0.29.0 (`httpx>=0.27`, `[api]`/`[dev]` extras) | BSD-3-Clause | https://github.com/encode/httpx and https://www.python-httpx.org | PyPI metadata for httpx 0.29.0 (`license_expression: BSD-3-Clause`) |
-| PyInstaller (build tool only; not a runtime dependency) | 6.22.3 (unpinned `pip install pyinstaller` in the build workflow; latest stable on PyPI at verification time) | GPL-2.0-or-later with the PyInstaller exception (bundles generated from your own code may be shipped under any license compatible with your dependencies; a few PyInstaller files are Apache-2.0) | https://pyinstaller.org/ and https://github.com/pyinstaller/pyinstaller | Official PyInstaller documentation, "License" page for 6.22.3 (dual scheme: GPL 2.0 with the bundling exception, Apache-2.0 for a few files, per `COPYING.txt`) and its PyPI metadata |
+| PyInstaller (build tool only; not a runtime dependency) | 6.22.3 (pinned `pyinstaller==6.22.3` in the `build` dependency group; CI installs it with `uv sync --locked --no-dev --group build`) | GPL-2.0-or-later with the PyInstaller exception (bundles generated from your own code may be shipped under any license compatible with your dependencies; a few PyInstaller files are Apache-2.0) | https://pyinstaller.org/ and https://github.com/pyinstaller/pyinstaller | Official PyInstaller documentation, "License" page for 6.22.3 (dual scheme: GPL 2.0 with the bundling exception, Apache-2.0 for a few files, per `COPYING.txt`) and its PyPI metadata |
+| Pillow (build tool only; converts the icon on macOS, not a runtime dependency) | 13.0.0 (pinned `pillow==13.0.0` in the `build` dependency group; CI installs it with `uv sync --locked --no-dev --group build`) | MIT-CMU | https://github.com/python-pillow/Pillow and https://pillow.readthedocs.io/ | PyPI metadata for Pillow 13.0.0 (`license_expression: MIT-CMU`) |
 | FFmpeg (static binary bundled in the packaged builds) | Publisher release `b6.1.1` (FFmpeg 6.1.1), from `eugeneware/ffmpeg-static` | **NOT DETERMINED — see the risk note below** | https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1 and https://ffmpeg.org/ | See below: the upstream repository and release do not state the effective license of the shipped binaries |
 
 ## FFmpeg: license NOT DETERMINED (highest-risk component)
@@ -77,5 +77,6 @@ is deliberately recorded here as NOT DETERMINED rather than guessed:
 - Transitive dependencies of the components above (for example `starlette`
   and `pydantic` under FastAPI, or `onnxruntime`, `tokenizers`, `av` and
   `huggingface-hub` under faster-whisper) are not yet listed individually;
-  completing that list requires the lockfile/SBOM work tracked separately.
+  the pinned record of all of them is `uv.lock`, and each release ships a
+  CycloneDX SBOM generated from it (see `AGENTS.md` §13).
 - This document is a good-faith inventory, not legal advice.
