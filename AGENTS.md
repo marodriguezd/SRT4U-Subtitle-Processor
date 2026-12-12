@@ -125,7 +125,7 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 - One version chain: `pyproject.toml` is authoritative;
   `application/version.py` re-exports it as `APP_VERSION`; CLI
   `--version`, API metadata/OpenAPI/health and the GUI version pill in all
-  seven catalogs derive from it; the version literal lives in no runtime
+  six catalogs derive from it; the version literal lives in no runtime
   module other than `application/version.py`. Enforcement:
   `tests/test_coherence.py::test_single_product_version_everywhere` and
   `tests/test_coherence.py::test_runtime_version_literal_lives_only_in_single_source`.
@@ -217,9 +217,9 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 
 ## 6. Localization
 
-- Exactly seven UI catalogs — `en`, `es`, `pt`, `de`, `it`, `fr`, `zh-CN` —
-  with identical key sets, no empty values, and `{placeholder}` sets that
-  survive translation. Enforcement:
+- Exactly six UI catalogs — a closed set: `es`, `en`, `de`, `fr`, `it`,
+  `zh-CN` — with identical key sets, no empty values, and `{placeholder}`
+  sets that survive translation. Enforcement:
   `tests/test_coherence.py::test_i18n_key_parity_and_no_empty_values` and
   `tests/test_coherence.py::test_format_placeholders_survive_translation`.
 - The Transcribe and Pipeline pages are genuinely translated, never an
@@ -422,14 +422,14 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 
 ## 14. Live state and pending items
 
-State as of 11 December 2026:
+State as of 12 December 2026:
 
 - Current version **1.1.0**. The `v1.1.0` GitHub release was published on
   10 December 2026 with all six assets; per house policy it is currently
   set to **pre-release**, pending Miguel's own test of the binaries, and
   **Latest remains v1.0.0**.
-- Open pull requests: none, other than the pull request that lands the
-  Gauntlet.
+- Open pull requests: none, other than the pull request that closes the
+  UI language set (§6).
 
 Closed, verifiable pending list — when an item closes, it leaves this
 list in the same task that closes it:

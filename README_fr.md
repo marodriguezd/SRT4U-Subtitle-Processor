@@ -22,7 +22,7 @@ Release stable actuelle : **[v1.1.0](https://github.com/marodriguezd/SRT4U-Subti
 - **Interface multilingue (i18n)** :
   - Détection automatique de la langue du système au démarrage via `QLocale`.
   - Changement de langue en direct sans redémarrer l'app.
-  - 7 langues prises en charge : anglais (`en`), espagnol (`es`), portugais (`pt`), allemand (`de`), italien (`it`), français (`fr`) et chinois simplifié (`zh-CN`).
+  - 6 langues prises en charge : anglais (`en`), espagnol (`es`), allemand (`de`), italien (`it`), français (`fr`) et chinois simplifié (`zh-CN`).
   - Double accès : sélecteur rapide dans la barre supérieure et sélection persistante dans les Paramètres.
 - **Burn-In vidéo (export hardsub)** :
   - Incruste durablement les sous-titres dans les fichiers vidéo (`.mp4`, `.mkv`, `.webm`, etc.).
@@ -148,7 +148,7 @@ Approfondissements : [docs/providers.md](docs/providers.md), [docs/benchmarking.
 
 ## Exécuter les tests
 
-La suite de tests couvre parsing, nettoyage, conversion inter-formats, traduction libre, flux UI, régression de layout UI (détection de texte rogné en 7 langues × 2 thèmes) et invariants de géométrie des dialogues :
+La suite de tests couvre parsing, nettoyage, conversion inter-formats, traduction libre, flux UI, régression de layout UI (détection de texte rogné en 6 langues × 2 thèmes) et invariants de géométrie des dialogues :
 
 ```bash
 pytest tests/ -m "not network"  # pas de réseau, clés ou modèles Whisper nécessaires
@@ -161,13 +161,13 @@ La suite par défaut est déterministe : pas de réseau, de clés API, de modèl
 
 ### Générateur de galerie de captures
 
-`tools/regenerate_screenshots.py` régénère la galerie de vérification visuelle offscreen utilisée pendant la revue UI : les pages de la fenêtre principale (Accueil, Paramètres, À propos) × les 7 langues UI × thèmes sombre/clair, plus le dialogue de burn-in, les modales de progression, le dialogue de fichier thémé (sombre/clair) et la boîte de message par langue.
+`tools/regenerate_screenshots.py` régénère la galerie de vérification visuelle offscreen utilisée pendant la revue UI : les pages de la fenêtre principale (Accueil, Paramètres, À propos) × les 6 langues UI × thèmes sombre/clair, plus le dialogue de burn-in, les modales de progression, le dialogue de fichier thémé (sombre/clair) et la boîte de message par langue.
 
 ```bash
 QT_QPA_PLATFORM=offscreen python tools/regenerate_screenshots.py [--out DIR] [--langs en,es,...]
 ```
 
-- Sortie par défaut vers `/tmp/srt4u-shots` (74 PNG avec les 7 langues UI) ; les PNG précédents du répertoire cible sont écrasés.
+- Sortie par défaut vers `/tmp/srt4u-shots` (64 PNG avec les 6 langues UI) ; les PNG précédents du répertoire cible sont écrasés.
 - La plateforme offscreen Qt est utilisée sans affichage, et le worker FFmpeg de burn-in est neutralisé, donc l'outil tourne headless en sécurité.
 - La taille résultante et la taille minimale déclarée de chaque dialogue sont affichées comme contrôle rapide de géométrie (`size == min` attendu).
 - L'outil est protégé contre le bit-rot par le smoke test `tests/test_screenshot_tool.py`, qui l'exécute en sous-processus à chaque job de test CI.
