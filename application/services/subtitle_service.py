@@ -157,12 +157,6 @@ class SubtitleItem:
     def get_vtt_time(self) -> str:
         return f"{ms_to_vtt_time(self.start_ms)} --> {ms_to_vtt_time(self.end_ms)}"
 
-    def get_ass_start(self) -> str:
-        return ms_to_ass_time(self.start_ms)
-
-    def get_ass_end(self) -> str:
-        return ms_to_ass_time(self.end_ms)
-
 
 @dataclass
 class ProcessingStats:
@@ -277,9 +271,6 @@ class SubtitleService:
         r"(?i)^support\s+(?:our|this)\s+(?:channel|project|subs)\b.*",
         r"(?i)^rate\s+(?:this|our)\s+(?:movie|film|episode|video)\b.*",
     ]
-
-    #: Kept for backwards compatibility with the historical attribute name.
-    DEFAULT_SPAM_PATTERNS = WHOLE_LINE_SPAM_PATTERNS
 
     def __init__(
         self,
