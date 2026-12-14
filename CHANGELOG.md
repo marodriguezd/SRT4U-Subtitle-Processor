@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Three silent wrong answers from the 2026-12-14 audit**: a subtitle file
+  with text but no readable cues no longer reports success (it records a
+  `no_cues_found` parse issue and `process` fails truthfully); an ASS file
+  whose style section declares a non-canonical field order no longer gets
+  its style values scrambled on export (the source `Format:` line is now
+  honoured); and `srt4u benchmark` exits 1 when any run failed instead of
+  always exiting 0.
 - **The GUI no longer freezes on large subtitle files**: format conversion
   and preview loading read and parse the file on a worker thread instead of
   the UI thread, and local files over 25 MB are rejected up front with a
