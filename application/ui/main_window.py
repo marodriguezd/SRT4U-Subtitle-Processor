@@ -2453,9 +2453,8 @@ class MainWindow(QMainWindow):
             )
             return
 
-        # Same feedback as the main flow: progress modal with cancellation,
-        # step updates and the cancelled handler — a heavy clean must not
-        # run invisibly and unstoppably just because it skips translation.
+        # Same feedback as the main flow: progress modal, step updates
+        # and cancellation — a heavy clean must not run invisibly.
         self.modal = ProgressModal(self)
         self.modal.cancelled.connect(self._cancel_worker)
         self.modal.show()
@@ -2649,9 +2648,8 @@ class MainWindow(QMainWindow):
         try:
             modal.exec()
         finally:
-            # The modal cannot close while its worker runs, so by the time
-            # exec() returns the worker is finished and the dialog — and
-            # with it the worker — can be released.
+            # The modal cannot close while its worker runs, so exec()
+            # returns only once the worker is finished and releasable.
             self.burn_modal = None
             self.burn_worker = None
             modal.deleteLater()
@@ -2733,9 +2731,8 @@ class MainWindow(QMainWindow):
         if getattr(self, "_batch_running", False):
             return
 
-        # A cancel flag left over from an idle moment (or a refused window
-        # close) must not eat this click: the flag only steers a batch that
-        # is actually running, via the event the worker polls.
+        # A leftover cancel flag must not eat this click: it only steers
+        # a batch that is actually running, via its cancel event.
         self._batch_cancelled = False
         if hasattr(self, "_batch_cancel_event"):
             self._batch_cancel_event.clear()
