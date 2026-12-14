@@ -357,11 +357,12 @@ class BurnInWorker(QThread):
         self._process: Optional[subprocess.Popen] = None
 
     def cancel(self):
+        # Signal only, never wait: cancel() runs on the GUI thread, and
+        # the worker's own run()/finally owns reaping the process.
         self._is_cancelled = True
         if self._process and self._process.poll() is None:
             try:
                 self._process.terminate()
-                self._process.wait(timeout=1.5)
             except Exception as exc:
                 logger.warning(
                     "FFmpeg did not respond to terminate (%s); forcing shutdown",
@@ -369,7 +370,6 @@ class BurnInWorker(QThread):
                 )
                 try:
                     self._process.kill()
-                    self._process.wait(timeout=1.0)
                 except Exception as kill_exc:
                     logger.warning(
                         "Could not kill the FFmpeg process (%s)",
