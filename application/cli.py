@@ -944,7 +944,7 @@ def _run_benchmark(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
                 f"WARNING: could not save the benchmark ({type(exc).__name__})",
                 file=sys.stderr,
             )
-    return 0
+    return 1 if failed else 0
 
 
 def _run_history(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
