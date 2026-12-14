@@ -360,10 +360,7 @@ class SubtitleService:
             items = self._parse_srt(content)
         if not items and not self.last_parse_issues and content.strip():
             # A file with text but no readable cue is not an empty success:
-            # record why nothing came out, so callers stop reporting one.
-            # A structurally valid container (a WebVTT header, an ASS
-            # events section) with no cues is a legitimate empty file, not
-            # an unreadable one, and stays quiet.
+            # record it, unless the container is valid (WebVTT/ASS), just empty.
             stripped = content.strip()
             looks_structured = (
                 format_lower == "vtt" and stripped.startswith("WEBVTT")
