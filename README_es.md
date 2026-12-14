@@ -55,7 +55,7 @@ Release estable actual: **[v1.1.0](https://github.com/marodriguezd/SRT4U-Subtitl
 
 ### Requisitos
 - Python 3.14 o superior
-- `pip`
+- [`uv`](https://docs.astral.sh/uv/): la única herramienta Python del proyecto
 
 ### Ejecutar desde código fuente
 
@@ -64,33 +64,30 @@ Release estable actual: **[v1.1.0](https://github.com/marodriguezd/SRT4U-Subtitl
 git clone https://github.com/marodriguezd/SRT4U-Subtitle-Processor.git
 cd SRT4U-Subtitle-Processor
 
-# Crear y activar entorno virtual
-python -m venv .venv
-source .venv/bin/activate  # En Windows: .venv\Scripts\activate
-
-# Instalar dependencias (vía checkout: misma base que `pip install .`)
-pip install -r requirements.txt
+# Instalar las dependencias bloqueadas (crea .venv desde uv.lock)
+uv sync
 
 # Iniciar la aplicación de escritorio
-python main.py
+uv run python main.py
 
 # Procesar sin abrir la interfaz
-python -m application.cli process input.srt --output output.srt --clean
+uv run python -m application.cli process input.srt --output output.srt --clean
 ```
 
 ### Extras opcionales
 
 ```bash
-pip install ".[api]"            # API REST local: srt4u serve (/api/v1, OpenAPI; localhost por defecto, sin auth)
-pip install ".[transcription]"  # Whisper local: srt4u transcribe / pipeline
-pip install ".[dev]"            # pytest + ruff para contribuir
+uv sync --extra api            # API REST local: srt4u serve (/api/v1, OpenAPI; localhost por defecto, sin auth)
+uv sync --extra transcription  # Whisper local: srt4u transcribe / pipeline
+uv sync --extra dev            # pytest + ruff para contribuir
 ```
 
 > [!NOTE]
-> La instalación base (`pip install .`) incluye la GUI y la CLI (PyQt6),
+> La instalación base incluye la GUI y la CLI (PyQt6),
 > además de analytics, QA, traducción, historial y pipeline
-> para archivos de subtítulos. `requirements.txt` refleja esas dependencias base
-> para los checkouts y CI. Los extras `[api]`, `[transcription]` y `[dev]`
+> para archivos de subtítulos. Las dependencias se declaran en
+> `pyproject.toml` y se fijan, con hashes, en `uv.lock`; no hay
+> `requirements.txt` ni flujo pip. Los extras `[api]`, `[transcription]` y `[dev]`
 > añaden FastAPI, `faster-whisper` y herramientas de desarrollo. Los modelos
 > Whisper no se empaquetan: se descargan al primer uso con aviso previo
 > (`SRT4U_WHISPER_MODEL_DIR` permite reubicar la caché). Burn-in necesita FFmpeg;
@@ -100,12 +97,12 @@ pip install ".[dev]"            # pytest + ruff para contribuir
 ### Quickstart en 60 segundos
 
 ```bash
-python -m application.cli analyze input.srt --json
-python -m application.cli qa input.srt --strict
-python -m application.cli process input.srt --clean --translate --target en
-python -m application.cli transcribe clip.mp4 --model small --language auto
-python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
-python -m application.cli serve  # docs en http://127.0.0.1:8000/docs
+uv run python -m application.cli analyze input.srt --json
+uv run python -m application.cli qa input.srt --strict
+uv run python -m application.cli process input.srt --clean --translate --target en
+uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
+uv run python -m application.cli serve  # docs en http://127.0.0.1:8000/docs
 ```
 
 Arquitectura (GUI/CLI/API → servicios → providers/SQLite/FFmpeg) y guías:

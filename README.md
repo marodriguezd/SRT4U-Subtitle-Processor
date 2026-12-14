@@ -55,7 +55,7 @@ Current stable release: **[v1.1.0](https://github.com/marodriguezd/SRT4U-Subtitl
 
 ### Requirements
 - Python 3.14 or higher
-- `pip`
+- [`uv`](https://docs.astral.sh/uv/) — the project's only Python toolchain
 
 ### Run from Source
 
@@ -64,32 +64,29 @@ Current stable release: **[v1.1.0](https://github.com/marodriguezd/SRT4U-Subtitl
 git clone https://github.com/marodriguezd/SRT4U-Subtitle-Processor.git
 cd SRT4U-Subtitle-Processor
 
-# Create and activate virtual environment
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Install dependencies (source-checkout path: same base stack as `pip install .`)
-pip install -r requirements.txt
+# Install the locked dependencies (creates .venv from uv.lock)
+uv sync
 
 # Run the desktop application
-python main.py
+uv run python main.py
 
 # Process without opening the UI
-python -m application.cli process input.srt --output output.srt --clean
+uv run python -m application.cli process input.srt --output output.srt --clean
 ```
 
 ### Optional extras
 
 ```bash
-pip install ".[api]"            # local REST API: srt4u serve (/api/v1, OpenAPI; localhost by default, no auth)
-pip install ".[transcription]"  # local Whisper: srt4u transcribe / pipeline media
-pip install ".[dev]"            # pytest + ruff for contributors
+uv sync --extra api            # local REST API: srt4u serve (/api/v1, OpenAPI; localhost by default, no auth)
+uv sync --extra transcription  # local Whisper: srt4u transcribe / pipeline media
+uv sync --extra dev            # pytest + ruff for contributors
 ```
 
-The base install (`pip install .`) includes the GUI and CLI stack (PyQt6)
+The base install includes the GUI and CLI stack (PyQt6)
 as well as analytics, QA, translation, history, and the
-pipeline for subtitle inputs. `requirements.txt` mirrors these base
-requirements for source checkouts and CI. The `[api]`, `[transcription]`, and
+pipeline for subtitle inputs. Dependencies are declared in
+`pyproject.toml` and pinned, with hashes, in `uv.lock`; there is no
+`requirements.txt` and no pip flow. The `[api]`, `[transcription]`, and
 `[dev]` extras add FastAPI, `faster-whisper`, and development tools.
 
 > [!NOTE]
@@ -101,12 +98,12 @@ requirements for source checkouts and CI. The `[api]`, `[transcription]`, and
 ### 60-second quickstart
 
 ```bash
-python -m application.cli analyze input.srt --json
-python -m application.cli qa input.srt --strict
-python -m application.cli process input.srt --clean --translate --target en
-python -m application.cli transcribe clip.mp4 --model small --language auto
-python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
-python -m application.cli serve  # docs at http://127.0.0.1:8000/docs
+uv run python -m application.cli analyze input.srt --json
+uv run python -m application.cli qa input.srt --strict
+uv run python -m application.cli process input.srt --clean --translate --target en
+uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
+uv run python -m application.cli serve  # docs at http://127.0.0.1:8000/docs
 ```
 
 Architecture (GUI/CLI/API → services → providers/SQLite/FFmpeg) and per-area

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **uv is now the only Python toolchain** (the uv standard): `requirements.txt`
+  is deleted and pip is gone from every workflow and document. The test and
+  build jobs already installed with `uv sync --locked`; the compatibility
+  jobs (minimum/maximum PyQt6, minimum Python) and the manual integration
+  workflow now resolve through uv too — the compat jobs read the declared
+  ranges from `pyproject.toml` and install them with `uv pip install` into
+  a uv venv, still deliberately outside the lock. The READMEs (all six
+  locales) document the `uv sync` / `uv run` flow as the only one,
+  Dependabot tracks the `uv` ecosystem, CI pins uv 0.13.15, and a new
+  coherence guardrail fails if pip or a requirements.txt ever returns.
+
+
 ### Added
 - **ABOUT.md**: public description of the project (what it does,
   technology, status and licence) at the repository root.

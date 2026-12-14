@@ -25,7 +25,7 @@ GPL-3.0-only (`LICENSE`); public description: `ABOUT.md`.
 | Version + dependency source of truth | `pyproject.toml` |
 | Runtime version source | `application/version.py` (`APP_VERSION`) |
 | Pinned, hashed dependency record | `uv.lock` |
-| Base-dependency mirror for pip/CI | `requirements.txt` |
+| Python toolchain (only) | `uv` — `pyproject.toml` + `uv.lock`; no pip, no `requirements.txt` |
 | Lint configuration | `ruff.toml` |
 | The gate (local + CI) | `tools/gauntlet.py` |
 | Release tag gate | `tools/release_check.py` |
@@ -66,8 +66,8 @@ Enforcement, for the in-repo half:
   and binaries are *(Discipline only — no automated check.)*
 - NEVER add a runtime dependency when the standard library can do the
   job, and never add one without updating, in the same task:
-  `pyproject.toml`, `uv.lock` (via `uv lock`), `requirements.txt` when the
-  base stack changes, and `THIRD_PARTY_NOTICES.md` with the licence
+  `pyproject.toml`, `uv.lock` (via `uv lock`) and
+  `THIRD_PARTY_NOTICES.md` with the licence
   verified at its source. Enforcement, for the mechanical half:
   `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`
   and `tests/test_coherence.py::test_lockfile_exists_and_pins_match_pyproject_ranges`;
@@ -175,9 +175,10 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
   Python)" in build.yml runs the pyproject-reading guards on 3.14, and
   `tests/test_coherence.py::test_lockfile_exists_and_pins_match_pyproject_ranges`
   pins the lockfile's `requires-python` to the declared floor.
-- The base install is exactly the desktop stack (`PyQt6>=6.6.1,<6.13`);
-  `requirements.txt` mirrors the base list exactly and the `desktop`
-  extra is an exact alias. Enforcement:
+- The base install is exactly the desktop stack (`PyQt6>=6.6.1,<6.13`),
+  declared only in `pyproject.toml` (there is no `requirements.txt`;
+  uv is the only Python toolchain) and the `desktop` extra is an exact
+  alias. Enforcement:
   `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`.
 - The `[api]` extra declares `fastapi>=0.163.2` (floor is
   GHSA-f56c-v883-vx8r, fixed in 0.163.2; the lock resolves 0.166.0),
@@ -201,15 +202,15 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
   dependencies. Enforcement:
   `tests/test_coherence.py::test_ci_build_jobs_install_from_lockfile_with_pinned_build_tools`.
 - The declared PyQt6 bounds are verified: job "Compatibility (minimum
-  PyQt6)" pins the `requirements.txt` minimum exactly and runs the full
+  PyQt6)" pins the `pyproject.toml` minimum exactly and runs the full
   suite; job "Compatibility (maximum PyQt6)" installs the newest PyQt6
   under the `<6.13` cap and runs the full suite. Enforcement: both jobs in
   build.yml, plus
   `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`.
 - Third-party GitHub Actions are pinned to full commit SHAs (tag as a
-  trailing comment); Dependabot opens weekly PRs for Actions and pip.
+  trailing comment); Dependabot opens weekly PRs for Actions and uv.
   Enforcement: `tests/test_hardening_portfolio.py::test_ci_actions_are_pinned_to_shas`
-  and `tests/test_hardening_portfolio.py::test_dependabot_covers_actions_and_pip`.
+  and `tests/test_hardening_portfolio.py::test_dependabot_covers_actions_and_uv`.
 - Binary downloads are pinned by version, never a moving tag:
   `FFMPEG_VERSION` (`b6.1.1`) and `APPIMAGETOOL_VERSION` (`1.9.1`) in
   build.yml. Enforcement:
