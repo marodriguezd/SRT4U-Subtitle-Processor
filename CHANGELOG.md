@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **The GUI no longer freezes on large subtitle files**: format conversion
+  and preview loading read and parse the file on a worker thread instead of
+  the UI thread, and local files over 25 MB are rejected up front with a
+  message that names the file size and the limit (the API already capped
+  uploads at 5 MB; the GUI had no cap at all).
+
+### Removed
+- Dead code with no callers: `SubtitleItem.get_ass_start()` /
+  `get_ass_end()` and the `SubtitleService.DEFAULT_SPAM_PATTERNS`
+  backwards-compatibility alias (the canonical name is
+  `WHOLE_LINE_SPAM_PATTERNS`).
+
 ### Changed
 - **uv is now the only Python toolchain** (the uv standard): `requirements.txt`
   is deleted and pip is gone from every workflow and document. The test and
