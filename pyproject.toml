@@ -8,7 +8,7 @@ version = "1.1.0"
 description = "Desktop and headless subtitle processing tool"
 license = { text = "GPL-3.0-only" }
 requires-python = ">=3.14"
-# Base install is a functional GUI + CLI; requirements.txt mirrors this list
+# Base install is a functional GUI + CLI; this list is the single source of truth, locked in uv.lock
 # exactly and a coherence test fails when the two drift apart.
 dependencies = [
     "PyQt6>=6.6.1,<6.13",

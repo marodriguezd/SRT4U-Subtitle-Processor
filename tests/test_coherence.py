@@ -187,7 +187,7 @@ def _normalize_requirement(requirement):
 
 
 def test_install_contract_base_has_desktop_stack():
-    """`pip install .` must yield a functional desktop GUI + CLI base."""
+    """The base install must yield a functional desktop GUI + CLI base."""
     project = _pyproject()["project"]
     base = project["dependencies"]
     assert any(dep.startswith("PyQt6") for dep in base)
@@ -197,18 +197,6 @@ def test_install_contract_base_has_desktop_stack():
     assert {_normalize_requirement(dep) for dep in desktop_alias} == {
         _normalize_requirement(dep) for dep in base
     }
-
-    req_text = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-    declared = {_normalize_requirement(dep) for dep in base}
-    mirrored = {
-        _normalize_requirement(line.split("#", 1)[0].strip())
-        for line in req_text.splitlines()
-        if line.split("#", 1)[0].strip()
-    }
-    assert mirrored == declared, (
-        f"requirements.txt must exactly mirror base dependencies; "
-        f"missing={declared - mirrored}, extra={mirrored - declared}"
-    )
 
     extras = project["optional-dependencies"]
     assert "PyQt6" not in " ".join(extras["api"])
@@ -220,12 +208,13 @@ def test_install_contract_base_has_desktop_stack():
     workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
     minimum = re.search(r"PyQt6>=([0-9]+\.[0-9]+\.[0-9]+)", "\n".join(base))
     assert minimum
-    assert "pip install -r requirements.txt" in workflow
-    assert r"grep -oP 'PyQt6>=\K[0-9]+\.[0-9]+\.[0-9]+' requirements.txt" in workflow
+    assert '"PyQt6>=\\K[0-9]+\\.[0-9]+\\.[0-9]+' in workflow
+    assert "pyproject.toml | head -n 1" in workflow
+    assert "uv pip install" in workflow
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     readme_es = (ROOT / "README_es.md").read_text(encoding="utf-8")
-    assert "pip install ." in readme and "pip install ." in readme_es
+    assert "uv sync" in readme and "uv sync" in readme_es
 
 
 def test_ci_pins_static_ffmpeg_version():
@@ -300,7 +289,7 @@ def test_ci_installs_the_api_extra_for_the_test_suite():
         ("compat-min-pyqt6", pyqt6_job),
         ("compat-min-python", python_job),
     ):
-        assert '".[api]"' in block, f"job {name} must install the [api] extra"
+        assert '".[api' in block, f"job {name} must install the [api] extra"
         assert "python -m pytest" in block, name
 
     # The extra comes from pyproject: the workflow must not re-declare its pins.
@@ -564,8 +553,8 @@ def test_ci_test_job_installs_from_the_lockfile_not_ranges():
     workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
     test_job = workflow.split("\n  test:", 1)[1].split("\n  compat-min-pyqt6:", 1)[0]
     assert "uv sync --locked --extra api --extra dev" in test_job
-    assert "pip install -r requirements.txt" not in test_job
-    assert "pip install pytest" not in test_job
+    assert "pip install" not in test_job
+    assert "requirements.txt" not in test_job
     _, packages = _lockfile_packages()
     for tool in ("pytest", "pytest-cov", "ruff"):
         assert packages.get(tool), f"{tool} missing from uv.lock"
@@ -597,7 +586,7 @@ def test_ci_build_jobs_install_from_lockfile_with_pinned_build_tools():
         assert "uv run --no-sync --frozen pyinstaller" in block, job
         assert "pip install pyinstaller" not in block, job
         assert "pip install pillow" not in block, job
-        assert "pip install -r requirements.txt" not in block, job
+        assert "requirements.txt" not in block, job
 
     groups = _pyproject()["dependency-groups"]
     build = {
@@ -608,6 +597,27 @@ def test_ci_build_jobs_install_from_lockfile_with_pinned_build_tools():
     _, packages = _lockfile_packages()
     assert packages["pyinstaller"] == ["6.22.3"]
     assert packages["pillow"] == ["13.0.0"]
+
+
+def test_uv_is_the_only_python_toolchain_in_ci():
+    """uv standard: no pip, no requirements.txt, anywhere in CI.
+
+    Every workflow installs through uv (`uv sync --locked` from the lock,
+    or `uv pip install` resolving the declared ranges in the compat jobs,
+    which deliberately test outside the lock). A bare `pip install`,
+    `python -m pip`, a pip cache or a resurrected requirements.txt fails
+    here. `uv pip install` itself is uv, so the bare-pip patterns are
+    matched with a lookbehind.
+    """
+    assert not (ROOT / "requirements.txt").exists()
+    workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    assert workflows
+    for workflow in workflows:
+        text = workflow.read_text(encoding="utf-8")
+        assert not re.search(r"(?<!uv )pip install", text), workflow.name
+        assert "python -m pip" not in text, workflow.name
+        assert "cache: 'pip'" not in text, workflow.name
+        assert "requirements.txt" not in text, workflow.name
 
 
 def test_ci_release_publishes_cyclonedx_sbom():

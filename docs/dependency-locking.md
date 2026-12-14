@@ -3,22 +3,23 @@
 How SRT4U keeps its Python dependencies reproducible, and which file is the
 source of truth for each use.
 
-## The three files
+## The two files
 
 | File | Source of truth for | Contents |
 | --- | --- | --- |
 | `pyproject.toml` | **Constraints** (what is allowed) | Version ranges for the base stack, the `api` / `transcription` / `dev` extras, and the `build` dependency group. |
-| `requirements.txt` | **Base ranges for pip users and the compat jobs** | Exact mirror of `[project].dependencies` (a coherence test fails on drift). Used by `pip install -r requirements.txt` and by the `compat-min-pyqt6` / `compat-min-python` jobs, which deliberately test the declared minimums, not the lock. |
 | `uv.lock` | **Reproducible installs** (what is actually installed) | Exact versions + SHA-256 hashes for every package on every supported platform and Python version, for the base stack, all extras, and the build group. Used by the `test` job and the three build jobs. |
 
-`requirements.txt` is **not** replaced by the lockfile: it stays the pip-native
-mirror of the base ranges, and the compat jobs depend on it. The lockfile is
-an additional, stricter record — not a substitute.
+uv is the only Python toolchain (the uv standard, adopted 2026-12-14):
+there is no `requirements.txt` and no pip anywhere. The compat jobs,
+which deliberately test the declared ranges instead of the lock, read
+those ranges straight from `pyproject.toml` and resolve them with
+`uv pip install` into a uv-created venv.
 
 ## Tooling: why uv, not pip-compile
 
 The lockfile is `uv.lock`, generated with [uv](https://docs.astral.sh/uv/)
-(`uv lock`, uv 0.13.13 at the time it was cut). pip-compile was evaluated and
+(`uv lock`; CI pins uv 0.13.15, the locally verified release). pip-compile was evaluated and
 rejected: it resolves for the **host platform only**, so a lock generated on
 Linux would pin Linux-only wheel hashes and break the Windows/macOS builds
 that install from it. `uv lock` produces one **universal** lock with the

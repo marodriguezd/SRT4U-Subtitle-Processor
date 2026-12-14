@@ -1,12 +1,12 @@
 # Simplest maintainable supply-chain updates: weekly PRs for Actions (SHA pins
-# in .github/workflows/build.yml) and pip dependencies (pyproject.toml).
+# in .github/workflows/build.yml) and uv dependencies (pyproject.toml + uv.lock).
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
