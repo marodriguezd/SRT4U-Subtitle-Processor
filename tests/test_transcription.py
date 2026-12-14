@@ -502,6 +502,12 @@ def test_transcribe_page_wired(qapp):
 
     win = MainWindow()
     assert win.stack.count() == 11
+    # Availability is probed off the GUI thread; let the probe land before
+    # asserting the state it drives.
+    worker = getattr(win, "whisper_check_worker", None)
+    if worker is not None:
+        worker.wait(10000)
+        qapp.processEvents()
     win._switch_page(9)
     assert win.stack.currentIndex() == 9
     assert win.cb_transcribe_model.currentText() == "small"
