@@ -101,9 +101,36 @@ class WhisperProvider(TranscriptionProvider):
 
     def __init__(self, config_service: Optional[ConfigService] = None):
         self.config_service = config_service
+        self._model = None
+        self._model_key: Optional[tuple] = None
+        self._model_lock = threading.Lock()
 
     def is_available(self) -> bool:
         return _load_faster_whisper() is not None
+
+    def _load_model(self, WhisperModel, config: TranscriptionConfig, device: str):
+        """Load the model for ``device``, reusing the previous load.
+
+        Constructing a model parses the full weight set, so the provider
+        keeps the last one: a batch over N files pays the load once. Only
+        one slot is kept — each model occupies hundreds of MB. A failed
+        load never poisons the slot.
+        """
+        compute_type = "int8" if device == "cpu" else "float16"
+        key = (config.model, device, compute_type)
+        with self._model_lock:
+            if self._model is not None and self._model_key == key:
+                return self._model
+            model = WhisperModel(
+                config.model,
+                device=device,
+                compute_type=compute_type,
+                download_root=os.environ.get("SRT4U_WHISPER_MODEL_DIR") or None,
+                revision=model_revision(config.model),
+            )
+            self._model = model
+            self._model_key = key
+            return model
 
     def supported_models(self) -> List[str]:
         return list(WHISPER_MODELS)
@@ -148,13 +175,7 @@ class WhisperProvider(TranscriptionProvider):
         )
         started = time.perf_counter()
         try:
-            model = WhisperModel(
-                config.model,
-                device=device,
-                compute_type="int8" if device == "cpu" else "float16",
-                download_root=os.environ.get("SRT4U_WHISPER_MODEL_DIR") or None,
-                revision=model_revision(config.model),
-            )
+            model = self._load_model(WhisperModel, config, device)
         except Exception as exc:
             if (
                 device == "cuda"
@@ -167,13 +188,7 @@ class WhisperProvider(TranscriptionProvider):
                 )
                 device = "cpu"
                 try:
-                    model = WhisperModel(
-                        config.model,
-                        device="cpu",
-                        compute_type="int8",
-                        download_root=os.environ.get("SRT4U_WHISPER_MODEL_DIR") or None,
-                        revision=model_revision(config.model),
-                    )
+                    model = self._load_model(WhisperModel, config, device)
                 except Exception as cpu_exc:
                     raise _normalize_error(cpu_exc, config.model) from cpu_exc
             else:
