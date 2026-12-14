@@ -343,9 +343,8 @@ class MediaPipeline:
                 except PipelineStageError as exc:
                     stage_error = exc
                 except Exception:
-                    # Contract: run() returns a result, never raises. A stage
-                    # that fails with an unexpected exception is wrapped with
-                    # a generic public message; the detail stays in the log.
+                    # Contract: run() returns a result, never raises: an
+                    # unexpected stage failure is wrapped, detail logged.
                     logger.exception("Pipeline stage '%s' failed unexpectedly", stage)
                     stage_error = PipelineStageError(
                         stage, "internal_error", "stage failed unexpectedly"
