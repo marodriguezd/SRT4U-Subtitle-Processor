@@ -412,7 +412,9 @@ def test_cancelling_active_processing_writes_nothing(
 
     window._cancel_worker()
     assert worker.wait(int(WAIT * 1000))
-    assert _pump_until(qapp, lambda: window.modal is None or not window.modal.isVisible())
+    assert _pump_until(
+        qapp, lambda: window.modal is None or not window.modal.isVisible()
+    )
 
     assert not (tmp_path / "slow_processed.srt").exists()
     assert not window.saved_output_path
