@@ -82,16 +82,52 @@ def is_safe_style_name(name: str) -> bool:
     return bool(name) and "," not in name and "\n" not in name and "\r" not in name
 
 
+def _canonical_style_fields() -> List[str]:
+    return [field.strip() for field in STYLE_FORMAT.split(",")]
+
+
+def _remap_style_body(body: str, source_fields: List[str]) -> str:
+    """Re-express a style body in the canonical field order.
+
+    Values are matched to fields by name through the source section's own
+    ``Format:`` line; fields the source does not declare fall back to the
+    fallback style's values, so no value can land in the wrong column.
+    """
+    canonical = _canonical_style_fields()
+    if [field.lower() for field in source_fields] == [
+        field.lower() for field in canonical
+    ]:
+        return body
+    fallback_by_field = dict(
+        zip(
+            [field.lower() for field in canonical[1:]],
+            (value.strip() for value in FALLBACK_STYLE_BODY.split(",")),
+            strict=False,
+        )
+    )
+    by_field = {
+        field.strip().lower(): value.strip()
+        for field, value in zip(source_fields[1:], body.split(","), strict=False)
+    }
+    return ",".join(
+        by_field.get(field.lower(), fallback_by_field[field.lower()])
+        for field in canonical[1:]
+    )
+
+
 def parse_style_definitions(content: str) -> Dict[str, str]:
     """Recover ``{style name: definition body}`` from an ASS/SSA document.
 
     Only the ``[V4+ Styles]``/``[V4 Styles]`` sections are read, and the
     section's own ``Format:`` line is honoured so files with a different
-    field order are still mapped correctly. Malformed or unusable names are
-    ignored rather than reproduced in the output.
+    field order are still mapped correctly: bodies are returned in the
+    canonical :data:`STYLE_FORMAT` order regardless of the source order.
+    Malformed or unusable names are ignored rather than reproduced in
+    the output.
     """
     definitions: Dict[str, str] = {}
     in_styles = False
+    source_fields = _canonical_style_fields()
     for raw_line in (content or "").splitlines():
         line = raw_line.strip()
         if not line:
@@ -99,6 +135,7 @@ def parse_style_definitions(content: str) -> Dict[str, str]:
         if line.startswith("["):
             lowered = line.lower()
             in_styles = lowered in ("[v4+ styles]", "[v4 styles]", "[styles]")
+            source_fields = _canonical_style_fields()
             continue
         if not in_styles:
             continue
@@ -108,6 +145,9 @@ def parse_style_definitions(content: str) -> Dict[str, str]:
         key = key.strip().lower()
         value = value.strip()
         if key == "format":
+            fields = [field.strip() for field in value.split(",")]
+            if fields and fields[0].lower() == "name":
+                source_fields = fields
             continue
         if key not in ("style", "styleext"):
             continue
@@ -115,7 +155,7 @@ def parse_style_definitions(content: str) -> Dict[str, str]:
         name = name.strip()
         if not is_safe_style_name(name) or not body.strip():
             continue
-        definitions[name] = body.strip()
+        definitions[name] = _remap_style_body(body.strip(), source_fields)
     return definitions
 
 

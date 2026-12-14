@@ -351,12 +351,35 @@ class SubtitleService:
         self.last_parse_issues = []
         self._last_ass_styles = {}
         if format_lower == "vtt":
-            return self._parse_vtt(content)
-        if format_lower in ["ass", "ssa"]:
-            return self._parse_ass(content)
-        if format_lower == "txt":
-            return self._parse_txt(content)
-        return self._parse_srt(content)
+            items = self._parse_vtt(content)
+        elif format_lower in ["ass", "ssa"]:
+            items = self._parse_ass(content)
+        elif format_lower == "txt":
+            items = self._parse_txt(content)
+        else:
+            items = self._parse_srt(content)
+        if not items and not self.last_parse_issues and content.strip():
+            # A file with text but no readable cue is not an empty success:
+            # record it, unless the container is valid (WebVTT/ASS), just empty.
+            stripped = content.strip()
+            looks_structured = (
+                format_lower == "vtt" and stripped.startswith("WEBVTT")
+            ) or (
+                format_lower in ("ass", "ssa")
+                and ("[Events]" in content or "[Script Info]" in content)
+            )
+            if not looks_structured:
+                first_line = next(
+                    (line.strip() for line in content.splitlines() if line.strip()),
+                    "",
+                )
+                self._add_issue(
+                    "no_cues_found",
+                    "no subtitle cues could be read from the file",
+                    1,
+                    first_line,
+                )
+        return items
 
     def _add_issue(
         self, kind: str, reason: str, line: Optional[int] = None, snippet: str = ""
@@ -1212,7 +1235,7 @@ class SubtitleService:
             analytics=analytics,
             qa_report=qa_report,
             translation_metrics=self.last_translation_metrics if do_translate else None,
-            success=bool(current_items) or not original_items,
+            success=bool(current_items) or (not original_items and not parse_issues),
             parse_issues=parse_issues,
         )
 
