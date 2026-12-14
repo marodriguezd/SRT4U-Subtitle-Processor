@@ -729,8 +729,7 @@ class BurnInProgressModal(QDialog):
 
     def accept(self):
         # Never close over a live worker: its QThread would be destroyed
-        # mid-run. Terminal signals rewire the button to Close once the
-        # worker has actually finished.
+        # mid-run; terminal signals rewire the button to Close.
         if hasattr(self, "worker") and self.worker.isRunning():
             return
         super().accept()

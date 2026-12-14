@@ -357,9 +357,8 @@ class BurnInWorker(QThread):
         self._process: Optional[subprocess.Popen] = None
 
     def cancel(self):
-        # Signal only, never wait: cancel() is invoked from the GUI thread,
-        # and this worker's own run()/finally owns reaping the process, so
-        # the interface stays responsive while FFmpeg shuts down.
+        # Signal only, never wait: cancel() runs on the GUI thread, and
+        # the worker's own run()/finally owns reaping the process.
         self._is_cancelled = True
         if self._process and self._process.poll() is None:
             try:
