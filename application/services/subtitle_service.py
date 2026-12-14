@@ -70,6 +70,33 @@ def read_subtitle_file(file_path: str) -> str:
             return raw.decode("utf-8", errors="replace")
 
 
+#: Largest local subtitle file the desktop GUI will read into memory. A
+#: feature-length subtitle is well under 1 MB and the API caps uploads at
+#: 5 MB (``application/api/deps.py``); local files skip the upload, so the
+#: desktop limit sits above the API cap while still stopping inputs that
+#: are not really subtitles.
+MAX_LOCAL_SUBTITLE_BYTES = 25 * 1024 * 1024
+
+
+class SubtitleFileTooLargeError(ValueError):
+    """A local subtitle file exceeds :data:`MAX_LOCAL_SUBTITLE_BYTES`."""
+
+    def __init__(self, file_path: str, size_bytes: int, limit_bytes: int) -> None:
+        super().__init__(
+            f"{file_path} is {size_bytes} bytes, over the {limit_bytes}-byte limit"
+        )
+        self.file_path = file_path
+        self.size_bytes = size_bytes
+        self.limit_bytes = limit_bytes
+
+
+def ensure_local_subtitle_size(file_path: str) -> None:
+    """Raise :class:`SubtitleFileTooLargeError` for an oversized local file."""
+    size = os.path.getsize(file_path)
+    if size > MAX_LOCAL_SUBTITLE_BYTES:
+        raise SubtitleFileTooLargeError(file_path, size, MAX_LOCAL_SUBTITLE_BYTES)
+
+
 def ms_to_srt_time(ms: int) -> str:
     ms = max(0, int(ms))
     hours = ms // 3600000
@@ -156,12 +183,6 @@ class SubtitleItem:
 
     def get_vtt_time(self) -> str:
         return f"{ms_to_vtt_time(self.start_ms)} --> {ms_to_vtt_time(self.end_ms)}"
-
-    def get_ass_start(self) -> str:
-        return ms_to_ass_time(self.start_ms)
-
-    def get_ass_end(self) -> str:
-        return ms_to_ass_time(self.end_ms)
 
 
 @dataclass
@@ -277,9 +298,6 @@ class SubtitleService:
         r"(?i)^support\s+(?:our|this)\s+(?:channel|project|subs)\b.*",
         r"(?i)^rate\s+(?:this|our)\s+(?:movie|film|episode|video)\b.*",
     ]
-
-    #: Kept for backwards compatibility with the historical attribute name.
-    DEFAULT_SPAM_PATTERNS = WHOLE_LINE_SPAM_PATTERNS
 
     def __init__(
         self,

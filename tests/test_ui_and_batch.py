@@ -85,9 +85,11 @@ def test_main_window_flow(qapp, tmp_path):
     win._on_file_selected(sample_srt, "")
     assert win.current_subtitle_path == sample_srt
 
-    # Direct in-view conversion check
+    # Direct in-view conversion check (A1: runs on the IO worker now)
     win.cb_convert_format.setCurrentText("VTT (.vtt)")
     win._run_format_conversion()
+    assert win._io_worker.wait(15000)
+    qapp.processEvents()
 
     expected_processed = str(tmp_path / "sample_processed.vtt")
     assert os.path.exists(expected_processed)
