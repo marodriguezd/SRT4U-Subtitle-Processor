@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **The API stops exposing server and user paths**: pipeline job results
+  sanitize stage-error messages to a stable public text (stage and error
+  type are kept; the raw message could embed server paths), and the
+  history endpoints return only the file name instead of the absolute
+  path recorded locally — which mattered under `serve --allow-remote`.
 - **Three silent wrong answers from the 2026-12-14 audit**: a subtitle file
   with text but no readable cues no longer reports success (it records a
   `no_cues_found` parse issue and `process` fails truthfully); an ASS file
