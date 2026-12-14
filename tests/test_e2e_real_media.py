@@ -621,6 +621,8 @@ def test_15_main_window_converts_the_real_file(qapp, tmp_path):
     ):
         win.cb_convert_format.setCurrentText(label)
         win._run_format_conversion()
+        assert win._io_worker.wait(30000)
+        qapp.processEvents()
         produced = str(tmp_path / f"S1pK5hmTzkE_1min_processed.{ext}")
         assert os.path.exists(produced), f"{produced} was not generated"
         assert os.path.getsize(produced) > 0
