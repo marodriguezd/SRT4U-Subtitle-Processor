@@ -1,6 +1,7 @@
 """History endpoints: read-only views over HistoryStore."""
 
-from typing import List, Optional
+from pathlib import Path
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -9,6 +10,24 @@ from ..deps import open_history
 from ..schemas import HistoryItemModel, HistoryListResponse
 
 router = APIRouter(tags=["history"])
+
+
+def _public_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Shape a store row for the API: file name only, never the full path.
+
+    The store keeps the absolute path for the local front-ends; the API
+    exposes just the name, which matters once the server is reachable
+    beyond loopback (``serve --allow-remote``, no authentication).
+    """
+    providers_used = row.get("providers_used")
+    file_path = row.get("file_path")
+    return {
+        **row,
+        "file_path": Path(file_path).name if file_path else file_path,
+        "providers_used": (
+            providers_used if isinstance(providers_used, list) else None
+        ),
+    }
 
 
 @router.get(
@@ -53,19 +72,7 @@ def list_history(
         raise HTTPException(
             status_code=500, detail="history store unavailable"
         ) from exc
-    items: List[HistoryItemModel] = []
-    for row in rows:
-        providers_used = row.get("providers_used")
-        items.append(
-            HistoryItemModel(
-                **{
-                    **row,
-                    "providers_used": (
-                        providers_used if isinstance(providers_used, list) else None
-                    ),
-                }
-            )
-        )
+    items = [HistoryItemModel(**_public_row(row)) for row in rows]
     return HistoryListResponse(items=items)
 
 
@@ -86,12 +93,4 @@ def get_history(run_id: int) -> HistoryItemModel:
         ) from exc
     if row is None:
         raise HTTPException(status_code=404, detail="run not found")
-    providers_used = row.get("providers_used")
-    return HistoryItemModel(
-        **{
-            **row,
-            "providers_used": (
-                providers_used if isinstance(providers_used, list) else None
-            ),
-        }
-    )
+    return HistoryItemModel(**_public_row(row))
