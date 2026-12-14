@@ -196,14 +196,14 @@ def test_d1_ffmpeg_failure_preserves_preexisting_output(real_video):
             sabotaged[sabotaged.index("-vf") + 1] = "ass=definitely_missing.ass"
         return real_popen(sabotaged, *args, **kwargs)
 
-    original = mp.subprocess.Popen
-    mp.subprocess.Popen = failing_popen
+    original = subprocess.Popen
+    subprocess.Popen = failing_popen
     try:
         items = [SubtitleItem(index=1, start_ms=0, end_ms=2000, text="hola")]
         with pytest.raises(PipelineStageError):
             mp.run_burn_in_sync(real_video, items, out)
     finally:
-        mp.subprocess.Popen = original
+        subprocess.Popen = original
     assert popen_calls, "FFmpeg must have been invoked"
     assert os.path.exists(out), "failed encode must not remove the output"
     assert open(out, "rb").read() == good
@@ -225,14 +225,14 @@ def test_d1_no_partial_output_after_failure_without_previous(real_video):
             sabotaged[sabotaged.index("-vf") + 1] = "ass=definitely_missing.ass"
         return real_popen(sabotaged, *args, **kwargs)
 
-    original = mp.subprocess.Popen
-    mp.subprocess.Popen = failing_popen
+    original = subprocess.Popen
+    subprocess.Popen = failing_popen
     try:
         items = [SubtitleItem(index=1, start_ms=0, end_ms=2000, text="hola")]
         with pytest.raises(PipelineStageError):
             mp.run_burn_in_sync(real_video, items, out)
     finally:
-        mp.subprocess.Popen = original
+        subprocess.Popen = original
     assert not os.path.exists(out), "no partial final output may remain"
 
 

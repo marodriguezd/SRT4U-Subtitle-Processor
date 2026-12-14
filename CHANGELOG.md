@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **One burn-in implementation and small correctness fixes**: the
+  pipeline's headless burn-in now drives the same worker as the GUI
+  (single FFmpeg command, progress, cancellation and temp-promotion
+  logic) and honours the configured quality preset instead of a
+  hardcoded one; the spam matcher's cache is keyed by pattern content
+  rather than count, so replacing the pattern list can no longer
+  reuse a stale matcher; and exporting edited subtitles from the
+  preview reports write failures with the same error dialog as the
+  other save paths instead of raising.
 - **Pipeline and Whisper hardening**: `MediaPipeline.run` now always
   returns a result — an unexpected stage exception is wrapped as an
   `internal_error` entry with the failed stage instead of propagating —

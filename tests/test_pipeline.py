@@ -391,8 +391,11 @@ def test_strict_qa_stops_pipeline(tmp_path):
 def test_burn_in_uses_runner(fakes, media_file, tmp_path):
     seen = {}
 
-    def _fake_burn(video, items, output, *, progress_callback=None, cancel_event=None):
+    def _fake_burn(
+        video, items, output, *, progress_callback=None, cancel_event=None, quality=None
+    ):
         seen["items"] = len(items)
+        seen["quality"] = quality
         if progress_callback is not None:
             progress_callback({"ratio": 0.5})
             progress_callback({"ratio": 1.0})
@@ -411,6 +414,7 @@ def test_burn_in_uses_runner(fakes, media_file, tmp_path):
     )
     result = MediaPipeline(burn_runner=_fake_burn).run(config)
     assert result.success
+    assert seen["quality"] == "high"
     assert _ok_stages(result)["burn_in"] == "ok"
     assert result.output_video == video_out
     assert seen["items"] == 3

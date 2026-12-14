@@ -317,8 +317,9 @@ class SubtitleService:
         self.advertisement_patterns = [
             re.compile(p) for p in self.ADVERTISEMENT_PATTERNS
         ]
-        #: Cache keyed by pattern count: ``spam_patterns`` is public and may be
-        #: replaced, so the compiled matcher tracks how many patterns built it.
+        #: Cache keyed by pattern content: ``spam_patterns`` is public and
+        #: may be replaced, so the compiled matcher tracks the exact
+        #: patterns (source and flags) it was built from.
         self._spam_matcher: Optional[tuple] = None
         #: Structural problems found by the last parse. Never silently empty.
         self.last_parse_issues: List[ParseIssue] = []
@@ -723,11 +724,14 @@ class SubtitleService:
 
     def _whole_line_spam_matcher(self) -> re.Pattern:
         """Whole-line spam alternation, rebuilt when ``spam_patterns`` changes."""
+        # The key is the pattern content, not the count: a same-length
+        # replacement of the list must not inherit the old matcher.
+        key = tuple((pattern.pattern, pattern.flags) for pattern in self.spam_patterns)
         cached = self._spam_matcher
-        if cached is not None and cached[0] == len(self.spam_patterns):
+        if cached is not None and cached[0] == key:
             return cached[1]
         matcher = _combine_patterns(self.spam_patterns)
-        self._spam_matcher = (len(self.spam_patterns), matcher)
+        self._spam_matcher = (key, matcher)
         return matcher
 
     def is_spam_line(self, line: str) -> bool:

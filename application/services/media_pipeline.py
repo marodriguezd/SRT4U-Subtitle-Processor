@@ -15,8 +15,6 @@ never-raise/keep-original behavior of ``translate_subtitles``.
 """
 
 import os
-import subprocess
-import tempfile
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -117,6 +115,7 @@ class PipelineConfig:
     output_format: str = "srt"
     burn_in_enabled: bool = False
     output_video: Optional[str] = None
+    burn_quality: str = "high"
 
     def validate(self) -> "PipelineConfig":
         source = self.input_media or ""
@@ -675,6 +674,7 @@ class MediaPipeline:
                 config.output_video or "",
                 progress_callback=lambda payload: emit(STAGE_BURN, payload),
                 cancel_event=cancel_event,
+                quality=config.burn_quality,
             )
         except TranscriptionCancelledError:
             raise PipelineStageError(
@@ -717,21 +717,23 @@ def run_burn_in_sync(
     *,
     progress_callback: Optional[Callable[[object], None]] = None,
     cancel_event: Optional[threading.Event] = None,
+    quality: str = "high",
 ) -> str:
-    """Headless burn-in reusing VideoBurnerService detection, ASS, and flags.
+    """Headless burn-in: drives the same ``BurnInWorker`` the GUI uses.
 
-    The Qt-bound ``BurnInWorker`` cannot run in headless contexts; this uses
-    the same binary lookup, ASS generation, and ffmpeg command. Importing the
-    burner requires PyQt6 (desktop extra): absence surfaces as a clear error.
+    One implementation owns the FFmpeg command, the quality preset,
+    progress parsing, cancellation and the D1 temp promotion; this
+    wrapper only translates its signals into the pipeline's contract
+    (return the output path, raise on failure or cancellation).
+    Importing the burner requires PyQt6 (desktop extra): absence
+    surfaces as a clear error.
     """
     try:
         from .video_burner_service import (
             BurnInOptions,
+            BurnInWorker,
             VideoBurnerService,
-            acquire_burn_destination,
-            make_unique_burn_temp,
-            paths_refer_to_same_file,
-            release_burn_destination,
+            burn_destination_busy,
         )
     except ImportError as exc:
         raise PipelineStageError(
@@ -739,157 +741,50 @@ def run_burn_in_sync(
         ) from exc
     if not video_path or not os.path.isfile(video_path):
         raise PipelineStageError(STAGE_BURN, "burn_in_error", "input video not found")
-    if paths_refer_to_same_file(video_path, output_path):
-        raise PipelineStageError(
-            STAGE_BURN,
-            "burn_in_error",
-            "the output video must differ from the input video",
-        )
-    ffmpeg_bin = VideoBurnerService.get_ffmpeg_path()
-    if not ffmpeg_bin:
+    if not VideoBurnerService.get_ffmpeg_path():
         raise PipelineStageError(
             STAGE_BURN, "ffmpeg_unavailable", "FFmpeg is not available on the system"
         )
-    if not acquire_burn_destination(output_path):
+    if burn_destination_busy(output_path):
         raise PipelineStageError(
             STAGE_BURN,
             "destination_busy",
-            f"A burn-in operation for {output_path} is already in progress",
+            "a burn-in operation for this output is already in progress",
         )
-    temp_dir = None
-    try:
-        if cancel_event is not None and cancel_event.is_set():
-            raise TranscriptionCancelledError("pipeline cancelled")
-        out_dir = os.path.dirname(os.path.abspath(output_path))
-        if out_dir:
-            os.makedirs(out_dir, exist_ok=True)
-        duration_ms = VideoBurnerService.get_video_duration_ms(video_path, ffmpeg_bin)
-        duration_sec = duration_ms / 1000.0 if duration_ms else 0.0
-        width, height = VideoBurnerService.get_video_dimensions(video_path, ffmpeg_bin)
-        temp_dir = tempfile.mkdtemp(prefix="srt4u_burn_")
-        final_path = os.path.abspath(output_path)
-        temp_output = make_unique_burn_temp(output_path)
-        ass_content = VideoBurnerService.generate_ass_script(
-            items, BurnInOptions(), video_width=width, video_height=height
-        )
-        ass_path = os.path.join(temp_dir, "subtitles.ass")
-        stderr_log_path = os.path.join(temp_dir, "ffmpeg_stderr.log")
-        with open(ass_path, "w", encoding="utf-8") as f:
-            f.write(ass_content)
-        cmd = [
-            ffmpeg_bin,
-            "-y",
-            "-i",
-            os.path.abspath(video_path),
-            "-vf",
-            "ass=subtitles.ass",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "20",
-            "-c:a",
-            "copy",
-            "-progress",
-            "pipe:1",
-            temp_output,
-        ]
-        process = None
-        try:
-            with open(stderr_log_path, "w", encoding="utf-8") as stderr_file:
-                process = subprocess.Popen(
-                    cmd,
-                    cwd=temp_dir,
-                    stdout=subprocess.PIPE,
-                    stderr=stderr_file,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                )
-            current_sec = 0.0
-            assert process.stdout is not None
-            while True:
-                if cancel_event is not None and cancel_event.is_set():
-                    try:
-                        process.terminate()
-                        process.wait(timeout=2)
-                    except Exception:
-                        try:
-                            process.kill()
-                            process.wait(timeout=1.0)
-                        except Exception:
-                            pass
-                    raise TranscriptionCancelledError("pipeline cancelled")
-                line = process.stdout.readline()
-                if not line:
-                    if process.poll() is not None:
-                        break
-                    continue
-                line = line.strip()
-                if line.startswith("out_time_us="):
-                    try:
-                        current_sec = int(line.split("=")[1]) / 1000000.0
-                    except ValueError:
-                        pass
-                if line.startswith("progress=") and duration_sec > 0:
-                    if progress_callback is not None:
-                        progress_callback(
-                            {
-                                "ratio": min(1.0, max(0.0, current_sec / duration_sec)),
-                                "current_sec": current_sec,
-                            }
-                        )
-            process.wait()
-            if process.returncode != 0:
-                stderr_snippet = ""
-                try:
-                    if os.path.exists(stderr_log_path):
-                        with open(
-                            stderr_log_path, "r", encoding="utf-8", errors="replace"
-                        ) as f:
-                            stderr_snippet = f.read()[-500:]
-                except Exception:
-                    pass
-                logger.error(
-                    "FFmpeg failed (code %s): %s",
-                    process.returncode,
-                    stderr_snippet.strip() if stderr_snippet else "no stderr details",
-                )
-                raise PipelineStageError(
-                    STAGE_BURN,
-                    "burn_in_error",
-                    "Video encoding failed; see the application log",
-                )
-            # D1: promote only on success; a crash before this rename leaves
-            # the destination intact and a ``*.srt4u-burn-tmp.*`` sibling.
-            os.replace(temp_output, final_path)
-        finally:
-            if process is not None and process.poll() is None:
-                try:
-                    process.terminate()
-                    process.wait(timeout=1.5)
-                except Exception:
-                    try:
-                        process.kill()
-                        process.wait(timeout=1.0)
-                    except Exception:
-                        pass
-            # Every failure/cancel path lands here: remove only the temp.
-            try:
-                if temp_output and os.path.exists(temp_output):
-                    os.remove(temp_output)
-            except OSError:
-                logger.warning("Could not delete the temporary pipeline video")
-            if temp_dir:
-                import shutil
+    if cancel_event is not None and cancel_event.is_set():
+        raise TranscriptionCancelledError("pipeline cancelled")
 
-                shutil.rmtree(temp_dir, ignore_errors=True)
-    finally:
-        release_burn_destination(output_path)
+    worker = BurnInWorker(
+        video_path, output_path, items, BurnInOptions(quality_preset=quality)
+    )
+    outcome: Dict[str, Any] = {}
+    worker.finished_success.connect(lambda path: outcome.update(result=path))
+    worker.failed.connect(lambda message: outcome.update(error=message))
+    worker.cancelled.connect(lambda: outcome.update(cancelled=True))
     if progress_callback is not None:
-        progress_callback({"ratio": 1.0})
-    return output_path
+        worker.progress_updated.connect(
+            lambda percent, _speed, _eta: progress_callback(
+                {"ratio": min(1.0, max(0.0, percent / 100.0))}
+            )
+        )
+    if cancel_event is not None:
+
+        def _watch_cancel() -> None:
+            while not outcome:
+                if cancel_event.wait(0.1):
+                    worker.cancel()
+                    return
+
+        threading.Thread(target=_watch_cancel, daemon=True).start()
+    worker.run()
+    if "result" in outcome:
+        if progress_callback is not None:
+            progress_callback({"ratio": 1.0})
+        return outcome["result"]
+    if outcome.get("cancelled"):
+        raise TranscriptionCancelledError("pipeline cancelled")
+    logger.error("Burn-in failed: %s", outcome.get("error") or "unknown error")
+    raise PipelineStageError(STAGE_BURN, "burn_in_error", "subtitle burn-in failed")
 
 
 def record_pipeline_result(

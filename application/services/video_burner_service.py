@@ -60,6 +60,13 @@ def release_burn_destination(output_path: str) -> None:
         _active_destinations.discard(canon)
 
 
+def burn_destination_busy(output_path: str) -> bool:
+    """Whether a burn-in is already registered for ``output_path``."""
+    canon = os.path.normcase(os.path.abspath(output_path))
+    with _active_destinations_lock:
+        return canon in _active_destinations
+
+
 def paths_refer_to_same_file(first: str, second: str) -> bool:
     """Compare canonical paths and existing filesystem identities (hard links)."""
     first_path = Path(first)
