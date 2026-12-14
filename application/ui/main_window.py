@@ -2622,8 +2622,19 @@ class MainWindow(QMainWindow):
         )
         if path:
             ext = os.path.splitext(path)[1].lstrip(".")
-            content = self.subtitle_service.format_output(items, ext)
-            self.subtitle_service.write_output_file(path, content)
+            try:
+                content = self.subtitle_service.format_output(items, ext)
+                self.subtitle_service.write_output_file(path, content)
+            except Exception:
+                # Same safety net as the processing save: a failed export
+                # is reported, never an unhandled traceback.
+                logger.exception("Could not export the edited subtitles")
+                ThemedMessageBox.critical(
+                    self,
+                    t("alert.save_error_title"),
+                    t("alert.save_error_desc", err="write error"),
+                )
+                return
             self.saved_output_path = path
             ThemedMessageBox.information(
                 self,

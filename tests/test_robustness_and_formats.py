@@ -371,7 +371,7 @@ def test_run_burn_in_sync_failure_before_temp_output_cleans_up_safely(
     tmp_path, monkeypatch
 ):
     """If burn-in preparation fails before temp_output is assigned, TypeError must not be raised."""
-    from application.services.media_pipeline import run_burn_in_sync
+    from application.services.media_pipeline import PipelineStageError, run_burn_in_sync
     from application.services.video_burner_service import VideoBurnerService
 
     video = tmp_path / "dummy.mp4"
@@ -389,7 +389,9 @@ def test_run_burn_in_sync_failure_before_temp_output_cleans_up_safely(
 
     monkeypatch.setattr(VideoBurnerService, "generate_ass_script", fail_ass)
 
-    with pytest.raises(RuntimeError, match="Simulated ASS generation failure"):
+    # The unified worker implementation converts the preparation failure
+    # into its failed signal; the sync wrapper raises PipelineStageError.
+    with pytest.raises(PipelineStageError):
         run_burn_in_sync(
             video_path=str(video),
             items=[],
@@ -571,10 +573,10 @@ def test_burn_in_worker_reaps_process_on_cancellation(tmp_path, monkeypatch):
 
 
 def test_run_burn_in_sync_reaps_process_on_exception(tmp_path, monkeypatch):
-    """run_burn_in_sync must terminate and wait on FFmpeg if an exception occurs during loop."""
+    """The burn worker must terminate and wait on FFmpeg if an exception occurs during loop."""
     import subprocess
 
-    from application.services.media_pipeline import run_burn_in_sync
+    from application.services.media_pipeline import PipelineStageError, run_burn_in_sync
     from application.services.subtitle_service import SubtitleItem
     from application.services.video_burner_service import VideoBurnerService
 
@@ -622,7 +624,7 @@ def test_run_burn_in_sync_reaps_process_on_exception(tmp_path, monkeypatch):
 
     monkeypatch.setattr(subprocess, "Popen", mock_popen)
 
-    with pytest.raises(RuntimeError, match="Simulated stdout read error"):
+    with pytest.raises(PipelineStageError):
         run_burn_in_sync(
             video_path=str(video),
             items=[SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hi")],
