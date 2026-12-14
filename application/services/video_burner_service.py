@@ -236,7 +236,6 @@ class VideoBurnerService:
         Scales font metrics and margins to the video frame resolution while
         optionally fixing temporal overlaps.
         """
-        # Sanitize timestamps and resolve temporal overlaps if enabled
         processed_items: List[SubtitleItem] = []
         if items:
             sorted_items = sorted(items, key=lambda x: (x.start_ms, x.end_ms))
@@ -286,11 +285,9 @@ class VideoBurnerService:
         }
         primary_color = color_map.get(options.font_color, "&H00FFFFFF")
 
-        # Screen-proportional margins
         margin_v = max(15, int(round(vh * 0.048)))
         margin_lr = max(20, int(round(vw * 0.04)))
 
-        # Box / background style mapping
         if options.box_style == "none":
             # BorderStyle 1 = Outline + Drop Shadow
             border_style = 1
@@ -513,7 +510,6 @@ class BurnInWorker(QThread):
                         if val != "N/A":
                             current_speed_str = val
 
-                    # Emit periodic progress on progress=continue
                     if (
                         line.startswith("progress=")
                         and duration_sec
@@ -523,7 +519,6 @@ class BurnInWorker(QThread):
                             100.0, max(0.0, (current_time_sec / duration_sec) * 100.0)
                         )
 
-                        # Compute ETA
                         speed_float = 1.0
                         try:
                             speed_float = float(current_speed_str.rstrip("x"))
