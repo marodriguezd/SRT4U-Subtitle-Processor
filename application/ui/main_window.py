@@ -299,6 +299,28 @@ class TranscribeWorker(QThread):
             self.failed.emit(t("worker.error_transcribe"))
 
 
+class WhisperAvailabilityWorker(QThread):
+    """Whisper availability probe off the UI thread.
+
+    Checking availability imports faster-whisper, which can take about a
+    second; the transcribe page must never pay that on the GUI thread.
+    """
+
+    availability = pyqtSignal(bool)
+
+    def __init__(self, service: TranscriptionService):
+        super().__init__()
+        self.service = service
+
+    def run(self):
+        try:
+            self.service.check_available("whisper")
+            available = True
+        except Exception:
+            available = False
+        self.availability.emit(available)
+
+
 class BatchWorker(QThread):
     """Process a batch of subtitle files off the UI thread.
 
@@ -612,6 +634,7 @@ class MainWindow(QMainWindow):
             "pipeline_worker",
             "batch_worker",
             "burn_worker",
+            "whisper_check_worker",
         ):
             candidate = getattr(self, name, None)
             if _is_running_thread(candidate) and candidate not in found:
@@ -1298,17 +1321,21 @@ class MainWindow(QMainWindow):
         return page
 
     def _refresh_transcribe_availability(self):
+        worker = getattr(self, "whisper_check_worker", None)
+        if worker is not None and worker.isRunning():
+            return
+        worker = WhisperAvailabilityWorker(self.transcription_service)
+        worker.availability.connect(self._on_transcribe_availability)
+        self.whisper_check_worker = worker
+        worker.start()
+
+    def _on_transcribe_availability(self, available: bool):
         try:
             from ..services.transcription_whisper import WHISPER_MODELS
 
             models = ", ".join(WHISPER_MODELS)
         except Exception:
             models = "tiny, base, small, medium, large-v3, turbo"
-        try:
-            self.transcription_service.check_available("whisper")
-            available = True
-        except Exception:
-            available = False
         if available:
             self.lbl_transcribe_avail.setText(
                 t(
@@ -1436,6 +1463,7 @@ class MainWindow(QMainWindow):
         modal = getattr(self, "transcribe_modal", None)
         if modal is not None and modal.isVisible():
             modal.accept()
+        self._release_modal("transcribe_modal")
         if self.transcribe_cancelled:
             return
         output_format = (
@@ -1495,6 +1523,7 @@ class MainWindow(QMainWindow):
         modal = getattr(self, "transcribe_modal", None)
         if modal is not None and modal.isVisible():
             modal.reject()
+        self._release_modal("transcribe_modal")
         if self.transcribe_cancelled or error_msg == t("transcribe.cancelled"):
             return
         ThemedMessageBox.critical(
@@ -1777,6 +1806,7 @@ class MainWindow(QMainWindow):
         modal = getattr(self, "pipeline_modal", None)
         if modal is not None and modal.isVisible():
             modal.accept()
+        self._release_modal("pipeline_modal")
         if self.pipeline_cancelled:
             return
         if not result.success:
@@ -1814,6 +1844,7 @@ class MainWindow(QMainWindow):
         modal = getattr(self, "pipeline_modal", None)
         if modal is not None and modal.isVisible():
             modal.reject()
+        self._release_modal("pipeline_modal")
         if self.pipeline_cancelled or error_msg == t("pipeline.cancelled"):
             return
         ThemedMessageBox.critical(
@@ -1898,7 +1929,17 @@ class MainWindow(QMainWindow):
         )
         self.btn_start_batch.setMinimumHeight(46)
         self.btn_start_batch.clicked.connect(self._run_batch_processing)
-        layout.addWidget(self.btn_start_batch)
+
+        self.btn_cancel_batch = QPushButton(t("batch.btn_cancel"))
+        self.btn_cancel_batch.setProperty("class", "secondary-btn")
+        self.btn_cancel_batch.setMinimumHeight(46)
+        self.btn_cancel_batch.setEnabled(False)
+        self.btn_cancel_batch.clicked.connect(self.cancel_batch)
+
+        batch_actions = QHBoxLayout()
+        batch_actions.addWidget(self.btn_start_batch, stretch=1)
+        batch_actions.addWidget(self.btn_cancel_batch)
+        layout.addLayout(batch_actions)
 
         layout.addStretch()
         page_layout.addWidget(container, alignment=Qt.AlignmentFlag.AlignHCenter)
@@ -2215,6 +2256,18 @@ class MainWindow(QMainWindow):
         if video_path and os.path.exists(video_path):
             self.video_player.load_video(video_path)
 
+    def _release_modal(self, attr: str) -> None:
+        """Drop a finished flow's modal so it is freed, not just hidden.
+
+        The terminal handlers accept/reject the dialog and then release it;
+        progress handlers read the attribute through ``getattr`` so a
+        released (None) modal is a no-op for late signals.
+        """
+        modal = getattr(self, attr, None)
+        if modal is not None:
+            setattr(self, attr, None)
+            modal.deleteLater()
+
     def _start_processing(self):
         # D6: one process job at a time; a second start would overwrite
         # ``self.worker`` and race the stateful ``SubtitleService``. A1:
@@ -2276,22 +2329,23 @@ class MainWindow(QMainWindow):
             worker.cancel()
 
     def _on_worker_step(self, step_name: str, payload: object):
-        if not hasattr(self, "modal") or not self.modal.isVisible():
+        modal = getattr(self, "modal", None)
+        if modal is None or not modal.isVisible():
             return
 
         if step_name == "step_reading":
-            self.modal.update_step(0, done=True)
-            self.modal.set_progress(0.15)
+            modal.update_step(0, done=True)
+            modal.set_progress(0.15)
         elif step_name == "step_analyzing":
-            self.modal.update_step(1, done=True)
-            self.modal.set_progress(0.30)
+            modal.update_step(1, done=True)
+            modal.set_progress(0.30)
         elif step_name == "step_cleaning":
-            self.modal.update_step(2, done=True)
-            self.modal.set_progress(0.45)
+            modal.update_step(2, done=True)
+            modal.set_progress(0.45)
         elif step_name == "step_translating" and isinstance(payload, tuple):
             completed, total = payload
             ratio = completed / max(1, total)
-            self.modal.update_step(
+            modal.update_step(
                 3,
                 done=(completed == total),
                 text_override=t(
@@ -2301,17 +2355,19 @@ class MainWindow(QMainWindow):
             overall = 0.45 + (ratio * 0.45)
             elapsed = time.time() - self.start_process_time
             remaining = int((elapsed / max(0.01, ratio)) - elapsed) if ratio > 0 else 0
-            self.modal.set_progress(overall, remaining_seconds=max(0, remaining))
+            modal.set_progress(overall, remaining_seconds=max(0, remaining))
         elif step_name == "step_formatting":
-            self.modal.update_step(4, done=True)
-            self.modal.set_progress(0.95)
+            modal.update_step(4, done=True)
+            modal.set_progress(0.95)
         elif step_name == "step_saving":
-            self.modal.update_step(5, done=True)
-            self.modal.set_progress(1.0, 0)
+            modal.update_step(5, done=True)
+            modal.set_progress(1.0, 0)
 
     def _on_processing_completed(self, result: ProcessingResult):
-        if hasattr(self, "modal") and self.modal.isVisible():
-            self.modal.accept()
+        modal = getattr(self, "modal", None)
+        if modal is not None and modal.isVisible():
+            modal.accept()
+        self._release_modal("modal")
 
         self.last_result = result
         base, ext = os.path.splitext(self.current_subtitle_path)
@@ -2393,8 +2449,10 @@ class MainWindow(QMainWindow):
 
     def _on_processing_failed(self, error_msg: str):
         logger.error("Processing failed")
-        if hasattr(self, "modal") and self.modal.isVisible():
-            self.modal.reject()
+        modal = getattr(self, "modal", None)
+        if modal is not None and modal.isVisible():
+            modal.reject()
+        self._release_modal("modal")
         ThemedMessageBox.critical(
             self,
             t("alert.process_error_title"),
@@ -2407,17 +2465,27 @@ class MainWindow(QMainWindow):
         modal = getattr(self, "modal", None)
         if modal is not None and modal.isVisible():
             modal.reject()
+        self._release_modal("modal")
 
     def _start_fast_clean(self):
         # D6: same re-entrancy guard as _start_processing (shared worker
         # attribute and shared service instance).
         if self._heavy_worker_running():
             return
-        if not self.current_subtitle_path:
+        if not self.current_subtitle_path or not os.path.exists(
+            self.current_subtitle_path
+        ):
             ThemedMessageBox.warning(
                 self, t("alert.file_req_title"), t("alert.file_req_desc")
             )
             return
+
+        # Same feedback as the main flow: progress modal with cancellation,
+        # step updates and the cancelled handler — a heavy clean must not
+        # run invisibly and unstoppably just because it skips translation.
+        self.modal = ProgressModal(self)
+        self.modal.cancelled.connect(self._cancel_worker)
+        self.modal.show()
 
         # Cleaning never translates: ``ProcessWorker`` defaults apply, so no
         # inert language/engine arguments are passed.
@@ -2426,8 +2494,11 @@ class MainWindow(QMainWindow):
             file_path=self.current_subtitle_path,
             do_clean=True,
         )
+        self.worker.step_updated.connect(self._on_worker_step)
         self.worker.completed.connect(self._on_processing_completed)
         self.worker.failed.connect(self._on_processing_failed)
+        self.worker.cancelled.connect(self._on_processing_cancelled)
+        self.start_process_time = time.time()
         self.worker.start()
 
     def _run_format_conversion(self):
@@ -2594,16 +2665,23 @@ class MainWindow(QMainWindow):
         dialog = BurnInDialog(video_path=video_path, subtitle_items=items, parent=self)
         dialog.burn_requested.connect(self._start_burn_in_process)
         dialog.exec()
+        dialog.deleteLater()
 
     def _start_burn_in_process(
         self, v_path: str, o_path: str, items: list, opts: BurnInOptions
     ):
-        self.burn_modal = BurnInProgressModal(v_path, o_path, items, opts, parent=self)
-        self.burn_worker = getattr(self.burn_modal, "worker", None)
+        modal = BurnInProgressModal(v_path, o_path, items, opts, parent=self)
+        self.burn_modal = modal
+        self.burn_worker = getattr(modal, "worker", None)
         try:
-            self.burn_modal.exec()
+            modal.exec()
         finally:
+            # The modal cannot close while its worker runs, so by the time
+            # exec() returns the worker is finished and the dialog — and
+            # with it the worker — can be released.
             self.burn_modal = None
+            self.burn_worker = None
+            modal.deleteLater()
 
     def _browse_preview_file(self):
         path = ask_open_file(
@@ -2682,11 +2760,12 @@ class MainWindow(QMainWindow):
         if getattr(self, "_batch_running", False):
             return
 
-        if getattr(self, "_batch_cancelled", False):
-            self._batch_cancelled = False
-            if hasattr(self, "_batch_cancel_event"):
-                self._batch_cancel_event.clear()
-            return
+        # A cancel flag left over from an idle moment (or a refused window
+        # close) must not eat this click: the flag only steers a batch that
+        # is actually running, via the event the worker polls.
+        self._batch_cancelled = False
+        if hasattr(self, "_batch_cancel_event"):
+            self._batch_cancel_event.clear()
 
         rows = self.batch_table.rowCount()
         if rows == 0:
@@ -2718,6 +2797,8 @@ class MainWindow(QMainWindow):
         worker.row_finished.connect(self._on_batch_row_finished)
         worker.completed.connect(self._on_batch_completed)
         self.batch_worker = worker
+        self.btn_start_batch.setEnabled(False)
+        self.btn_cancel_batch.setEnabled(True)
         worker.start()
 
     def _on_batch_row_started(self, row: int) -> None:
@@ -2754,6 +2835,8 @@ class MainWindow(QMainWindow):
         self._batch_cancelled = False
         self._batch_cancel_event.clear()
         self.batch_worker = None
+        self.btn_start_batch.setEnabled(True)
+        self.btn_cancel_batch.setEnabled(False)
         if not cancelled:
             ThemedMessageBox.information(
                 self, t("alert.batch_done_title"), t("alert.batch_done_desc")
