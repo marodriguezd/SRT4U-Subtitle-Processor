@@ -366,10 +366,11 @@ def test_ci_actions_are_pinned_to_shas():
     assert workflow.count("contents: write") == 1
 
 
-def test_dependabot_covers_actions_and_pip():
+def test_dependabot_covers_actions_and_uv():
     config = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
     assert "github-actions" in config
-    assert "pip" in config
+    assert 'package-ecosystem: "uv"' in config
+    assert 'package-ecosystem: "pip"' not in config
     assert "weekly" in config
 
 

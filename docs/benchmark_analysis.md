@@ -15,7 +15,7 @@ df.groupby("requested_provider")["latency_per_cue_ms"].median()
 ```
 
 También `load_runs_csv("benchmark.csv")`. Pandas/NumPy/Matplotlib viven solo
-en el entorno de análisis; **no** están en `requirements.txt` del runtime.
+en el entorno de análisis; **no** están entre las dependencias base de `pyproject.toml` del runtime.
 
 ## Ejecutar el análisis
 

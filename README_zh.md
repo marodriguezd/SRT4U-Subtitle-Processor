@@ -55,7 +55,7 @@
 
 ### 要求
 - Python 3.14 或更高
-- `pip`
+- [`uv`](https://docs.astral.sh/uv/)：本项目唯一的 Python 工具
 
 ### 从源码运行
 
@@ -64,32 +64,29 @@
 git clone https://github.com/marodriguezd/SRT4U-Subtitle-Processor.git
 cd SRT4U-Subtitle-Processor
 
-# 创建并激活虚拟环境
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-
-# 安装依赖（源码 checkout 路径：与 `pip install .` 同一基础栈）
-pip install -r requirements.txt
+# 安装锁定依赖（从 uv.lock 创建 .venv）
+uv sync
 
 # 运行桌面应用
-python main.py
+uv run python main.py
 
 # 不打开 UI 直接处理
-python -m application.cli process input.srt --output output.srt --clean
+uv run python -m application.cli process input.srt --output output.srt --clean
 ```
 
 ### 可选 extra
 
 ```bash
-pip install ".[api]"            # 本地 REST API：srt4u serve（/api/v1，OpenAPI；默认 localhost，无 auth）
-pip install ".[transcription]"  # 本地 Whisper：srt4u transcribe / pipeline media
-pip install ".[dev]"            # pytest + ruff，供贡献者
+uv sync --extra api            # 本地 REST API：srt4u serve（/api/v1，OpenAPI；默认 localhost，无 auth）
+uv sync --extra transcription  # 本地 Whisper：srt4u transcribe / pipeline media
+uv sync --extra dev            # pytest + ruff，供贡献者
 ```
 
 > [!NOTE]
-> 基础安装（`pip install .`）包含 GUI 与 CLI 栈（PyQt6）
+> 基础安装包含 GUI 与 CLI 栈（PyQt6）
 > 以及分析、QA、翻译、历史与字幕输入 pipeline。
-> `requirements.txt` 为源码 checkout 与 CI 镜像这些基础要求。`[api]`、`[transcription]` 与
+> 依赖在 `pyproject.toml` 中声明，并在 `uv.lock` 中以哈希锁定；不存在
+> `requirements.txt`，也没有 pip 流程。`[api]`、`[transcription]` 与
 > `[dev]` extra 增加 FastAPI、`faster-whisper` 与开发工具。Whisper
 > 模型不捆绑；首次使用时提前告知后下载（`SRT4U_WHISPER_MODEL_DIR` 可迁移缓存）。
 > 烧录需要 FFmpeg；CI 构建捆绑 FFmpeg 可执行文件，源码安装需要在 `PATH` 或应用包中有
@@ -98,12 +95,12 @@ pip install ".[dev]"            # pytest + ruff，供贡献者
 ### 60 秒快速上手
 
 ```bash
-python -m application.cli analyze input.srt --json
-python -m application.cli qa input.srt --strict
-python -m application.cli process input.srt --clean --translate --target en
-python -m application.cli transcribe clip.mp4 --model small --language auto
-python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
-python -m application.cli serve  # 文档见 http://127.0.0.1:8000/docs
+uv run python -m application.cli analyze input.srt --json
+uv run python -m application.cli qa input.srt --strict
+uv run python -m application.cli process input.srt --clean --translate --target en
+uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
+uv run python -m application.cli serve  # 文档见 http://127.0.0.1:8000/docs
 ```
 
 架构（GUI/CLI/API → services → providers/SQLite/FFmpeg）与各领域指南：
