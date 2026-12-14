@@ -513,9 +513,14 @@ def test_burn_in_worker_reaps_process_on_cancellation(tmp_path, monkeypatch):
             self.returncode = None
             self.terminated = False
             self.waited = False
+            self.reaped = False
 
         def poll(self):
-            return 0 if self.terminated else None
+            # Like Popen.poll(): observing the exit reaps the child.
+            code = 0 if self.terminated else None
+            if code is not None:
+                self.reaped = True
+            return code
 
         def readline(self):
             return self.stdout.readline()
@@ -525,6 +530,7 @@ def test_burn_in_worker_reaps_process_on_cancellation(tmp_path, monkeypatch):
 
         def wait(self, timeout=None):
             self.waited = True
+            self.reaped = True
             self.returncode = -15
             return -15
 
@@ -559,7 +565,9 @@ def test_burn_in_worker_reaps_process_on_cancellation(tmp_path, monkeypatch):
     assert len(cancelled_signals) == 1
     assert mock_proc is not None
     assert mock_proc.terminated is True
-    assert mock_proc.waited is True
+    # cancel() is signal-only (it runs on the GUI thread); the worker's
+    # own loop/finally owns reaping, via wait() or a reaping poll().
+    assert mock_proc.reaped is True
 
 
 def test_run_burn_in_sync_reaps_process_on_exception(tmp_path, monkeypatch):
