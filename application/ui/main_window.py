@@ -43,7 +43,9 @@ from ..services.media_pipeline import (
 from ..services.subtitle_service import (
     ProcessingResult,
     SubtitleCancelledError,
+    SubtitleFileTooLargeError,
     SubtitleService,
+    ensure_local_subtitle_size,
     read_subtitle_file,
 )
 from ..services.transcription_providers import (
@@ -175,6 +177,72 @@ class ProcessWorker(QThread):
         except Exception:
             logger.exception("Failed to process the subtitle")
             self.failed.emit(t("worker.error_processing"))
+
+
+class SubtitleLoadWorker(QThread):
+    """Preview file read + parse off the UI thread (audit A1).
+
+    The deepcopy of every cue rides along: copying the parsed items was
+    half of the freeze this worker removes. ``failed`` carries the
+    exception so the slot can tell an oversized file (typed error, clear
+    message) from an unreadable one (generic message).
+    """
+
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
+
+    def __init__(self, service: SubtitleService, file_path: str, fmt: str):
+        super().__init__()
+        self.service = service
+        self.file_path = file_path
+        self.fmt = fmt
+
+    def run(self):
+        try:
+            ensure_local_subtitle_size(self.file_path)
+            content = read_subtitle_file(self.file_path)
+            items = self.service.parse_subtitles(content, self.fmt)
+            self.completed.emit((self.file_path, items, copy.deepcopy(items)))
+        except SubtitleFileTooLargeError as exc:
+            self.failed.emit(exc)
+        except Exception as exc:
+            logger.exception("Could not load the subtitle file")
+            self.failed.emit(exc)
+
+
+class FormatConversionWorker(QThread):
+    """Format conversion read + parse + format + write off the UI thread (audit A1)."""
+
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
+
+    def __init__(
+        self,
+        service: SubtitleService,
+        file_path: str,
+        target_format: str,
+        out_path: str,
+    ):
+        super().__init__()
+        self.service = service
+        self.file_path = file_path
+        self.target_format = target_format
+        self.out_path = out_path
+
+    def run(self):
+        try:
+            ensure_local_subtitle_size(self.file_path)
+            content = read_subtitle_file(self.file_path)
+            src_fmt = self.service.detect_format(content, self.file_path)
+            items = self.service.parse_subtitles(content, src_fmt)
+            out_content = self.service.format_output(items, self.target_format)
+            self.service.write_output_file(self.out_path, out_content)
+            self.completed.emit(self.out_path)
+        except SubtitleFileTooLargeError as exc:
+            self.failed.emit(exc)
+        except Exception as exc:
+            logger.exception("File conversion failed")
+            self.failed.emit(exc)
 
 
 class TranscribeWorker(QThread):
@@ -2149,9 +2217,9 @@ class MainWindow(QMainWindow):
 
     def _start_processing(self):
         # D6: one process job at a time; a second start would overwrite
-        # ``self.worker`` and race the stateful ``SubtitleService``.
-        worker = getattr(self, "worker", None)
-        if worker is not None and worker.isRunning():
+        # ``self.worker`` and race the stateful ``SubtitleService``. A1:
+        # the file IO workers share the same service, so they block too.
+        if self._heavy_worker_running():
             return
         if not self.current_subtitle_path or not os.path.exists(
             self.current_subtitle_path
@@ -2192,6 +2260,15 @@ class MainWindow(QMainWindow):
         self.worker.cancelled.connect(self._on_processing_cancelled)
         self.start_process_time = time.time()
         self.worker.start()
+
+    def _heavy_worker_running(self) -> bool:
+        # A1: the file IO workers share the stateful SubtitleService with
+        # the processing worker, so no heavy job may overlap another.
+        for attr in ("worker", "_io_worker"):
+            worker = getattr(self, attr, None)
+            if worker is not None and worker.isRunning():
+                return True
+        return False
 
     def _cancel_worker(self):
         worker = getattr(self, "worker", None)
@@ -2334,8 +2411,7 @@ class MainWindow(QMainWindow):
     def _start_fast_clean(self):
         # D6: same re-entrancy guard as _start_processing (shared worker
         # attribute and shared service instance).
-        worker = getattr(self, "worker", None)
-        if worker is not None and worker.isRunning():
+        if self._heavy_worker_running():
             return
         if not self.current_subtitle_path:
             ThemedMessageBox.warning(
@@ -2362,6 +2438,8 @@ class MainWindow(QMainWindow):
                 self, t("alert.file_req_title"), t("alert.file_req_convert_desc")
             )
             return
+        if self._heavy_worker_running():
+            return
 
         fmt_map = {
             "SRT (.srt)": "srt",
@@ -2374,29 +2452,47 @@ class MainWindow(QMainWindow):
         base, _ = os.path.splitext(self.current_subtitle_path)
         out_path = f"{base}_processed.{tgt_fmt}"
 
-        try:
-            content = read_subtitle_file(self.current_subtitle_path)
-            src_fmt = self.subtitle_service.detect_format(
-                content, self.current_subtitle_path
-            )
-            items = self.subtitle_service.parse_subtitles(content, src_fmt)
-            out_content = self.subtitle_service.format_output(items, tgt_fmt)
+        self._io_worker = FormatConversionWorker(
+            service=self.subtitle_service,
+            file_path=self.current_subtitle_path,
+            target_format=tgt_fmt,
+            out_path=out_path,
+        )
+        self._io_worker.completed.connect(self._on_conversion_completed)
+        self._io_worker.failed.connect(self._on_conversion_failed)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._io_worker.start()
 
-            self.subtitle_service.write_output_file(out_path, out_content)
+    def _on_conversion_completed(self, out_path: str):
+        QApplication.restoreOverrideCursor()
+        self.saved_output_path = out_path
+        ThemedMessageBox.information(
+            self,
+            t("alert.conv_success_title"),
+            t("alert.conv_success_desc", path=out_path),
+        )
 
-            self.saved_output_path = out_path
-            ThemedMessageBox.information(
-                self,
-                t("alert.conv_success_title"),
-                t("alert.conv_success_desc", path=out_path),
-            )
-        except Exception:
-            logger.exception("File conversion failed")
-            ThemedMessageBox.critical(
-                self,
-                t("alert.conv_error_title"),
-                t("alert.conv_error_desc", err="conversion error"),
-            )
+    def _on_conversion_failed(self, exc: Exception):
+        QApplication.restoreOverrideCursor()
+        if isinstance(exc, SubtitleFileTooLargeError):
+            self._show_file_too_large(exc)
+            return
+        ThemedMessageBox.critical(
+            self,
+            t("alert.conv_error_title"),
+            t("alert.conv_error_desc", err="conversion error"),
+        )
+
+    def _show_file_too_large(self, exc: SubtitleFileTooLargeError):
+        ThemedMessageBox.critical(
+            self,
+            t("alert.file_too_large_title"),
+            t(
+                "alert.file_too_large_desc",
+                size=f"{exc.size_bytes / (1024 * 1024):.1f}",
+                limit=str(exc.limit_bytes // (1024 * 1024)),
+            ),
+        )
 
     def _on_subtitles_edited(self, edited_items):
         if self.last_result:
@@ -2513,25 +2609,37 @@ class MainWindow(QMainWindow):
         path = ask_open_file(
             self, t("preview.select_subtitle_title"), t("preview.sub_filter")
         )
-        if path:
-            self.current_subtitle_path = path
-            fmt = self.subtitle_service.detect_format("", path)
-            try:
-                content = read_subtitle_file(path)
-                items = self.subtitle_service.parse_subtitles(content, fmt)
-                edited_items = copy.deepcopy(items)
-                self.diff_viewer.load_subtitles(items, edited_items)
-                self.video_player.set_subtitles(edited_items)
-                matching_vid = self.drop_zone._find_matching_video(path)
-                if matching_vid:
-                    self.video_player.load_video(matching_vid)
-            except Exception:
-                logger.exception("Could not load the subtitle file")
-                ThemedMessageBox.critical(
-                    self,
-                    t("alert.load_error_title"),
-                    t("alert.load_error_desc", err="unreadable file"),
-                )
+        if not path:
+            return
+        if self._heavy_worker_running():
+            return
+        self.current_subtitle_path = path
+        fmt = self.subtitle_service.detect_format("", path)
+        self._io_worker = SubtitleLoadWorker(self.subtitle_service, path, fmt)
+        self._io_worker.completed.connect(self._on_preview_loaded)
+        self._io_worker.failed.connect(self._on_preview_load_failed)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._io_worker.start()
+
+    def _on_preview_loaded(self, payload):
+        QApplication.restoreOverrideCursor()
+        path, items, edited_items = payload
+        self.diff_viewer.load_subtitles(items, edited_items)
+        self.video_player.set_subtitles(edited_items)
+        matching_vid = self.drop_zone._find_matching_video(path)
+        if matching_vid:
+            self.video_player.load_video(matching_vid)
+
+    def _on_preview_load_failed(self, exc: Exception):
+        QApplication.restoreOverrideCursor()
+        if isinstance(exc, SubtitleFileTooLargeError):
+            self._show_file_too_large(exc)
+            return
+        ThemedMessageBox.critical(
+            self,
+            t("alert.load_error_title"),
+            t("alert.load_error_desc", err="unreadable file"),
+        )
 
     def _open_saved_file(self):
         if self.saved_output_path and os.path.exists(self.saved_output_path):
