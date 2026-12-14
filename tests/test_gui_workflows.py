@@ -386,7 +386,7 @@ def test_translation_failure_keeps_original_text_and_warns(
     assert "Hello there." in expected.read_text(encoding="utf-8")
     assert window.saved_output_path == str(expected)
     assert len(warnings) == 1
-    assert not window.modal.isVisible()
+    assert window.modal is None or not window.modal.isVisible()
 
 
 def test_cancelling_active_processing_writes_nothing(
@@ -412,7 +412,9 @@ def test_cancelling_active_processing_writes_nothing(
 
     window._cancel_worker()
     assert worker.wait(int(WAIT * 1000))
-    assert _pump_until(qapp, lambda: not window.modal.isVisible())
+    assert _pump_until(
+        qapp, lambda: window.modal is None or not window.modal.isVisible()
+    )
 
     assert not (tmp_path / "slow_processed.srt").exists()
     assert not window.saved_output_path

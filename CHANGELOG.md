@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **GUI threading and dialog lifecycle**: the burn-in modal can no
+  longer close over a live FFmpeg worker and cancelling the burn no
+  longer blocks the interface while the process shuts down; the batch
+  page gains a working Cancel button (and a stale cancel flag can no
+  longer swallow the next Start click); fast clean runs with the same
+  progress modal, cancellation and file checks as the main flow; and
+  every flow's progress modal is freed when the flow ends instead of
+  lingering hidden for the session.
 - **The API stops exposing server and user paths**: pipeline job results
   sanitize stage-error messages to a stable public text (stage and error
   type are kept; the raw message could embed server paths), and the
