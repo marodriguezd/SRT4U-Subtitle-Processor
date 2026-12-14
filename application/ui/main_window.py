@@ -299,6 +299,28 @@ class TranscribeWorker(QThread):
             self.failed.emit(t("worker.error_transcribe"))
 
 
+class WhisperAvailabilityWorker(QThread):
+    """Whisper availability probe off the UI thread.
+
+    Checking availability imports faster-whisper, which can take about a
+    second; the transcribe page must never pay that on the GUI thread.
+    """
+
+    availability = pyqtSignal(bool)
+
+    def __init__(self, service: TranscriptionService):
+        super().__init__()
+        self.service = service
+
+    def run(self):
+        try:
+            self.service.check_available("whisper")
+            available = True
+        except Exception:
+            available = False
+        self.availability.emit(available)
+
+
 class BatchWorker(QThread):
     """Process a batch of subtitle files off the UI thread.
 
@@ -612,6 +634,7 @@ class MainWindow(QMainWindow):
             "pipeline_worker",
             "batch_worker",
             "burn_worker",
+            "whisper_check_worker",
         ):
             candidate = getattr(self, name, None)
             if _is_running_thread(candidate) and candidate not in found:
@@ -1298,17 +1321,21 @@ class MainWindow(QMainWindow):
         return page
 
     def _refresh_transcribe_availability(self):
+        worker = getattr(self, "whisper_check_worker", None)
+        if worker is not None and worker.isRunning():
+            return
+        worker = WhisperAvailabilityWorker(self.transcription_service)
+        worker.availability.connect(self._on_transcribe_availability)
+        self.whisper_check_worker = worker
+        worker.start()
+
+    def _on_transcribe_availability(self, available: bool):
         try:
             from ..services.transcription_whisper import WHISPER_MODELS
 
             models = ", ".join(WHISPER_MODELS)
         except Exception:
             models = "tiny, base, small, medium, large-v3, turbo"
-        try:
-            self.transcription_service.check_available("whisper")
-            available = True
-        except Exception:
-            available = False
         if available:
             self.lbl_transcribe_avail.setText(
                 t(

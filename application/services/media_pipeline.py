@@ -341,24 +341,35 @@ class MediaPipeline:
                         stage, config, result, items, emit, cancel_event
                     )
                 except PipelineStageError as exc:
+                    stage_error = exc
+                except Exception:
+                    # Contract: run() returns a result, never raises: an
+                    # unexpected stage failure is wrapped, detail logged.
+                    logger.exception("Pipeline stage '%s' failed unexpectedly", stage)
+                    stage_error = PipelineStageError(
+                        stage, "internal_error", "stage failed unexpectedly"
+                    )
+                else:
+                    stage_error = None
+                if stage_error is not None:
                     self._close_stage(
                         result,
                         stage,
                         STATUS_CANCELLED
-                        if exc.error_type == "cancelled"
+                        if stage_error.error_type == "cancelled"
                         else STATUS_FAILED,
                         stage_started,
-                        {"error_type": exc.error_type},
+                        {"error_type": stage_error.error_type},
                     )
-                    if exc.error_type == "cancelled":
+                    if stage_error.error_type == "cancelled":
                         result.cancelled = True
                     else:
-                        result.failed_stage = exc.stage
+                        result.failed_stage = stage_error.stage
                     result.errors.append(
                         {
-                            "stage": exc.stage,
-                            "error_type": exc.error_type,
-                            "message": str(exc),
+                            "stage": stage_error.stage,
+                            "error_type": stage_error.error_type,
+                            "message": str(stage_error),
                         }
                     )
                     emit(stage, {"state": result.stages[-1].status})
