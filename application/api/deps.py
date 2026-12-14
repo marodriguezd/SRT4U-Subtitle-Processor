@@ -4,7 +4,7 @@ import asyncio
 import os
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Any, Mapping, Optional
 
 from fastapi import HTTPException, UploadFile
 
@@ -206,3 +206,16 @@ def safe_detail(exc: Exception, fallback: str = "internal error") -> str:
                 return message
         return "the translation provider failed"
     return fallback
+
+
+def public_stage_error(error: Mapping[str, Any]) -> str:
+    """Public message for a pipeline stage error: the category, never internals.
+
+    Stage errors are built in the service from ``str(exc)``, which can embed
+    server paths; API clients get a stable public text instead — the same
+    treatment :func:`safe_detail` gives exceptions at the job boundary. The
+    entry's ``stage`` and ``error_type`` fields already carry the category.
+    """
+    if error.get("error_type") == "cancelled":
+        return "pipeline cancelled"
+    return "stage failed"

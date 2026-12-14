@@ -16,6 +16,7 @@ from ...services.media_pipeline import (
 from ...services.transcription_whisper import WHISPER_MODELS
 from ..deps import (
     MAX_UPLOAD_BYTES,
+    public_stage_error,
     remove_temp,
     safe_detail,
     sanitize_upload_filename,
@@ -157,6 +158,10 @@ async def pipeline(
             payload = result.to_dict()
             payload["input_filename"] = filename
             payload["output_subtitle"] = None
+            payload["errors"] = [
+                {**error, "message": public_stage_error(error)}
+                for error in payload.get("errors", [])
+            ]
             return payload
         except PipelineConfigError as exc:
             raise JobError(safe_detail(exc)) from exc
