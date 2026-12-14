@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Pipeline and Whisper hardening**: `MediaPipeline.run` now always
+  returns a result — an unexpected stage exception is wrapped as an
+  `internal_error` entry with the failed stage instead of propagating —
+  the Whisper model is loaded once and reused across files instead of
+  being re-parsed per file, and the transcription page probes Whisper
+  availability on a worker thread instead of freezing the interface
+  with the faster-whisper import.
 - **GUI threading and dialog lifecycle**: the burn-in modal can no
   longer close over a live FFmpeg worker and cancelling the burn no
   longer blocks the interface while the process shuts down; the batch
