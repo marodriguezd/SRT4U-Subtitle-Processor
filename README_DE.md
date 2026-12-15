@@ -7,9 +7,9 @@
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 [![Python: 3.14+](https://img.shields.io/badge/Python-3.14+-3776AB.svg?logo=python&logoColor=white)](https://python.org)
 [![PyQt6](https://img.shields.io/badge/GUI-PyQt6-41CD52.svg?logo=qt&logoColor=white)](https://pypi.org/project/PyQt6/)
-[![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)]()
+[![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)]
 
-[**English**](README.md) | [**Español**](README_es.md) | **Deutsch** | [**Français**](README_fr.md) | [**Italiano**](README_it.md) | [**中文**](README_zh.md)
+[**English**](README.md) | [**Español**](README_ES.md) | **Deutsch** | [**Français**](README_FR.md) | [**Italiano**](README_IT.md) | [**中文**](README_ZH.md)
 
 Desktop-App zum Übersetzen, Bearbeiten, Bereinigen und Konvertieren von Untertiteldateien (`.srt`, `.vtt`, `.ass`/`.ssa`, `.txt`) mit einem echtzeit-synchronisierten Videoplayer und direktem Video-Burn-in-Export.
 
@@ -19,43 +19,43 @@ Aktuelles Release: **[v1.1.1](https://github.com/marodriguezd/SRT4U-Subtitle-Pro
 
 ## Funktionen
 
-- **Mehrsprachige Oberfläche (i18n)**:
+- Mehrsprachige Oberfläche (i18n):
   - Automatische Systemspracherkennung beim Start via `QLocale`.
   - Live-Sprachwechsel zur Laufzeit ohne App-Neustart.
   - 6 unterstützte Sprachen: Englisch (`en`), Spanisch (`es`), Deutsch (`de`), Italienisch (`it`), Französisch (`fr`) und vereinfachtes Chinesisch (`zh-CN`).
   - Dualer Zugang: Schnellumschalter in der oberen Leiste und persistente Auswahl in den Einstellungen.
-- **Video-Burn-In (Hardsub-Export)**:
+- Video-Burn-In (Hardsub-Export):
   - Bettet Untertitel permanent in Videodateien ein (`.mp4`, `.mkv`, `.webm` usw.).
   - Visuelle Anpassung: Schriftgröße, Farbe (Weiß, Gelb, Cyan) und Leseboxen (halbtransparent, solide oder Rahmenkontur).
   - Adaptives Auflösungsrendering: Untertitel skalieren proportional zur Videohöhe (von 480p bis 4K und vertikale Reels/TikTok).
   - Automatischer Überlappungsbereiniger: Verhindert, dass sich überlappende Untertitel-Timecodes auf dem Bildschirm überlagern.
   - Echtzeit-Fortschrittsmodal mit Kodiergeschwindigkeit (x), verstrichener Zeit und ETA.
-- **Interaktives Übersetzungsstudio**:
+- Interaktives Übersetzungsstudio:
   - Live-Seite-an-Seite-Karteneditor zur zeilenweisen Prüfung und Verfeinerung von Übersetzungen.
   - Synchronisiert mit dem eingebauten Videoplayer (jeden Untertitel anklicken, um zu diesem Videoframe zu springen).
   - Cues sofort suchen und filtern.
-- **Übersetzungs-Engines**:
+- Übersetzungs-Engines:
   - Google Translate: Eingebaute kostenlose Stufe ohne Setup oder API-Schlüssel.
   - DeepL: Free- und Pro-API-Schlüsselunterstützung.
   - OpenAI / Lokale LLMs: Kompatibel mit OpenAI-, Ollama- und OpenRouter-Endpunkten.
-- **Automatisierter Bereiniger**: Entfernt Telegram-Kanäle (`t.me`), URLs, Fansub-Credits, Werbung und musikalische Marker (`♪`), wobei gültige Dialoge und Formatierungstags (`<i>`, `<b>`, ASS-Stile) erhalten bleiben.
-- **Formatkonverter**: Bidirektionale Konvertierung zwischen `.srt`, `.vtt`, `.ass` und Klartext-`.txt`.
-- **Batch-Verarbeitung**: Mehrere Dateien in Warteschlange mit Fortschrittstracking pro Datei.
-- **Untertitelanalytik & deterministisches QA**: gruppierte Inhalts-/Timing-/Qualitätsmetriken plus regelbasierte Validierung (`analyze`/`qa`, JSON/CSV).
-- **Übersetzungsbenchmarks**: reproduzierbarer Anbietervergleich mit JSON/CSV-Berichten und Offline-Analyse-Notebook.
-- **Lokaler SQLite-Verlauf**: Jede Ausführung mit aggregierten Metriken aufgezeichnet (Verlaufsseite, `history`-CLI); keine Texte, Schlüssel oder Medien gespeichert.
-- **Lokale REST-API** (optionales `[api]`-Extra): `/api/v1` mit Analyse-, QA-, Übersetzungs-/Verarbeitungs-/Transkriptions-/Pipeline-Jobs, Verlauf, Benchmarks, OpenAPI-Docs — bindet standardmäßig an localhost, keine Authentifizierung.
-- **Lokale Whisper-Transkription** (optionales `[transcription]`-Extra): Audio/Video → Untertitel für Analytik, QA, Bereinigung, Übersetzung, Burn-in. Modelle sind nicht gebündelt; sie laden beim ersten Gebrauch herunter.
-- **Ende-zu-Ende-Medienpipeline**: `srt4u pipeline` / Pipeline-Seite / `POST /api/v1/pipeline` verkettet Transkription → Bereinigung → Analytik → QA → optionale Übersetzung → finales QA → Export → optionales Burn-in, mit Fehlern pro Stufe und kooperativer (Best-Effort-)Abbrechung: wartende Jobs werden verworfen, laufende beendet und ihr Ergebnis verworfen.
-- **Headless-CLI**: Batches verarbeiten, Untertitelmetriken analysieren und deterministisches QA mit JSON/CSV-Exporten ohne PyQt6-Start.
-- **Parallele Ausführung**: Multithread-Blockübersetzung zur Beschleunigung großer Untertiteldateien.
-- **Dunkles / helles Glass-Design**: Moderne Glassmorphism-UI mit sofortigem Designwechsel.
+- Automatisierter Bereiniger: Entfernt Telegram-Kanäle (`t.me`), URLs, Fansub-Credits, Werbung und musikalische Marker (`♪`), wobei gültige Dialoge und Formatierungstags (`<i>`, `<b>`, ASS-Stile) erhalten bleiben.
+- Formatkonverter: Bidirektionale Konvertierung zwischen `.srt`, `.vtt`, `.ass` und Klartext-`.txt`.
+- Batch-Verarbeitung: Mehrere Dateien in Warteschlange mit Fortschrittstracking pro Datei.
+- Untertitelanalytik & deterministisches QA: gruppierte Inhalts-/Timing-/Qualitätsmetriken plus regelbasierte Validierung (`analyze`/`qa`, JSON/CSV).
+- Übersetzungsbenchmarks: reproduzierbarer Anbietervergleich mit JSON/CSV-Berichten und Offline-Analyse-Notebook.
+- Lokaler SQLite-Verlauf: Jede Ausführung mit aggregierten Metriken aufgezeichnet (Verlaufsseite, `history`-CLI); keine Texte, Schlüssel oder Medien gespeichert.
+- Lokale REST-API (optionales `[api]`-Extra): `/api/v1` mit Analyse-, QA-, Übersetzungs-/Verarbeitungs-/Transkriptions-/Pipeline-Jobs, Verlauf, Benchmarks, OpenAPI-Docs; bindet standardmäßig an localhost, keine Authentifizierung.
+- Lokale Whisper-Transkription (optionales `[transcription]`-Extra): Audio/Video → Untertitel für Analytik, QA, Bereinigung, Übersetzung, Burn-in. Modelle sind nicht gebündelt; sie laden beim ersten Gebrauch herunter.
+- Ende-zu-Ende-Medienpipeline: `srt4u pipeline` / Pipeline-Seite / `POST /api/v1/pipeline` verkettet Transkription → Bereinigung → Analytik → QA → optionale Übersetzung → finales QA → Export → optionales Burn-in, mit Fehlern pro Stufe und kooperativer (Best-Effort-)Abbrechung: wartende Jobs werden verworfen, laufende beendet und ihr Ergebnis verworfen.
+- Headless-CLI: Batches verarbeiten, Untertitelmetriken analysieren und deterministisches QA mit JSON/CSV-Exporten ohne PyQt6-Start.
+- Parallele Ausführung: Multithread-Blockübersetzung zur Beschleunigung großer Untertiteldateien.
+- Dunkles / helles Glass-Design: Glassmorphism-UI mit sofortigem Designwechsel.
 
 ## Installation & Ausführung
 
 ### Anforderungen
 - Python 3.14 oder höher
-- [`uv`](https://docs.astral.sh/uv/) — die einzige Python-Toolchain des Projekts
+- [`uv`](https://docs.astral.sh/uv/); die einzige Python-Toolchain des Projekts
 
 ### Aus dem Quellcode ausführen
 
@@ -119,7 +119,7 @@ Das aktuelle Pre-Release ist **[v1.1.1](https://github.com/marodriguezd/SRT4U-Su
 | [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
 | [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
 | [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
-| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **nur arm64** — startet nicht auf Intel-Macs |
+| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **nur arm64**; startet nicht auf Intel-Macs |
 | [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/checksums.txt) | SHA-256-Prüfsummen der obigen Assets | — |
 
 Die CI-Builds bündeln ein versionsgepinntes statisches FFmpeg-Executable, sodass Burn-in
@@ -128,7 +128,7 @@ Source-Installationen (voriger Abschnitt) benötigen ein nutzbares FFmpeg auf `P
 
 ## Headless-CLI
 
-Die CLI nutzt `SubtitleService` wieder, um ohne Erzeugung einer Qt-Anwendung zu bereinigen, zu übersetzen, Formate zu konvertieren und Verzeichnisse in Batches zu verarbeiten. Nach Paketinstallation `srt4u process` ausführen; aus einem Checkout `python -m application.cli process` nutzen. JSON-Presets und Optionen wie `--translate --source auto --target es --engine ollama` werden unterstützt. Siehe [docs/cli.md](docs/cli.md) für Beispiele, Preset-Schlüssel und Ausgabeverhalten.
+Die CLI nutzt `SubtitleService` wieder, um ohne Erzeugung einer Qt-Anwendung zu bereinigen, zu übersetzen, Formate zu konvertieren und Verzeichnisse in Batches zu verarbeiten. Nach `uv sync` `uv run srt4u process` ausführen; aus einem Checkout `uv run python -m application.cli process` nutzen. JSON-Presets und Optionen wie `--translate --source auto --target es --engine ollama` werden unterstützt. Siehe [docs/cli.md](docs/cli.md) für Beispiele, Preset-Schlüssel und Ausgabeverhalten.
 
 ## Analytik & QA
 
@@ -136,9 +136,9 @@ Die CLI nutzt `SubtitleService` wieder, um ohne Erzeugung einer Qt-Anwendung zu 
 
 ## Übersetzungsanbieter & Metriken
 
-`TranslationService` dispatched über `ProviderRegistry` an `Google`, `DeepL` oder den OpenAI-kompatiblen Endpunkt (`openai`-, `llm`- und `ollama`-Aliase teilen sich die Implementierung; der angeforderte Anbieter bleibt in den Metriken erhalten). Fehler sind normalisiert (`error_type`), Retries sind opt-in und Fallbacks explizit, konfigurierbar und zyklenfest. `translate_with_metrics()` gibt `TranslationResult` mit JSON-serialisierbarem `TranslationMetrics` zurück; die CLI druckt sie mit `--stats` oder `--stats-json`, und `estimated_cost` bleibt `null` — keine erfundenen Tarife.
+`TranslationService` dispatched über `ProviderRegistry` an `Google`, `DeepL` oder den OpenAI-kompatiblen Endpunkt (`openai`-, `llm`- und `ollama`-Aliase teilen sich die Implementierung; der angeforderte Anbieter bleibt in den Metriken erhalten). Fehler sind normalisiert (`error_type`), Retries sind opt-in und Fallbacks explizit, konfigurierbar und zyklenfest. `translate_with_metrics()` gibt `TranslationResult` mit JSON-serialisierbarem `TranslationMetrics` zurück; die CLI druckt sie mit `--stats` oder `--stats-json`, und `estimated_cost` bleibt `null`; keine erfundenen Tarife.
 
-`benchmark` fährt einen versionierten Datensatz gegen mehrere Anbieter über N Läufe und exportiert JSON/CSV für Offline-Analyse (`notebooks/benchmark_analysis.ipynb` + `analysis/benchmark_analysis.py`). Ausführungen werden in einem lokalen SQLite-Verlauf aufgezeichnet (`history`-CLI, Verlaufsseite, `--store` für Benchmarks): nur aggregierte Metriken — niemals Texte, Schlüssel oder Medien gespeichert.
+`benchmark` fährt einen versionierten Datensatz gegen mehrere Anbieter über N Läufe und exportiert JSON/CSV für Offline-Analyse (`notebooks/benchmark_analysis.ipynb` + `analysis/benchmark_analysis.py`). Ausführungen werden in einem lokalen SQLite-Verlauf aufgezeichnet (`history`-CLI, Verlaufsseite, `--store` für Benchmarks): nur aggregierte Metriken; niemals Texte, Schlüssel oder Medien gespeichert.
 
 Vertiefungen: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](docs/benchmarking.md), [docs/benchmark_analysis.md](docs/benchmark_analysis.md), [docs/database.md](docs/database.md), [docs/api.md](docs/api.md), [docs/transcription.md](docs/transcription.md) und [docs/pipeline.md](docs/pipeline.md).
 
@@ -147,8 +147,8 @@ Vertiefungen: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](doc
 Die Testsuite deckt Parsing, Bereinigung, formatübergreifende Konvertierung, freie Übersetzung, UI-Flows, UI-Layoutregression (Clipped-Text-Erkennung in 6 Sprachen × 2 Designs) und Dialoggeometrie-Invarianten ab:
 
 ```bash
-pytest tests/ -m "not network"  # kein Netzwerk, Schlüssel oder Whisper-Modelle nötig
-pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # dieselbe Suite mit Coverage (Floor: 62%, siehe [tool.coverage.report])
+uv run --extra dev pytest tests/ -m "not network"  # kein Netzwerk, Schlüssel oder Whisper-Modelle nötig
+uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # dieselbe Suite mit Coverage (Floor: 62%, siehe [tool.coverage.report])
 ```
 
 Die Standard-Suite ist deterministisch: kein Netzwerk, keine API-Schlüssel, Whisper-Modelle oder Medien-Fixtures. Opt-in-Integrationssuiten (kostenlose Google-Übersetzung, echtes Whisper, E2E mit echten Medien) und ihre exakten Umgebungsvariablen sind in [docs/testing.md](docs/testing.md) dokumentiert.
@@ -160,7 +160,7 @@ Die Standard-Suite ist deterministisch: kein Netzwerk, keine API-Schlüssel, Whi
 `tools/regenerate_screenshots.py` regeneriert die Offscreen-Visual-Verifikationsgalerie für UI-Review: die Hauptfensterseiten (Home, Einstellungen, Über) × den 6 UI-Sprachen × dunkle/helle Designs, plus Burn-in-Dialog, Fortschrittsmodals, thematisierter Dateidialog (dunkel/hell) und Meldungsbox pro Sprache.
 
 ```bash
-QT_QPA_PLATFORM=offscreen python tools/regenerate_screenshots.py [--out DIR] [--langs en,es,...]
+QT_QPA_PLATFORM=offscreen uv run python tools/regenerate_screenshots.py [--out DIR] [--langs en,es,...]
 ```
 
 - Ausgabe standardmäßig nach `/tmp/srt4u-shots` (64 PNGs mit den 6 UI-Sprachen); vorherige PNGs im Zielverzeichnis werden überschrieben.
@@ -178,7 +178,7 @@ Fehler werden in eine rotierende Logdatei geschrieben (512 KB × 3), statt versc
 | macOS | `~/Library/Application Support/SRT4U/srt4u.log` |
 | Linux | `~/.config/SRT4U/srt4u.log` (oder `$XDG_CONFIG_HOME/SRT4U/srt4u.log`) |
 
-Sie zeichnet Konfigurations-Lese-/Schreibfehler, Übersetzungsengine-Fehler pro Block, FFmpeg-Erkennungs-/Dauer-/Dimensionsprobleme, unerwartete Ausnahmen (mit Traceback) und den finalen Exit-Code auf. Qts eigene Meldungen werden dorthin geroutet (`qWarning`/`qCritical`/`qFatal`, und `qDebug`/`qInfo` auf Debug-Level), sodass Multimedia-/Codec-Warnungen und Plattform-Plugin-Diagnostik neben den app-eigenen Einträgen auftauchen. Wenn ein Fehler anwendersichtbar ist — Einstellungen nicht gespeichert, unvollständige Übersetzung, unlesbare Einstellungsdatei, unbehandelter Fehler — zeigt die App einen Dialog mit Verweis auf diese Datei.
+Sie zeichnet Konfigurations-Lese-/Schreibfehler, Übersetzungsengine-Fehler pro Block, FFmpeg-Erkennungs-/Dauer-/Dimensionsprobleme, unerwartete Ausnahmen (mit Traceback) und den finalen Exit-Code auf. Qts eigene Meldungen werden dorthin geroutet (`qWarning`/`qCritical`/`qFatal`, und `qDebug`/`qInfo` auf Debug-Level), sodass Multimedia-/Codec-Warnungen und Plattform-Plugin-Diagnostik neben den app-eigenen Einträgen auftauchen. Wenn ein Fehler anwendersichtbar ist; Einstellungen nicht gespeichert, unvollständige Übersetzung, unlesbare Einstellungsdatei, unbehandelter Fehler; zeigt die App einen Dialog mit Verweis auf diese Datei.
 
 ## Unterstützte Formate
 
@@ -188,3 +188,11 @@ Sie zeichnet Konfigurations-Lese-/Schreibfehler, Übersetzungsengine-Fehler pro 
 | Web Video Text Tracks | `.vtt` | Ja | Ja | Ja (Cue-Settings & Tags) |
 | Advanced SubStation Alpha | `.ass` / `.ssa` | Ja | Ja | Ja (Stile & Positionen) |
 | Klartext-Dialog | `.txt` | Ja | Ja | Nur Zeilen |
+
+## Datenschutz
+
+SRT4U läuft lokal. Untertiteltext verlässt den Rechner nur bei einer Übersetzung: Er geht an den für diesen Lauf gewählten Anbieter (Google Translate, DeepL oder den in den Einstellungen konfigurierten OpenAI-kompatiblen Endpunkt). Die Whisper-Transkription läuft auf dem Gerät; ihre Modelle werden beim ersten Einsatz heruntergeladen. Der Ausführungsverlauf in der lokalen SQLite-Datenbank hält nur aggregierte Metriken: keine Untertiteltexte, API-Schlüssel oder Medien. Die optionale REST-API bindet standardmäßig an localhost und hat keine Authentifizierung; betreibe sie daher nur auf Loopback oder in einem vertrauenswürdigen Netz.
+
+## Lizenz
+
+SRT4U ist freie Software unter der GNU General Public License v3.0 only. Der vollständige Text steht in [LICENSE](LICENSE).
