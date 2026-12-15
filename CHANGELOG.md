@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-15
+
 ### Fixed
 - **One burn-in implementation and small correctness fixes**: the
   pipeline's headless burn-in now drives the same worker as the GUI
@@ -67,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   locales) document the `uv sync` / `uv run` flow as the only one,
   Dependabot tracks the `uv` ecosystem, CI pins uv 0.13.15, and a new
   coherence guardrail fails if pip or a requirements.txt ever returns.
+- **Dependency bumps** (Dependabot): FastAPI 0.166.0 → 0.167.0 and
+  ruff 0.17.6 → 0.17.7 in the lock.
 
 
 ### Added
