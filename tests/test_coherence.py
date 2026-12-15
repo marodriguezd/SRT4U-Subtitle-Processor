@@ -213,7 +213,7 @@ def test_install_contract_base_has_desktop_stack():
     assert "uv pip install" in workflow
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    readme_es = (ROOT / "README_es.md").read_text(encoding="utf-8")
+    readme_es = (ROOT / "README_ES.md").read_text(encoding="utf-8")
     assert "uv sync" in readme and "uv sync" in readme_es
 
 
