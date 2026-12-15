@@ -7,9 +7,9 @@
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 [![Python: 3.14+](https://img.shields.io/badge/Python-3.14+-3776AB.svg?logo=python&logoColor=white)](https://python.org)
 [![PyQt6](https://img.shields.io/badge/GUI-PyQt6-41CD52.svg?logo=qt&logoColor=white)](https://pypi.org/project/PyQt6/)
-[![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)]()
+![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
-**English** | [**Español**](README_es.md) | [**Deutsch**](README_de.md) | [**Français**](README_fr.md) | [**Italiano**](README_it.md) | [**中文**](README_zh.md)
+**English** | [**Español**](README_ES.md) | [**Deutsch**](README_DE.md) | [**Français**](README_FR.md) | [**Italiano**](README_IT.md) | [**中文**](README_ZH.md)
 
 Desktop app to translate, edit, clean, and convert subtitle files (`.srt`, `.vtt`, `.ass`/`.ssa`, `.txt`) with a real-time synchronized video player and direct video burn-in export.
 
@@ -19,43 +19,43 @@ Current release: **[v1.1.1](https://github.com/marodriguezd/SRT4U-Subtitle-Proce
 
 ## Features
 
-- **Multi-language Interface (i18n)**:
+- Multi-language Interface (i18n):
   - Automatic system language detection on startup via `QLocale`.
   - Live on-the-fly language switching without restarting the app.
   - 6 supported languages: English (`en`), Spanish (`es`), German (`de`), Italian (`it`), French (`fr`), and Simplified Chinese (`zh-CN`).
   - Dual access: Quick switcher in the top bar and persistent selection in the Settings page.
-- **Video Burn-In (Hardsub Export)**:
+- Video Burn-In (Hardsub Export):
   - Permanently embeds subtitles into video files (`.mp4`, `.mkv`, `.webm`, etc.).
   - Visual customization: Font size, color (White, Yellow, Cyan), and reading boxes (Semitransparent, Solid, or Border outline).
   - Adaptive resolution rendering: Subtitles scale proportionally to video height (from 480p to 4K and vertical Reels/TikTok).
   - Automatic overlap sanitizer: Prevents overlapping subtitle timecodes from colliding on screen.
   - Real-time progress modal with encoding speed (x), elapsed time, and ETA.
-- **Interactive Translation Studio**:
+- Interactive Translation Studio:
   - Live side-by-side card editor to review and refine translations line-by-line.
   - Synchronized with the built-in video player (click any subtitle to seek to that video frame).
   - Search and filter cues instantly.
-- **Translation Engines**:
+- Translation Engines:
   - Google Translate: Built-in free tier with zero setup or API keys required.
   - DeepL: Free and Pro API key support.
   - OpenAI / Local LLMs: Compatible with OpenAI, Ollama, and OpenRouter endpoints.
-- **Automated Cleaner**: Strips out Telegram channels (`t.me`), URLs, fansub credits, ads, and musical markers (`♪`) while preserving valid dialogue and formatting tags (`<i>`, `<b>`, ASS styles).
-- **Format Converter**: Bi-directional conversion between `.srt`, `.vtt`, `.ass`, and plain text `.txt`.
-- **Batch Processing**: Queue multiple files with per-file progress tracking.
-- **Subtitle Analytics & deterministic QA**: grouped content/timing/quality metrics plus rule-based validation (`analyze`/`qa`, JSON/CSV).
-- **Translation benchmarks**: reproducible provider comparison with JSON/CSV reports and offline analysis notebook.
-- **Local SQLite history**: every execution recorded with aggregate metrics (History page, `history` CLI); no texts, keys, or media stored.
-- **Local REST API** (optional `[api]` extra): `/api/v1` with analyze, QA, translate/process/transcribe/pipeline jobs, history, benchmarks, OpenAPI docs — binds to localhost by default, no authentication.
-- **Local Whisper transcription** (optional `[transcription]` extra): audio/video → subtitles feeding analytics, QA, cleaning, translation, burn-in. Models are not bundled; they download on first use.
-- **End-to-end media pipeline**: `srt4u pipeline` / Pipeline page / `POST /api/v1/pipeline` chaining transcription → cleaning → analytics → QA → optional translation → final QA → export → optional burn-in, with per-stage errors and cooperative (best-effort) cancellation: queued jobs are dropped, running ones finish and their result is discarded.
-- **Headless CLI**: Process batches, analyze subtitle metrics, and run deterministic QA with JSON/CSV exports without starting PyQt6.
-- **Parallel Execution**: Multi-threaded block translation to speed up large subtitle files.
-- **Dark / Light Glass Theme**: Modern Glassmorphism UI with instant theme switching.
+- Automated Cleaner: Strips out Telegram channels (`t.me`), URLs, fansub credits, ads, and musical markers (`♪`) while preserving valid dialogue and formatting tags (`<i>`, `<b>`, ASS styles).
+- Format Converter: Bi-directional conversion between `.srt`, `.vtt`, `.ass`, and plain text `.txt`.
+- Batch Processing: Queue multiple files with per-file progress tracking.
+- Subtitle Analytics & deterministic QA: grouped content/timing/quality metrics plus rule-based validation (`analyze`/`qa`, JSON/CSV).
+- Translation benchmarks: reproducible provider comparison with JSON/CSV reports and offline analysis notebook.
+- Local SQLite history: every execution recorded with aggregate metrics (History page, `history` CLI); no texts, keys, or media stored.
+- Local REST API (optional `[api]` extra): `/api/v1` with analyze, QA, translate/process/transcribe/pipeline jobs, history, benchmarks, OpenAPI docs; binds to localhost by default, no authentication.
+- Local Whisper transcription (optional `[transcription]` extra): audio/video → subtitles feeding analytics, QA, cleaning, translation, burn-in. Models are not bundled; they download on first use.
+- End-to-end media pipeline: `srt4u pipeline` / Pipeline page / `POST /api/v1/pipeline` chaining transcription → cleaning → analytics → QA → optional translation → final QA → export → optional burn-in, with per-stage errors and cooperative (best-effort) cancellation: queued jobs are dropped, running ones finish and their result is discarded.
+- Headless CLI: Process batches, analyze subtitle metrics, and run deterministic QA with JSON/CSV exports without starting PyQt6.
+- Parallel Execution: Multi-threaded block translation to speed up large subtitle files.
+- Dark / Light Glass Theme: glass-style interface with instant theme switching.
 
 ## Installation & Running
 
 ### Requirements
 - Python 3.14 or higher
-- [`uv`](https://docs.astral.sh/uv/) — the project's only Python toolchain
+- [`uv`](https://docs.astral.sh/uv/): the project's only Python toolchain
 
 ### Run from Source
 
@@ -120,7 +120,7 @@ The current pre-release is **[v1.1.1](https://github.com/marodriguezd/SRT4U-Subt
 | [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
 | [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
 | [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
-| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **arm64 only** — will not launch on Intel Macs |
+| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **arm64 only**; will not launch on Intel Macs |
 | [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/checksums.txt) | SHA-256 checksums of the assets above | — |
 
 The CI builds bundle a version-pinned static FFmpeg executable, so burn-in
@@ -129,7 +129,7 @@ Source installs (previous section) need a usable FFmpeg on `PATH` for burn-in.
 
 ## Headless CLI
 
-The CLI reuses `SubtitleService` to clean, translate, convert formats, and process directories in batches without creating a Qt application. After installing the package, run `srt4u process`; from a checkout use `python -m application.cli process`. JSON presets and options such as `--translate --source auto --target es --engine ollama` are supported. See [docs/cli.md](docs/cli.md) for examples, preset keys, and output behavior.
+The CLI reuses `SubtitleService` to clean, translate, convert formats, and process directories in batches without creating a Qt application. After `uv sync`, run `uv run srt4u process`; equivalently, from a checkout use `uv run python -m application.cli process`. JSON presets and options such as `--translate --source auto --target es --engine ollama` are supported. See [docs/cli.md](docs/cli.md) for examples, preset keys, and output behavior.
 
 ## Analytics & QA
 
@@ -137,9 +137,9 @@ The CLI reuses `SubtitleService` to clean, translate, convert formats, and proce
 
 ## Translation providers & metrics
 
-`TranslationService` dispatches through `ProviderRegistry` to `Google`, `DeepL`, or the OpenAI-compatible endpoint (`openai`, `llm`, and `ollama` aliases share the implementation; the requested provider is preserved in metrics). Errors are normalized (`error_type`), retries are opt-in, and fallbacks are explicit, configurable, and cycle-safe. `translate_with_metrics()` returns `TranslationResult` with JSON-serializable `TranslationMetrics`; the CLI prints them with `--stats` or `--stats-json`, and `estimated_cost` stays `null` — no invented tariffs.
+`TranslationService` dispatches through `ProviderRegistry` to `Google`, `DeepL`, or the OpenAI-compatible endpoint (`openai`, `llm`, and `ollama` aliases share the implementation; the requested provider is preserved in metrics). Errors are normalized (`error_type`), retries are opt-in, and fallbacks are explicit, configurable, and cycle-safe. `translate_with_metrics()` returns `TranslationResult` with JSON-serializable `TranslationMetrics`; the CLI prints them with `--stats` or `--stats-json`, and `estimated_cost` stays `null`: no invented tariffs.
 
-`benchmark` runs a versioned dataset against several providers over N runs and exports JSON/CSV for offline analysis (`notebooks/benchmark_analysis.ipynb` + `analysis/benchmark_analysis.py`). Executions are recorded in a local SQLite history (`history` CLI, History page, `--store` for benchmarks): aggregate metrics only — no texts, keys, or media ever stored.
+`benchmark` runs a versioned dataset against several providers over N runs and exports JSON/CSV for offline analysis (`notebooks/benchmark_analysis.ipynb` + `analysis/benchmark_analysis.py`). Executions are recorded in a local SQLite history (`history` CLI, History page, `--store` for benchmarks): aggregate metrics only: no texts, keys, or media ever stored.
 
 Deep dives: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](docs/benchmarking.md), [docs/benchmark_analysis.md](docs/benchmark_analysis.md), [docs/database.md](docs/database.md), [docs/api.md](docs/api.md), [docs/transcription.md](docs/transcription.md), and [docs/pipeline.md](docs/pipeline.md).
 
@@ -148,8 +148,8 @@ Deep dives: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](docs/
 The test suite covers parsing, cleaning, cross-format conversion, free translation, UI flows, UI layout regression (clipped-text detection in 6 languages × 2 themes), and dialog geometry invariants:
 
 ```bash
-pytest tests/ -m "not network"  # no network, keys, or Whisper models needed
-pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # same suite with coverage (floor: 62%, see [tool.coverage.report])
+uv run --extra dev pytest tests/ -m "not network"  # no network, keys, or Whisper models needed
+uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # same suite with coverage (floor: 62%, see [tool.coverage.report])
 ```
 
 The default suite is deterministic: no network, API keys, Whisper models or media fixtures. Opt-in integration suites (free Google translation, real Whisper, real-media end-to-end) and their exact environment variables are documented in [docs/testing.md](docs/testing.md).
@@ -161,7 +161,7 @@ The default suite is deterministic: no network, API keys, Whisper models or medi
 `tools/regenerate_screenshots.py` regenerates the offscreen visual-verification gallery used during UI review: the main window pages (Home, Settings, About) × the 6 UI languages × dark/light themes, plus the burn-in dialog, progress modals, themed file dialog (dark/light) and message box per language.
 
 ```bash
-QT_QPA_PLATFORM=offscreen python tools/regenerate_screenshots.py [--out DIR] [--langs en,es,...]
+QT_QPA_PLATFORM=offscreen uv run python tools/regenerate_screenshots.py [--out DIR] [--langs en,es,...]
 ```
 
 - Output defaults to `/tmp/srt4u-shots` (64 PNGs with the 6 UI languages); previous PNGs in the target directory are overwritten.
@@ -179,7 +179,7 @@ Failures are written to a rotating log file (512 KB × 3) instead of being swall
 | macOS | `~/Library/Application Support/SRT4U/srt4u.log` |
 | Linux | `~/.config/SRT4U/srt4u.log` (or `$XDG_CONFIG_HOME/SRT4U/srt4u.log`) |
 
-It records configuration read/write failures, per-block translation engine errors, FFmpeg detection/duration/dimension problems, unexpected exceptions (with traceback) and the final exit code. Qt's own messages are routed there too (`qWarning`/`qCritical`/`qFatal`, and `qDebug`/`qInfo` at debug level), so multimedia/codec warnings and platform-plugin diagnostics show up alongside the app's own entries. When a failure is user-visible — settings not saved, incomplete translation, unreadable settings file, unhandled error — the app shows a dialog pointing to this file.
+It records configuration read/write failures, per-block translation engine errors, FFmpeg detection/duration/dimension problems, unexpected exceptions (with traceback) and the final exit code. Qt's own messages are routed there too (`qWarning`/`qCritical`/`qFatal`, and `qDebug`/`qInfo` at debug level), so multimedia/codec warnings and platform-plugin diagnostics show up alongside the app's own entries. When a failure is user-visible (settings not saved, incomplete translation, unreadable settings file, unhandled error), the app shows a dialog pointing to this file.
 
 ## Supported Formats
 
@@ -189,3 +189,11 @@ It records configuration read/write failures, per-block translation engine error
 | Web Video Text Tracks | `.vtt` | Yes | Yes | Yes (cue settings & tags) |
 | Advanced SubStation Alpha | `.ass` / `.ssa` | Yes | Yes | Yes (styles & positions) |
 | Plain Text Dialogue | `.txt` | Yes | Yes | Lines only |
+
+## Privacy
+
+SRT4U runs locally. Subtitle text leaves the machine only when a translation runs: it goes to the provider selected for that run (Google Translate, DeepL, or the OpenAI-compatible endpoint configured in Settings). Whisper transcription runs on-device; its models download on first use. The execution history in the local SQLite database holds aggregate metrics only: no subtitle texts, API keys, or media. The optional REST API binds to localhost by default and has no authentication, so keep it on loopback or a trusted network.
+
+## License
+
+SRT4U is free software under the GNU General Public License v3.0 only. See [LICENSE](LICENSE) for the full text.
