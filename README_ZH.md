@@ -17,6 +17,10 @@
 
 ![SRT4U 预览](assets/preview_en.png)
 
+![烧录对话框](assets/burn_en_light.png)
+
+![Pipeline 页面](assets/pipeline_en_light.png)
+
 ## 功能
 
 - 多语言界面（i18n）：
