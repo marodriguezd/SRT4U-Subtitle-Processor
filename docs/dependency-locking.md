@@ -19,7 +19,7 @@ those ranges straight from `pyproject.toml` and resolve them with
 ## Tooling: why uv, not pip-compile
 
 The lockfile is `uv.lock`, generated with [uv](https://docs.astral.sh/uv/)
-(`uv lock`; CI pins uv 0.13.15, the locally verified release). pip-compile was evaluated and
+(`uv lock`; CI pins uv 0.13.16, the locally verified release). pip-compile was evaluated and
 rejected: it resolves for the **host platform only**, so a lock generated on
 Linux would pin Linux-only wheel hashes and break the Windows/macOS builds
 that install from it. `uv lock` produces one **universal** lock with the
