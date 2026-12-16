@@ -17,6 +17,10 @@ Current release: **[v1.1.1](https://github.com/marodriguezd/SRT4U-Subtitle-Proce
 
 ![SRT4U Preview](assets/preview_en.png)
 
+![Burn-in dialog](assets/burn_en_light.png)
+
+![Pipeline page](assets/pipeline_en_light.png)
+
 ## Features
 
 - Multi-language Interface (i18n):
