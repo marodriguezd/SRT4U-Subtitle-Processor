@@ -2950,7 +2950,7 @@ class MainWindow(QMainWindow):
             }
             QPushButton:hover {
                 background: #334155;
-                border-color: #8B5CF6;
+                border-color: #85D7AE;
                 color: #FFFFFF;
             }
         """
@@ -3130,13 +3130,13 @@ class MainWindow(QMainWindow):
         self.lbl_version_badge = QLabel(t("about.version_pill"))
         v_badge = self.lbl_version_badge
         v_badge.setStyleSheet(f"""
-            background: #1E1B4B;
+            background: #295017;
             color: {Styles.ACCENT_LIGHT};
             font-size: 11px;
             font-weight: 700;
             padding: 3px 8px;
             border-radius: 4px;
-            border: 1px solid #3730A3;
+            border: 1px solid #35591F;
         """)
         v_status = QLabel(t("about.status"))
         v_status.setStyleSheet(f"font-size: 12px; color: {Styles.TEXT_MUTED};")
@@ -3173,14 +3173,14 @@ class MainWindow(QMainWindow):
         d_layout.addWidget(dev_title)
 
         dev_name = QLabel(APP_AUTHOR_NAME)
-        dev_name.setStyleSheet("font-size: 18px; font-weight: 800; color: #818CF8;")
+        dev_name.setStyleSheet("font-size: 18px; font-weight: 800; color: #A5D48B;")
         d_layout.addWidget(dev_name)
 
         self.lbl_dev_role = QLabel(
             f"{t('about.author_role')} · {t('about.author_location')}"
         )
         self.lbl_dev_role.setStyleSheet(
-            "font-size: 12px; color: #818CF8; font-weight: 600;"
+            "font-size: 12px; color: #A5D48B; font-weight: 600;"
         )
         d_layout.addWidget(self.lbl_dev_role)
 

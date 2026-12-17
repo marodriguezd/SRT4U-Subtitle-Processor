@@ -173,13 +173,13 @@ class BurnInDialog(QDialog):
 
         self.lbl_sub_badge = QLabel(t("burn.sub_badge", count=len(self.subtitle_items)))
         self.lbl_sub_badge.setStyleSheet(f"""
-            background: #1E1B4B;
+            background: #295017;
             color: {Styles.ACCENT_LIGHT};
             font-size: 11px;
             font-weight: 700;
             padding: 3px 8px;
             border-radius: 4px;
-            border: 1px solid #3730A3;
+            border: 1px solid #35591F;
         """)
         f_layout.addWidget(self.lbl_sub_badge, alignment=Qt.AlignmentFlag.AlignLeft)
 
@@ -436,7 +436,7 @@ class BurnInDialog(QDialog):
                 font-weight: 600;
             }}
             QPushButton:hover {{
-                background: rgba(99, 102, 241, 0.25);
+                background: rgba(165, 212, 139, 0.25);
                 border-color: {Styles.ACCENT_LIGHT};
                 color: #FFFFFF;
             }}
@@ -593,7 +593,7 @@ class BurnInProgressModal(QDialog):
         self.btn_play.setStyleSheet(f"""
             QPushButton {{
                 background: {Styles.SUCCESS};
-                color: #FFFFFF;
+                color: #0B3D2A;
                 border: none;
                 border-radius: 6px;
                 padding: 6px 14px;
