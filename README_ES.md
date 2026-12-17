@@ -13,7 +13,7 @@
 
 Aplicación de escritorio para traducir, editar, limpiar y convertir archivos de subtítulos (`.srt`, `.vtt`, `.ass`/`.ssa`, `.txt`) con reproductor de vídeo sincronizado en tiempo real e incrustación directa en vídeo (Burn-In / Hardsub).
 
-Release actual: **[v1.1.1](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.1)** (pre-release; la última release estable es la v1.0.0). Ver [RELEASE_NOTES.md](RELEASE_NOTES.md) para más detalles.
+Release actual: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)** (pre-release; la última release estable es la v1.1.1). Ver [RELEASE_NOTES.md](RELEASE_NOTES.md) para más detalles.
 
 ![Vista previa de SRT4U](assets/preview_es.png)
 
@@ -116,15 +116,15 @@ Arquitectura (GUI/CLI/API → servicios → providers/SQLite/FFmpeg) y guías:
 
 ### Binarios precompilados
 
-La pre-release actual es **[v1.1.1](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.1)**. GitHub Actions genera y adjunta estos assets para cada tag `v*`:
+La pre-release actual es **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)**. GitHub Actions genera y adjunta estos assets para cada tag `v*`:
 
 | Asset | Plataforma | Arquitectura |
 |---|---|---|
-| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
-| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
-| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
-| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **solo arm64**; no arranca en Macs Intel |
-| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.1/checksums.txt) | Sumas SHA-256 de los assets anteriores | — |
+| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
+| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
+| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **solo arm64**; no arranca en Macs Intel |
+| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/checksums.txt) | Sumas SHA-256 de los assets anteriores | — |
 
 Las compilaciones de CI incluyen un ejecutable de FFmpeg estático fijado por
 versión, así que el burn-in funciona sin pasos extra; los requisitos de

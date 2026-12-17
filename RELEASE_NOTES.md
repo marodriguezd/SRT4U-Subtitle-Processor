@@ -1,18 +1,13 @@
-# Release Notes — SRT4U 1.1.1
+# Release Notes — SRT4U 1.1.2
 
-SRT4U 1.1.1 is a correctness and hardening release: the 2026-12-14 audit round. No workflow changes: silent wrong answers are gone, the local API no longer exposes server or user paths, and the GUI no longer freezes. Pre-release; the latest stable release remains 1.0.0.
-
-## Fixed
-
-- Truthful results: a file with text but no readable cues fails with a `no_cues_found` issue, not success; ASS styles survive non-canonical `Format:` orders; `srt4u benchmark` exits 1 when any run failed.
-- GUI freezes and stuck dialogs: conversion and preview loading parse on a worker thread; local files over 25 MB are rejected with size and limit named; burn-in cancel no longer blocks the interface; the burn modal cannot close over a live worker; the batch page gains a Cancel button; finished flows free their progress modal.
-- API privacy: pipeline results sanitize stage errors; history returns file names, not absolute paths.
-- Pipeline and Whisper: `MediaPipeline.run` always returns a result (stage exceptions wrapped as `internal_error`); the Whisper model loads once and is reused.
+SRT4U 1.1.2 is a visual release: the interface adopts Verdigris, the fleet-wide theme sampled from Project Mountain's real render. No workflow changes: every screen, dialog and control keeps its place and behavior, rendered in the new scheme. Pre-release; the latest stable release remains 1.1.1.
 
 ## Changed
 
-- One burn-in implementation: the pipeline burn-in drives the same worker as the GUI, with progress, cancellation and the configured quality preset.
-- uv is now the only Python toolchain. The lock carries FastAPI 0.167.0 and ruff 0.17.7.
+- Verdigris dark scheme: slate background #11131A, cards #1A1B23, primary green #A5D48B, mint secondary #85D7AE and warm orange tertiary #FFB86A replace the indigo and violet glass palette across the main window, system dialogs, badges and the burn-in flow.
+- Selected navigation and list states now sit on the deep green primary container #295017 with its matching light text, and primary buttons carry dark text on the green gradient for legibility.
+- The light scheme is re-derived from the same Verdigris seed with Material 3 tonal roles, replacing the indigo-tinted light palette.
+- One dialog test now follows the palette's declared selection text color instead of a frozen literal, so future re-themes stay testable.
 
 ## Platform Binaries
 
