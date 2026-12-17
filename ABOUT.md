@@ -54,8 +54,8 @@ Silicon).
 
 ## Status and licence
 
-Current release: **1.1.1**, published as a pre-release pending final
-device testing; the latest stable release is 1.0.0. The full feature list
+Current release: **1.1.2**, published as a pre-release; the latest
+stable release is 1.1.1. The full feature list
 and installation instructions are in `README.md`, and per-area guides live
 in `docs/`.
 

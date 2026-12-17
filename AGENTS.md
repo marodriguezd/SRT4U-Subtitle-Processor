@@ -424,13 +424,14 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 
 ## 14. Live state and pending items
 
-State as of 15 December 2026:
+State as of 17 December 2026:
 
-- Current version **1.1.1**. The `v1.1.1` GitHub release carries the
-  full 2026-12-14 audit round (the high finding, the fifteen mediums in
-  five tandas, the uv standard and the two Dependabot bumps); per house
-  policy it is published as **pre-release**, pending Miguel's own test
-  of the binaries, and **Latest remains v1.0.0**.
+- Current version **1.1.2**, published as **pre-release**: the
+  Verdigris theme alignment (the fleet's house scheme, sampled from
+  Project Mountain's real render) over the 1.1.1 codebase. **Latest is
+  v1.1.1** (promoted 16 December 2026 after the fleet's designed
+  desktop test on the published binaries, per the 15 December
+  promotion policy).
 - Open pull requests: none.
 
 Closed, verifiable pending list — when an item closes, it leaves this
@@ -439,8 +440,6 @@ list in the same task that closes it:
 - [ ] The bundled FFmpeg binary's effective licence is NOT DETERMINED
   (documented in `THIRD_PARTY_NOTICES.md`): the highest-risk bundled
   component, unresolved upstream.
-- [ ] Miguel's test of the 1.1.1 binaries on real devices is the gate for
-  promoting `v1.1.1` from pre-release to Latest.
 - [ ] The local API has no authentication by design (loopback only, §9);
   any future exposure beyond loopback (for example serving a phone as a
   hub) requires an auth token first.
