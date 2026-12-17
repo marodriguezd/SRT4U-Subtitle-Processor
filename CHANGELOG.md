@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-17
+
+### Changed
+- **Verdigris theme**: the interface adopts the fleet's Verdigris
+  scheme, sampled from Project Mountain's real render — slate
+  background `#11131A`, cards `#1A1B23`, primary green `#A5D48B`,
+  mint secondary `#85D7AE` and warm orange tertiary `#FFB86A` —
+  replacing the indigo/violet glass palette across the main window,
+  dialogs, badges and the burn-in flow. Selected states sit on the
+  deep green primary container `#295017`; primary buttons carry dark
+  on-primary text. The light scheme is re-derived from the same seed
+  with Material 3 tonal roles. No workflow or behavior changes.
+
 ## [1.1.1] - 2026-12-15
 
 ### Fixed
