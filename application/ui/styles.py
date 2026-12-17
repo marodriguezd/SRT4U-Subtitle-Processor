@@ -22,63 +22,68 @@ def sync_minimum_size(dialog: QDialog, floor: QSize) -> None:
 
 
 class Styles:
-    # Dark Glass palette
-    BG_DARK_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.85, fx:0.5, fy:0.2, stop:0 #1E1B4B, stop:0.45 #0F1426, stop:1 #080B12)"
-    SIDEBAR_DARK = "rgba(13, 19, 36, 0.75)"
-    CARD_DARK = "rgba(20, 27, 48, 0.68)"
-    CARD_BORDER_DARK = "rgba(99, 102, 241, 0.22)"
-    CARD_BORDER_HOVER_DARK = "rgba(129, 140, 248, 0.55)"
-    TEXT_MAIN_DARK = "#F8FAFC"
-    TEXT_MUTED_DARK = "#94A3B8"
-    PRIMARY = "#6366F1"
-    PRIMARY_HOVER = "#4F46E5"
-    PRIMARY_LIGHT = "rgba(99, 102, 241, 0.25)"
-    ACCENT = "#8B5CF6"
-    ACCENT_HOVER = "#7C3AED"
-    ACCENT_LIGHT = "#A78BFA"
-    SUCCESS = "#10B981"
-    DANGER = "#EF4444"
-    INFO = "#38BDF8"
+    # Verdigris dark glass palette, sampled from Project Mountain's real render;
+    # secondary tones are M3 derivations from that seed scheme.
+    BG_DARK_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.85, fx:0.5, fy:0.2, stop:0 #1C1E28, stop:0.45 #11131A, stop:1 #0A0B10)"
+    SIDEBAR_DARK = "rgba(36, 40, 43, 0.85)"
+    CARD_DARK = "rgba(26, 27, 35, 0.97)"
+    CARD_BORDER_DARK = "rgba(84, 85, 96, 0.45)"
+    CARD_BORDER_HOVER_DARK = "rgba(165, 212, 139, 0.55)"
+    TEXT_MAIN_DARK = "#FFFFFF"
+    TEXT_MUTED_DARK = "#C4C5D6"
+    PRIMARY = "#A5D48B"
+    PRIMARY_HOVER = "#93CB78"
+    PRIMARY_LIGHT = "#295017"
+    ACCENT = "#85D7AE"
+    ACCENT_HOVER = "#6BC496"
+    ACCENT_LIGHT = "#C0F0A5"
+    SUCCESS = "#85D7AE"
+    DANGER = "#FFB4AB"
+    INFO = "#FFB86A"
 
     # Surfaces and borders shared across dialogs and dark panels
-    SURFACE = "#0F172A"
-    SURFACE_DEEP = "#0B0F19"
-    SURFACE_ALT = "#111827"
-    SURFACE_RAISED = "#1E293B"
-    BORDER = "#334155"
-    BORDER_SUBTLE = "#1F2937"
+    SURFACE = "#11131A"
+    SURFACE_DEEP = "#0A0B10"
+    SURFACE_ALT = "#1A1B23"
+    SURFACE_RAISED = "#24282B"
+    BORDER = "#545560"
+    BORDER_SUBTLE = "#3A3B46"
 
-    TEXT = "#F8FAFC"
-    TEXT_SUBTLE = "#CBD5E1"
-    TEXT_MUTED = "#94A3B8"
-    TEXT_FAINT = "#64748B"
+    TEXT = "#FFFFFF"
+    TEXT_SUBTLE = "#C4C5D6"
+    TEXT_MUTED = "#A6A7BC"
+    TEXT_FAINT = "#83849A"
 
-    # Light Glass palette
-    BG_LIGHT_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.9, fx:0.5, fy:0.2, stop:0 #EEF2FF, stop:0.5 #F8FAFC, stop:1 #F1F5F9)"
+    # Light glass palette; primary tones are the M3 light derivation of the
+    # Verdigris seed (no sampled light render exists yet).
+    BG_LIGHT_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.9, fx:0.5, fy:0.2, stop:0 #FFFFFF, stop:0.5 #F2F4F7, stop:1 #E9EDF2)"
     SIDEBAR_LIGHT = "rgba(255, 255, 255, 0.85)"
     CARD_LIGHT = "rgba(255, 255, 255, 0.88)"
-    CARD_BORDER_LIGHT = "rgba(226, 232, 240, 0.95)"
-    TEXT_MAIN_LIGHT = "#0F172A"
+    CARD_BORDER_LIGHT = "rgba(213, 220, 228, 0.95)"
+    TEXT_MAIN_LIGHT = "#111827"
     TEXT_SUBTLE_LIGHT = "#334155"
     TEXT_MUTED_LIGHT = "#64748B"
+    LIGHT_PRIMARY = "#43652F"
+    LIGHT_PRIMARY_HOVER = "#37571F"
+    NAV_ACTIVE_BG_LIGHT = "#CFEABD"
 
     # Text colors used by inline view styles (dark theme)
-    INLINE_TEXT_DARK = "#F8FAFC"
-    INLINE_MUTED_DARK = "#94A3B8"
-    INLINE_SUBTLE_DARK = "#CBD5E1"
-    INLINE_ACCENT_DARK = "#A78BFA"
-    INLINE_ACCENT2_DARK = "#818CF8"
-    INLINE_SUCCESS_DARK = "#10B981"
+    INLINE_TEXT_DARK = "#FFFFFF"
+    INLINE_MUTED_DARK = "#C4C5D6"
+    INLINE_SUBTLE_DARK = "#A6A7BC"
+    INLINE_ACCENT_DARK = "#A5D48B"
+    INLINE_ACCENT2_DARK = "#85D7AE"
+    INLINE_SUCCESS_DARK = "#85D7AE"
     INLINE_SUCCESS_LIGHT = "#047857"
 
     # Active sidebar tab text color. Tinted against sidebar background
-    NAV_ACTIVE_TEXT_DARK = "#C7D2FE"
-    NAV_ACTIVE_TEXT_LIGHT = "#4338CA"
+    NAV_ACTIVE_TEXT_DARK = "#C0F0A5"
+    NAV_ACTIVE_TEXT_LIGHT = "#274E13"
 
     # Sidebar icons calibrated for WCAG contrast in both themes
-    NAV_ACTIVE_ICON_DARK = "#818CF8"
-    NAV_ACTIVE_ICON_LIGHT = "#4F46E5"
-    NAV_IDLE_ICON_DARK = "#94A3B8"
+    NAV_ACTIVE_ICON_DARK = "#C0F0A5"
+    NAV_ACTIVE_ICON_LIGHT = "#43652F"
+    NAV_IDLE_ICON_DARK = "#A6A7BC"
     NAV_IDLE_ICON_LIGHT = "#64748B"
 
     # Surfaces of permanently dark widgets (media player, video cards)
@@ -132,28 +137,30 @@ class Styles:
                 "faint": cls.TEXT_FAINT,
                 "accent": cls.ACCENT,
                 "accent_hover": cls.ACCENT_HOVER,
+                "on_accent": "#0B3D2A",
                 "primary": cls.PRIMARY,
                 "primary_hover": cls.PRIMARY_HOVER,
                 "selection": cls.PRIMARY,
-                "selection_text": "#FFFFFF",
+                "selection_text": "#123802",
                 "icon": cls.TEXT_SUBTLE,
             }
         return {
             "bg": "#FFFFFF",
             "surface": "#F8FAFC",
             "surface_alt": "#F1F5F9",
-            "raised": "#EEF2FF",
+            "raised": "#E9EDF2",
             "border": "#CBD5E1",
             "border_subtle": "#E2E8F0",
             "text": cls.TEXT_MAIN_LIGHT,
             "subtle": cls.TEXT_SUBTLE_LIGHT,
             "muted": cls.TEXT_MUTED_LIGHT,
             "faint": "#94A3B8",
-            "accent": cls.PRIMARY,
-            "accent_hover": cls.PRIMARY_HOVER,
-            "primary": cls.PRIMARY,
-            "primary_hover": cls.PRIMARY_HOVER,
-            "selection": cls.PRIMARY,
+            "accent": cls.LIGHT_PRIMARY,
+            "accent_hover": cls.LIGHT_PRIMARY_HOVER,
+            "on_accent": "#FFFFFF",
+            "primary": cls.LIGHT_PRIMARY,
+            "primary_hover": cls.LIGHT_PRIMARY_HOVER,
+            "selection": cls.LIGHT_PRIMARY,
             "selection_text": "#FFFFFF",
             "icon": cls.TEXT_SUBTLE_LIGHT,
         }
@@ -237,7 +244,7 @@ class Styles:
             }}
             QMessageBox QPushButton:default {{
                 background-color: {c["accent"]};
-                color: #FFFFFF;
+                color: {c["on_accent"]};
                 border: none;
                 font-weight: 700;
             }}
@@ -316,7 +323,7 @@ class Styles:
             }}
             QFileDialog QPushButton:default {{
                 background-color: {c["accent"]};
-                color: #FFFFFF;
+                color: {c["on_accent"]};
                 border: none;
                 font-weight: 700;
             }}
@@ -409,8 +416,8 @@ class Styles:
         main = cls.INLINE_TEXT_DARK if dark else cls.TEXT_MAIN_LIGHT
         muted = cls.INLINE_MUTED_DARK if dark else cls.TEXT_MUTED_LIGHT
         subtle = cls.INLINE_SUBTLE_DARK if dark else cls.TEXT_SUBTLE_LIGHT
-        accent = cls.INLINE_ACCENT_DARK if dark else cls.PRIMARY
-        accent2 = cls.INLINE_ACCENT2_DARK if dark else cls.PRIMARY_HOVER
+        accent = cls.INLINE_ACCENT_DARK if dark else cls.LIGHT_PRIMARY
+        accent2 = cls.INLINE_ACCENT2_DARK if dark else cls.LIGHT_PRIMARY_HOVER
         success = cls.INLINE_SUCCESS_DARK if dark else cls.INLINE_SUCCESS_LIGHT
 
         candidates = list(root.findChildren(QLabel)) + list(
@@ -466,8 +473,9 @@ class Styles:
         )
         text = cls.TEXT_MAIN_DARK if dark else cls.TEXT_MAIN_LIGHT
         muted = cls.TEXT_MUTED_DARK if dark else cls.TEXT_MUTED_LIGHT
-        drop_bg = "rgba(15, 23, 42, 0.55)" if dark else "rgba(255, 255, 255, 0.6)"
-        drop_border = "rgba(99, 102, 241, 0.5)" if dark else "#818CF8"
+        drop_bg = "rgba(26, 27, 35, 0.55)" if dark else "rgba(255, 255, 255, 0.6)"
+        drop_border = "rgba(165, 212, 139, 0.5)" if dark else "#79A95C"
+        nav_active_bg = cls.PRIMARY_LIGHT if dark else cls.NAV_ACTIVE_BG_LIGHT
 
         return f"""
         QMainWindow, QWidget#CentralWidget {{
@@ -501,7 +509,7 @@ class Styles:
             border-color: {border};
         }}
         QPushButton.nav-btn[active="true"] {{
-            background-color: {cls.PRIMARY_LIGHT};
+            background-color: {nav_active_bg};
             color: {nav_active_text};
             font-weight: 600;
             border: 1px solid {cls.PRIMARY};
@@ -522,7 +530,7 @@ class Styles:
             border-radius: 16px;
         }}
         QFrame#DropZone:hover {{
-            background-color: {"rgba(99, 102, 241, 0.18)" if dark else "rgba(99, 102, 241, 0.08)"};
+            background-color: {"rgba(165, 212, 139, 0.18)" if dark else "rgba(67, 101, 47, 0.08)"};
             border-color: {cls.PRIMARY};
         }}
 
@@ -545,10 +553,10 @@ class Styles:
             border-left: none;
         }}
         QComboBox QAbstractItemView {{
-            background-color: {"#111827" if dark else "#FFFFFF"};
+            background-color: {"#1A1B23" if dark else "#FFFFFF"};
             border: 1px solid {border};
             border-radius: 8px;
-            selection-background-color: {cls.PRIMARY_LIGHT};
+            selection-background-color: {nav_active_bg};
             selection-color: {text};
             color: {text};
             outline: none;
@@ -557,7 +565,7 @@ class Styles:
 
         QPushButton#PrimaryBtn {{
             background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {cls.PRIMARY}, stop:1 {cls.ACCENT});
-            color: #FFFFFF;
+            color: #123802;
             border: 1px solid rgba(255, 255, 255, 0.15);
             border-radius: 12px;
             padding: 12px 24px;
@@ -566,11 +574,12 @@ class Styles:
             min-height: 24px;
         }}
         QPushButton#PrimaryBtn:hover {{
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {cls.PRIMARY_HOVER}, stop:1 #7C3AED);
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {cls.PRIMARY_HOVER}, stop:1 {cls.ACCENT_HOVER});
             border-color: rgba(255, 255, 255, 0.3);
         }}
         QPushButton#PrimaryBtn:pressed {{
-            background-color: #3730A3;
+            background-color: #295017;
+            color: #C0F0A5;
         }}
 
         QPushButton.secondary-btn {{
@@ -607,7 +616,7 @@ class Styles:
             gridline-color: {border};
         }}
         QHeaderView::section {{
-            background-color: {"rgba(13, 19, 36, 0.9)" if dark else "#F1F5F9"};
+            background-color: {"rgba(26, 27, 35, 0.9)" if dark else "#E9EDF2"};
             color: {muted};
             padding: 8px;
             border: none;
