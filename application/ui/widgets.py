@@ -227,7 +227,7 @@ class ProgressModal(QDialog):
                     f"font-size: 13px; color: {Styles.SUCCESS}; font-weight: 600;"
                 )
             else:
-                lbl.setStyleSheet("font-size: 13px; color: #818CF8; font-weight: 600;")
+                lbl.setStyleSheet("font-size: 13px; color: #A5D48B; font-weight: 600;")
 
     def set_progress(self, ratio: float, remaining_seconds: int = 0):
         self.circle.set_progress(ratio)
@@ -295,7 +295,7 @@ class DropZone(QFrame):
     def retranslate(self):
         if not self.current_subtitle_path:
             self.icon_badge.setPixmap(
-                Icons.get_pixmap("folder", color="#818CF8", size=42)
+                Icons.get_pixmap("folder", color="#A5D48B", size=42)
             )
             self.title_label.setText(t("dropzone.title"))
             self.sub_label.setText(t("dropzone.subtitle"))
@@ -434,7 +434,7 @@ class MetricCard(QFrame):
 
     def set_icon(self, icon_str: str):
         icon_name = _METRIC_ICONS.get(icon_str, "file")
-        self.icon_lbl.setPixmap(Icons.get_pixmap(icon_name, color="#818CF8", size=24))
+        self.icon_lbl.setPixmap(Icons.get_pixmap(icon_name, color="#A5D48B", size=24))
 
     def set_value(self, val: str):
         self.value_lbl.setText(val)
@@ -509,13 +509,13 @@ class SubtitleCard(QFrame):
         idx_lbl = QLabel(f"#{self.edited_item.index}")
         idx_lbl.setStyleSheet(f"""
             QLabel {{
-                background: #1E1B4B;
+                background: #295017;
                 color: {Styles.ACCENT_LIGHT};
                 font-weight: 800;
                 font-size: 11px;
                 padding: 2px 7px;
                 border-radius: 5px;
-                border: 1px solid #3B3878;
+                border: 1px solid #35591F;
             }}
         """)
         meta_layout.addWidget(idx_lbl)
@@ -538,9 +538,9 @@ class SubtitleCard(QFrame):
         self.btn_jump.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_jump.setStyleSheet(f"""
             QPushButton {{
-                background: rgba(99, 102, 241, 0.15);
+                background: rgba(165, 212, 139, 0.15);
                 color: #A5B4FC;
-                border: 1px solid rgba(99, 102, 241, 0.35);
+                border: 1px solid rgba(165, 212, 139, 0.35);
                 border-radius: 5px;
                 padding: 3px 10px;
                 font-size: 11px;
@@ -1196,8 +1196,8 @@ class VideoPreviewPlayer(QFrame):
                 font-weight: 600;
             }
             QPushButton:hover {
-                background: rgba(99, 102, 241, 0.25);
-                border-color: #818CF8;
+                background: rgba(165, 212, 139, 0.25);
+                border-color: #A5D48B;
                 color: #FFFFFF;
             }
         """)

@@ -183,7 +183,7 @@ class Icons:
     """Helper to render vector icons with dynamic color tinting and sizing."""
 
     DEFAULT_MUTED = "#94A3B8"
-    DEFAULT_ACTIVE = "#818CF8"
+    DEFAULT_ACTIVE = "#A5D48B"
     DEFAULT_SUCCESS = "#10B981"
 
     #: Pixmap cache ceiling: keys include caller colors, so it must not grow
