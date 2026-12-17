@@ -101,7 +101,9 @@ def test_file_dialog_palette_follows_theme(qapp, lang):
                 f"{expected_highlight.name()}"
             )
             assert "selection-background-color" in sheet
-            assert f"selection-color: {colors['selection_text'].lower()}" in sheet.lower()
+            assert (
+                f"selection-color: {colors['selection_text'].lower()}" in sheet.lower()
+            )
         finally:
             dialog.close()
 
