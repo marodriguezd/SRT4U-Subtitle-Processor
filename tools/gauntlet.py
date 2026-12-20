@@ -10,12 +10,14 @@ Steps run in order and the gate stops at the first failure:
     0. Fixture guard: tests/fixtures/ must be untouched (fixtures are frozen).
     1. ruff format --check .
     2. ruff check .            (rule families in ruff.toml)
-    3. Full deterministic suite: pytest tests/ -m "not network", with the
+    3. Type check: mypy over application/ at the strict flag set
+       (tools/typecheck.py).
+    4. Full deterministic suite: pytest tests/ -m "not network", with the
        coverage floor CI has always enforced (--cov-fail-under=62).
-    4. Guardrail tests on their own, for visibility: coherence, comment
+    5. Guardrail tests on their own, for visibility: coherence, comment
        hygiene and the mechanized manual rules in tests/test_guardrails.py.
 
-Known-flake protocol (step 3 only): exactly one test is a known timing
+Known-flake protocol (step 4 only): exactly one test is a known timing
 flake, named in KNOWN_FLAKES below. If it is the ONLY failure of the full
 suite, its file is re-run solo and both results are reported; the step
 passes only when the solo run is green. Any other failure, or the flake
@@ -90,8 +92,16 @@ def _failed_test_ids(pytest_output):
     return ids
 
 
+def _typecheck_step():
+    _step(3, "type check (mypy, strict, application/)")
+    result = _run([sys.executable, "tools/typecheck.py"])
+    if result.returncode != 0:
+        return _fail(3, "type check", f"typecheck exited with {result.returncode}")
+    return 0
+
+
 def _full_suite():
-    _step(3, 'full suite (pytest -m "not network", coverage floor 62%)')
+    _step(4, 'full suite (pytest -m "not network", coverage floor 62%)')
     result = _run([*_PYTEST_BASE, "tests/", *_COVERAGE], capture=True)
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
@@ -100,7 +110,7 @@ def _full_suite():
     failed = _failed_test_ids(result.stdout)
     if failed != KNOWN_FLAKES:
         return _fail(
-            3, "full suite", f"failures outside the flake protocol: {sorted(failed)}"
+            4, "full suite", f"failures outside the flake protocol: {sorted(failed)}"
         )
     print("\nKnown flake was the only failure; re-running its file solo...")
     solo = _run([*_PYTEST_BASE, _FLAKE_FILE], capture=True)
@@ -111,12 +121,12 @@ def _full_suite():
         f"{sorted(failed)}; solo re-run {'PASSED' if solo.returncode == 0 else 'FAILED'}."
     )
     if solo.returncode != 0:
-        return _fail(3, "full suite", "the known flake also failed its solo re-run")
+        return _fail(4, "full suite", "the known flake also failed its solo re-run")
     return 0
 
 
 def _guardrails():
-    _step(4, "guardrail tests (coherence, comment hygiene, guardrails)")
+    _step(5, "guardrail tests (coherence, comment hygiene, guardrails)")
     result = _run(
         [
             *_PYTEST_BASE,
@@ -126,7 +136,7 @@ def _guardrails():
         ]
     )
     if result.returncode != 0:
-        return _fail(4, "guardrail tests", f"pytest exited with {result.returncode}")
+        return _fail(5, "guardrail tests", f"pytest exited with {result.returncode}")
     return 0
 
 
@@ -136,6 +146,7 @@ def main():
         _fixture_guard,
         lambda: _ruff_step(1, "ruff format --check .", ["format", "--check", "."]),
         lambda: _ruff_step(2, "ruff check .", ["check", "."]),
+        _typecheck_step,
         _full_suite,
         _guardrails,
     ]

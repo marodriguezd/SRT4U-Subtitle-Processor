@@ -144,7 +144,9 @@ _MARKERS = (
     ("tests/test_history_store.py", "deep-audit H1/M7"),
     ("application/ui/main_window.py", "# noqa: N802"),
     ("application/services/__init__.py", "# noqa: F401"),
-    ("application/services/transcription_whisper.py", "type: ignore[import-not-found]"),
+    # The whisper imports' optionality moved from inline ignores (dead
+    # under warn_unused_ignores) to the pyproject override in piece 3f.
+    ("pyproject.toml", "ignore_missing_imports = true"),
 )
 
 

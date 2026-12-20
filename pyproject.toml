@@ -55,79 +55,23 @@ include = ["application*"]
 [tool.pytest.ini_options]
 markers = ["network: requires Internet access (excluded from the default suite)"]
 
-# Type checking (mypy): the base configuration is deliberately lenient;
-# strictness arrives per module through [[tool.mypy.overrides]] as each
-# module is hardened (adoption plan, 2026-12-20). The scope is the
+# Type checking (mypy): the whole product package is held at the strict
+# flag set below (adoption completed 2026-12-20). The scope is the
 # product package only; the test suite is not type-checked.
 [tool.mypy]
 python_version = "3.14"
 files = "application"
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+warn_unused_ignores = true
 
 # faster-whisper is an optional, lazily imported extra: CI installs
 # without it, so its absence must not fail the check.
 [[tool.mypy.overrides]]
 module = ["faster_whisper", "faster_whisper.*", "ctranslate2", "ctranslate2.*"]
 ignore_missing_imports = true
-
-# Locked modules: fully annotated and at zero errors. The strict flags
-# below keep them there; tools/typecheck.py fails if any of them
-# regresses. Piece 3 of the adoption extends this list module by module.
-[[tool.mypy.overrides]]
-module = [
-    "application",
-    "application.cli",
-    "application.api",
-    "application.api.app",
-    "application.api.jobs",
-    "application.api.deps",
-    "application.api.routes",
-    "application.api.routes.analyze",
-    "application.api.routes.benchmarks",
-    "application.api.routes.health",
-    "application.api.routes.history",
-    "application.api.routes.jobs",
-    "application.api.routes.pipeline",
-    "application.api.routes.qa",
-    "application.api.routes.transcribe",
-    "application.api.routes.translate",
-    "application.api.schemas",
-    "application.platform_utils",
-    "application.services",
-    "application.services.atomic_write",
-    "application.services.history_store",
-    "application.services.i18n_service",
-    "application.logging_setup",
-    "application.services.ass_utils",
-    "application.services.config_service",
-    "application.services.media_pipeline",
-    "application.services.subtitle_analytics",
-    "application.services.transcription_service",
-    "application.services.translation_benchmark",
-    "application.services.translation_models",
-    "application.services.translation_providers",
-    "application.services.translation_service",
-    "application.services.timestamps",
-    "application.services.subtitle_qa",
-    "application.services.subtitle_service",
-    "application.services.transcription_providers",
-    "application.services.transcription_whisper",
-    "application.services.transcription_models",
-    "application.services.video_burner_service",
-    "application.ui",
-    "application.ui.burn_in_dialog",
-    "application.ui.file_dialogs",
-    "application.ui.icons",
-    "application.ui.message_boxes",
-    "application.ui.styles",
-    "application.ui.main_window",
-    "application.ui.widgets",
-    "application.version",
-]
-check_untyped_defs = true
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-warn_return_any = true
-warn_unused_ignores = true
 
 [tool.coverage.run]
 source = ["application"]
