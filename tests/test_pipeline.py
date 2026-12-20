@@ -782,10 +782,11 @@ def test_api_pipeline_validation(api_client):
     assert "/api/v1/pipeline" in spec["paths"]
 
 
-def test_pipeline_page_wired(qapp):
+def test_pipeline_page_wired(qtbot, qapp):
     from application.ui.main_window import MainWindow
 
     win = MainWindow()
+    qtbot.addWidget(win)
     assert win.stack.count() == 11
     win._switch_page(10)
     assert win.stack.currentIndex() == 10

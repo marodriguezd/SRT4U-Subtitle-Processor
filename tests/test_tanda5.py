@@ -138,8 +138,9 @@ def test_sync_burn_honours_a_late_cancel_event(fake_burn_worker):
     assert time.monotonic() - started < 5
 
 
-def test_export_result_file_reports_write_failures(qapp, monkeypatch, tmp_path):
+def test_export_result_file_reports_write_failures(qtbot, qapp, monkeypatch, tmp_path):
     window = MainWindow()
+    qtbot.addWidget(window)
     item = SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hi")
     window.last_result = SimpleNamespace(processed_items=[item])
     blocker = tmp_path / "blocker"

@@ -99,8 +99,9 @@ def test_availability_worker_reports_both_outcomes(qapp):
     assert seen == [False]
 
 
-def test_transcribe_page_applies_availability_off_thread(qapp):
+def test_transcribe_page_applies_availability_off_thread(qtbot, qapp):
     window = MainWindow()
+    qtbot.addWidget(window)
     assert window.whisper_check_worker is not None
     window._on_transcribe_availability(False)
     assert not window.btn_start_transcribe.isEnabled()

@@ -104,7 +104,9 @@ def test_conversion_worker_reports_oversized_file(tmp_path):
     assert not os.path.exists(out_path)
 
 
-def test_conversion_slot_shows_the_too_large_message(qapp, tmp_path, monkeypatch):
+def test_conversion_slot_shows_the_too_large_message(
+    qtbot, qapp, tmp_path, monkeypatch
+):
     shown = {}
     monkeypatch.setattr(
         ThemedMessageBox,
@@ -112,6 +114,7 @@ def test_conversion_slot_shows_the_too_large_message(qapp, tmp_path, monkeypatch
         lambda parent, title, text, *a, **k: shown.update(title=title, text=text),
     )
     win = MainWindow()
+    qtbot.addWidget(win)
     win.current_subtitle_path = _oversized_file(tmp_path)
     win._run_format_conversion()
     assert win._io_worker.wait(15000)

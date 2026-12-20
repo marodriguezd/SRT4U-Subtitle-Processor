@@ -201,7 +201,7 @@ def test_translation_exceptions_are_logged(tmp_path, monkeypatch, caplog):
     assert "Exception while translating cue 1" in caplog.text
 
 
-def test_main_window_warns_when_translation_fails(qapp, tmp_path, monkeypatch):
+def test_main_window_warns_when_translation_fails(qtbot, qapp, tmp_path, monkeypatch):
     recorded = []
     monkeypatch.setattr(
         ThemedMessageBox,
@@ -209,6 +209,7 @@ def test_main_window_warns_when_translation_fails(qapp, tmp_path, monkeypatch):
         staticmethod(lambda *args, **kwargs: recorded.append(args)),
     )
     window = MainWindow()
+    qtbot.addWidget(window)
     window.current_subtitle_path = _write_sample_srt(tmp_path / "sample.srt")
 
     items = [SubtitleItem(index=1, start_ms=1000, end_ms=2000, text="Hello")]
@@ -228,7 +229,7 @@ def test_main_window_warns_when_translation_fails(qapp, tmp_path, monkeypatch):
     )
 
 
-def test_settings_save_failure_warns_user(qapp, tmp_path, monkeypatch):
+def test_settings_save_failure_warns_user(qtbot, qapp, tmp_path, monkeypatch):
     recorded = []
     monkeypatch.setattr(
         ThemedMessageBox,
@@ -241,6 +242,7 @@ def test_settings_save_failure_warns_user(qapp, tmp_path, monkeypatch):
         staticmethod(lambda *args, **kwargs: recorded.append(args)),
     )
     window = MainWindow()
+    qtbot.addWidget(window)
     window.config_service.config_file = str(tmp_path)  # unwritable location
 
     window._save_settings()

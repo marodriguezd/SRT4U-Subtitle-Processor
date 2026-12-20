@@ -599,13 +599,14 @@ def test_cli_analyze_and_qa_honor_db_flag(tmp_path, capsys):
             assert store.recent_runs() == []
 
 
-def test_history_page_renders_recent_runs(qapp, tmp_path, monkeypatch):
+def test_history_page_renders_recent_runs(qtbot, qapp, tmp_path, monkeypatch):
     from application.ui.main_window import MainWindow
 
     monkeypatch.setenv("SRT4U_HISTORY_DB", str(tmp_path / "gui.db"))
     with HistoryStore(str(tmp_path / "gui.db")) as store:
         store.record_run("process", file_path="film.srt", requested_provider="google")
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         window._switch_page(8)
         window._refresh_history()

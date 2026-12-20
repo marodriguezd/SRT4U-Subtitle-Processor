@@ -78,10 +78,11 @@ def _make_file_dialog(dark: bool):
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_file_dialog_palette_follows_theme(qapp, lang):
+def test_file_dialog_palette_follows_theme(qtbot, qapp, lang):
     get_i18n().set_language(lang, save_to_config=False)
     for dark in (True, False):
         dialog = _make_file_dialog(dark)
+        qtbot.addWidget(dialog)
         try:
             colors = Styles.dialog_colors(dark)
             palette = dialog.palette()
@@ -109,10 +110,11 @@ def test_file_dialog_palette_follows_theme(qapp, lang):
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_file_dialog_toolbar_icons_are_themed_and_visible(qapp, lang):
+def test_file_dialog_toolbar_icons_are_themed_and_visible(qtbot, qapp, lang):
     get_i18n().set_language(lang, save_to_config=False)
     for dark in (True, False):
         dialog = _make_file_dialog(dark)
+        qtbot.addWidget(dialog)
         try:
             background = QColor(Styles.dialog_colors(dark)["bg"])
             buttons = {
@@ -137,9 +139,10 @@ def test_file_dialog_toolbar_icons_are_themed_and_visible(qapp, lang):
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_file_dialog_uses_themed_icon_provider_and_hides_grip(qapp, lang):
+def test_file_dialog_uses_themed_icon_provider_and_hides_grip(qtbot, qapp, lang):
     get_i18n().set_language(lang, save_to_config=False)
     dialog = _make_file_dialog(True)
+    qtbot.addWidget(dialog)
     try:
         assert isinstance(dialog.iconProvider(), ThemedFileIconProvider), (
             f"{lang}: el diálogo sigue usando los iconos del tema del escritorio"
@@ -149,11 +152,12 @@ def test_file_dialog_uses_themed_icon_provider_and_hides_grip(qapp, lang):
         dialog.close()
 
 
-def test_prepare_dialog_is_idempotent_and_public(qapp):
+def test_prepare_dialog_is_idempotent_and_public(qtbot, qapp):
     """`prepare_dialog` is the public theming API and can be reapplied."""
     from PyQt6.QtWidgets import QFileDialog
 
     dialog = QFileDialog(None, "Open", "", "All (*)")
+    qtbot.addWidget(dialog)
     prepare_dialog(dialog, dark=False)
     prepare_dialog(dialog, dark=False)
     try:
@@ -166,7 +170,7 @@ def test_prepare_dialog_is_idempotent_and_public(qapp):
         dialog.close()
 
 
-def test_message_box_is_themed(qapp):
+def test_message_box_is_themed(qtbot, qapp):
     for dark in (True, False):
         Styles.set_dark(dark)
         box = ThemedMessageBox.build(
@@ -177,6 +181,7 @@ def test_message_box_is_themed(qapp):
             QMessageBox.StandardButton.Ok,
             QMessageBox.StandardButton.Ok,
         )
+        qtbot.addWidget(box)
         try:
             assert box.styleSheet(), "The QMessageBox has no QSS applied"
             assert (

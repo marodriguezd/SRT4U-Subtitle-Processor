@@ -126,9 +126,10 @@ def test_idle_nav_items_are_readable(dark):
 
 
 @pytest.mark.parametrize("dark", [True, False])
-def test_nav_buttons_use_theme_aware_icons(qapp, dark):
+def test_nav_buttons_use_theme_aware_icons(qtbot, qapp, dark):
     """The button's real icon follows the theme, not the default color."""
     window = MainWindow()
+    qtbot.addWidget(window)
     window.dark_mode = dark
     window._apply_theme()
 
@@ -156,9 +157,10 @@ def test_nav_buttons_use_theme_aware_icons(qapp, dark):
     assert dominant_color(idle) == expected_idle
 
 
-def test_nav_icons_are_not_hardcoded_to_the_dark_defaults(qapp):
+def test_nav_icons_are_not_hardcoded_to_the_dark_defaults(qtbot, qapp):
     """Guard against falling back to `Icons.DEFAULT_*`, calibrated for dark theme only."""
     window = MainWindow()
+    qtbot.addWidget(window)
     window.dark_mode = False
     window._apply_theme()
 
@@ -175,11 +177,12 @@ def test_nav_icons_are_not_hardcoded_to_the_dark_defaults(qapp):
 
 
 @pytest.mark.parametrize("dark", [True, False])
-def test_nav_labels_have_no_layout_whitespace(qapp, dark):
+def test_nav_labels_have_no_layout_whitespace(qtbot, qapp, dark):
     """The icon/text gap comes from the `nav-btn` QSS, never literal spaces."""
     from application.services.i18n_service import get_i18n
 
     window = MainWindow()
+    qtbot.addWidget(window)
     window.dark_mode = dark
     window._apply_theme()
     i18n = get_i18n(window.config_service)
