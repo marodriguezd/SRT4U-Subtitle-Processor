@@ -5,10 +5,30 @@ Glassmorphism visual components matching the SRT4U mockup with high contrast and
 import os
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
-from typing import List, Optional
+from typing import Dict, List, Optional, Union, overload
 
-from PyQt6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPaintEvent, QPen
+from PyQt6.QtCore import (
+    QEvent,
+    QObject,
+    QPoint,
+    QRectF,
+    QSize,
+    Qt,
+    QUrl,
+    pyqtSignal,
+)
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QDragEnterEvent,
+    QDropEvent,
+    QFont,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QResizeEvent,
+)
 from PyQt6.QtWidgets import (
     QAbstractButton,
     QDialog,
@@ -44,14 +64,14 @@ from .styles import Styles, sync_minimum_size
 class ModernToggle(QAbstractButton):
     """Modern rounded toggle switch in iOS/macOS style with indigo accent and high contrast."""
 
-    def __init__(self, parent=None, checked=False):
+    def __init__(self, parent: Optional[QWidget] = None, checked: bool = False) -> None:
         super().__init__(parent)
         self.setCheckable(True)
         self.setChecked(checked)
         self.setFixedSize(48, 26)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
-    def paintEvent(self, e: QPaintEvent):
+    def paintEvent(self, e: Optional[QPaintEvent]) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -83,11 +103,11 @@ class ModernToggle(QAbstractButton):
 class LogoBadge(QWidget):
     """Violet logo badge with document icon and SRT label."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)  # type: ignore[arg-type]
         self.setFixedSize(42, 42)
 
-    def paintEvent(self, event: QPaintEvent):
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -105,16 +125,16 @@ class LogoBadge(QWidget):
 class CircularProgress(QWidget):
     """Circular progress indicator with central percentage and estimated time."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)  # type: ignore[arg-type]
         self.setFixedSize(130, 130)
         self.progress = 0.0
 
-    def set_progress(self, val: float):
+    def set_progress(self, val: float) -> None:
         self.progress = max(0.0, min(1.0, val))
         self.update()
 
-    def paintEvent(self, event: QPaintEvent):
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -144,9 +164,9 @@ class CircularProgress(QWidget):
 class ProgressModal(QDialog):
     """In-progress modal dialog with circular progress chart and stage checklist."""
 
-    cancelled = pyqtSignal()
+    cancelled = pyqtSignal()  # type: ignore[call-arg]
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("progress.window_title"))
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
@@ -218,7 +238,9 @@ class ProgressModal(QDialog):
         sync_minimum_size(self, QSize(500, 360))
         self.resize(self.minimumSize())
 
-    def update_step(self, step_idx: int, done: bool = True, text_override: str = ""):
+    def update_step(
+        self, step_idx: int, done: bool = True, text_override: str = ""
+    ) -> None:
         if 0 <= step_idx < len(self.step_labels):
             lbl = self.step_labels[step_idx]
             lbl.setText(text_override or self._step_texts[step_idx])
@@ -229,13 +251,13 @@ class ProgressModal(QDialog):
             else:
                 lbl.setStyleSheet("font-size: 13px; color: #A5D48B; font-weight: 600;")
 
-    def set_progress(self, ratio: float, remaining_seconds: int = 0):
+    def set_progress(self, ratio: float, remaining_seconds: int = 0) -> None:
         self.circle.set_progress(ratio)
         m = remaining_seconds // 60
         s = remaining_seconds % 60
         self.lbl_time.setText(t("progress.remaining", time=f"{m:02d}:{s:02d}"))
 
-    def _on_cancel(self):
+    def _on_cancel(self) -> None:
         self.cancelled.emit()
         self.reject()
 
@@ -243,9 +265,9 @@ class ProgressModal(QDialog):
 class DropZone(QFrame):
     """Interactive drag-and-drop area for subtitles and media with visual feedback."""
 
-    file_dropped = pyqtSignal(str, str)
+    file_dropped = pyqtSignal(str, str)  # type: ignore[call-arg]
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("DropZone")
         self.setAcceptDrops(True)
@@ -256,7 +278,7 @@ class DropZone(QFrame):
         self.current_video_path: Optional[str] = None
         self._setup_ui()
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.setSpacing(6)
@@ -292,7 +314,7 @@ class DropZone(QFrame):
         layout.addWidget(self.formats_label)
         self.retranslate()
 
-    def retranslate(self):
+    def retranslate(self) -> None:
         if not self.current_subtitle_path:
             self.icon_badge.setPixmap(
                 Icons.get_pixmap("folder", color="#A5D48B", size=42)
@@ -326,7 +348,7 @@ class DropZone(QFrame):
             )
             self.formats_label.setText(t("dropzone.replace_hint"))
 
-    def set_file(self, file_path: str, video_path: Optional[str] = None):
+    def set_file(self, file_path: str, video_path: Optional[str] = None) -> None:
         self.current_subtitle_path = file_path
         self.current_video_path = video_path or self._find_matching_video(file_path)
         self.retranslate()
@@ -342,7 +364,9 @@ class DropZone(QFrame):
                 return candidate
         return None
 
-    def mousePressEvent(self, event):
+    def mousePressEvent(self, event: Optional[QMouseEvent]) -> None:
+        if event is None:
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             file_path = ask_open_file(
                 self, t("dropzone.dialog_title"), t("dropzone.filter")
@@ -350,14 +374,22 @@ class DropZone(QFrame):
             if file_path:
                 self.set_file(file_path)
 
-    def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls():
+    def dragEnterEvent(self, event: Optional[QDragEnterEvent]) -> None:
+        if event is None:
+            return
+        mime = event.mimeData()
+        if mime is not None and mime.hasUrls():
             event.acceptProposedAction()
 
-    def dropEvent(self, event):
+    def dropEvent(self, event: Optional[QDropEvent]) -> None:
+        if event is None:
+            return
+        mime = event.mimeData()
+        if mime is None:
+            return
         sub_file = None
         video_file = None
-        for url in event.mimeData().urls():
+        for url in mime.urls():
             path = url.toLocalFile()
             ext = os.path.splitext(path)[1].lower()
             if ext in [".srt", ".ass", ".vtt", ".ssa", ".txt"]:
@@ -374,7 +406,13 @@ class DropZone(QFrame):
 class OptionCard(QFrame):
     """Compact option card with toggle switch for grid layouts."""
 
-    def __init__(self, title: str, description: str, toggle: ModernToggle, parent=None):
+    def __init__(
+        self,
+        title: str,
+        description: str,
+        toggle: ModernToggle,
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("CardContainer")
         layout = QHBoxLayout(self)
@@ -400,13 +438,19 @@ class OptionCard(QFrame):
         layout.addStretch()
         layout.addWidget(toggle)
 
-    def set_texts(self, title: str, description: str):
+    def set_texts(self, title: str, description: str) -> None:
         self.t_lbl.setText(title)
         self.d_lbl.setText(description)
 
 
 class MetricCard(QFrame):
-    def __init__(self, icon_str: str, value_str: str, label_str: str, parent=None):
+    def __init__(
+        self,
+        icon_str: str,
+        value_str: str,
+        label_str: str,
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("CardContainer")
         layout = QVBoxLayout(self)
@@ -432,14 +476,14 @@ class MetricCard(QFrame):
         layout.addWidget(self.value_lbl)
         layout.addWidget(self.desc_lbl)
 
-    def set_icon(self, icon_str: str):
+    def set_icon(self, icon_str: str) -> None:
         icon_name = _METRIC_ICONS.get(icon_str, "file")
         self.icon_lbl.setPixmap(Icons.get_pixmap(icon_name, color="#A5D48B", size=24))
 
-    def set_value(self, val: str):
+    def set_value(self, val: str) -> None:
         self.value_lbl.setText(val)
 
-    def set_label(self, lbl: str):
+    def set_label(self, lbl: str) -> None:
         self.desc_lbl.setText(lbl)
 
 
@@ -454,12 +498,15 @@ _METRIC_ICONS = {
 
 
 class SubtitleCard(QFrame):
-    jump_clicked = pyqtSignal(int)
-    text_changed = pyqtSignal()
+    jump_clicked = pyqtSignal(int)  # type: ignore[call-arg]
+    text_changed = pyqtSignal()  # type: ignore[call-arg]
 
     def __init__(
-        self, original_item: SubtitleItem, edited_item: SubtitleItem, parent=None
-    ):
+        self,
+        original_item: SubtitleItem,
+        edited_item: SubtitleItem,
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
         self.original_item = original_item
         self.edited_item = edited_item
@@ -469,7 +516,7 @@ class SubtitleCard(QFrame):
         self._apply_style(active=False)
         self._setup_ui()
 
-    def _apply_style(self, active: bool):
+    def _apply_style(self, active: bool) -> None:
         if active:
             self.setStyleSheet(f"""
                 QFrame#SubtitleCard {{
@@ -491,13 +538,13 @@ class SubtitleCard(QFrame):
                 }}
             """)
 
-    def set_active(self, active: bool):
+    def set_active(self, active: bool) -> None:
         if self.is_active == active:
             return
         self.is_active = active
         self._apply_style(active)
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(6)
@@ -624,14 +671,14 @@ class SubtitleCard(QFrame):
 
         layout.addLayout(body_layout)
 
-    def _on_text_changed(self):
+    def _on_text_changed(self) -> None:
         new_text = self.edit_text.toPlainText()
         self.edited_item.text = new_text
         line_count = max(1, new_text.count("\n") + 1)
         self.edit_text.setFixedHeight(max(40, min(140, line_count * 22 + 18)))
         self.text_changed.emit()
 
-    def retranslate(self):
+    def retranslate(self) -> None:
         self.btn_jump.setText(t("preview.btn_jump"))
         self.lbl_orig_tag.setText(t("preview.tag_orig"))
         self.lbl_edit_tag.setText(t("preview.tag_edit"))
@@ -660,7 +707,15 @@ class _CardSequence(Sequence):
     def __len__(self) -> int:
         return self._viewer.cue_count
 
-    def __getitem__(self, index):
+    @overload
+    def __getitem__(self, index: int) -> SubtitleCard: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> List[SubtitleCard]: ...
+
+    def __getitem__(
+        self, index: Union[int, slice]
+    ) -> Union[SubtitleCard, List[SubtitleCard]]:
         if isinstance(index, slice):
             return [
                 self._viewer.card_at(position)
@@ -687,12 +742,12 @@ def _placeholder_height(text: str) -> int:
 
 
 class SubtitleDiffViewer(QWidget):
-    cue_selected = pyqtSignal(int)
-    subtitles_edited = pyqtSignal(list)
-    count_changed = pyqtSignal(int, int)
+    cue_selected = pyqtSignal(int)  # type: ignore[call-arg]
+    subtitles_edited = pyqtSignal(list)  # type: ignore[call-arg]
+    count_changed = pyqtSignal(int, int)  # type: ignore[call-arg]
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)  # type: ignore[arg-type]
         self.original_items: List[SubtitleItem] = []
         self.processed_items: List[SubtitleItem] = []
         #: Lazy sequence: ``len()`` is free, indexing materializes that card.
@@ -700,7 +755,7 @@ class SubtitleDiffViewer(QWidget):
         self.active_card: Optional[SubtitleCard] = None
         # One row widget per cue: either a placeholder or a materialized card.
         self._rows: List[QWidget] = []
-        self._live: dict = {}
+        self._live: Dict[int, SubtitleCard] = {}
         self._heights: List[int] = []
         self._hidden: List[bool] = []
         self._offsets: List[int] = [0]
@@ -725,7 +780,7 @@ class SubtitleDiffViewer(QWidget):
         """Number of cards currently built; every other cue is a placeholder."""
         return len(self._live)
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -749,11 +804,13 @@ class SubtitleDiffViewer(QWidget):
 
         self.scroll_area.setWidget(self.cards_container)
         layout.addWidget(self.scroll_area)
-        self.scroll_area.verticalScrollBar().valueChanged.connect(self._on_scroll)
+        scroll_bar = self.scroll_area.verticalScrollBar()
+        if scroll_bar is not None:
+            scroll_bar.valueChanged.connect(self._on_scroll)
 
     def load_subtitles(
         self, original_items: List[SubtitleItem], processed_items: List[SubtitleItem]
-    ):
+    ) -> None:
         self.original_items = original_items or []
         self.processed_items = processed_items or []
         self.active_card = None
@@ -783,7 +840,9 @@ class SubtitleDiffViewer(QWidget):
             self.cards_container.setUpdatesEnabled(True)
 
         # A new document starts at its first cue, not at the previous offset.
-        self.scroll_area.verticalScrollBar().setValue(0)
+        scroll_bar = self.scroll_area.verticalScrollBar()
+        if scroll_bar is not None:
+            scroll_bar.setValue(0)
         self._materialize_visible()
         visible = len(self._rows) - sum(self._hidden)
         self.count_changed.emit(visible, len(self._rows))
@@ -793,11 +852,11 @@ class SubtitleDiffViewer(QWidget):
         self.active_card = None
         while self.cards_layout.count() > 1:
             child = self.cards_layout.takeAt(0)
-            widget = child.widget()
+            widget = child.widget() if child is not None else None
             if widget is not None:
                 # Reparent before deleteLater: the layout owns nothing and the
                 # widget would stay visible until the event loop runs.
-                widget.setParent(None)
+                widget.setParent(None)  # type: ignore[call-overload]
                 widget.deleteLater()
         self._rows = []
         self._heights = []
@@ -849,7 +908,7 @@ class SubtitleDiffViewer(QWidget):
         if self.active_card is old:
             self.active_card = None
         self.cards_layout.removeWidget(old)
-        old.setParent(None)
+        old.setParent(None)  # type: ignore[call-overload]
         old.deleteLater()
         self.cards_layout.insertWidget(position, widget)
         self._rows[position] = widget
@@ -875,11 +934,13 @@ class SubtitleDiffViewer(QWidget):
             return
         self._materializing = True
         try:
-            viewport_height = self.scroll_area.viewport().height()
+            viewport = self.scroll_area.viewport()
+            viewport_height = viewport.height() if viewport is not None else 0
             if viewport_height <= 0:
                 # Offscreen/not laid out yet: a plausible window beats none.
                 viewport_height = 600
-            scroll_top = self.scroll_area.verticalScrollBar().value()
+            scroll_bar = self.scroll_area.verticalScrollBar()
+            scroll_top = scroll_bar.value() if scroll_bar is not None else 0
             window_top = max(0, scroll_top - _SCROLL_MARGIN_PX)
             window_bottom = scroll_top + viewport_height + _SCROLL_MARGIN_PX
             start = max(0, bisect_right(self._offsets, window_top) - 1)
@@ -918,7 +979,7 @@ class SubtitleDiffViewer(QWidget):
                 return position
         return None
 
-    def _on_card_edited(self):
+    def _on_card_edited(self) -> None:
         card = self.sender()
         if isinstance(card, SubtitleCard):
             position = self._row_position(card)
@@ -932,15 +993,15 @@ class SubtitleDiffViewer(QWidget):
     def get_processed_subtitles(self) -> List[SubtitleItem]:
         return self.processed_items
 
-    def retranslate(self):
+    def retranslate(self) -> None:
         for card in list(self._live.values()):
             card.retranslate()
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event: Optional[QResizeEvent]) -> None:
         super().resizeEvent(event)
         self._materialize_visible()
 
-    def highlight_cue_at_ms(self, pos_ms: int, auto_scroll: bool = True):
+    def highlight_cue_at_ms(self, pos_ms: int, auto_scroll: bool = True) -> None:
         """Highlight the cue under ``pos_ms``; first match in cue order wins.
 
         Playback calls this on every position tick, so it starts from the cue
@@ -1034,7 +1095,7 @@ class SubtitleDiffViewer(QWidget):
 
 
 class VideoPreviewPlayer(QFrame):
-    def __init__(self, parent=None):
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setStyleSheet(
             "background-color: #070B14; border-radius: 12px; border: 1px solid #25304B;"
@@ -1047,8 +1108,8 @@ class VideoPreviewPlayer(QFrame):
             and QMediaPlayer is not None
             and QAudioOutput is not None
         ):
-            self.player = QMediaPlayer()
-            self.audio_output = QAudioOutput(self)
+            self.player: Optional[QMediaPlayer] = QMediaPlayer()
+            self.audio_output: Optional[QAudioOutput] = QAudioOutput(self)
             self.audio_output.setVolume(1.0)
             self.player.setAudioOutput(self.audio_output)
             self.player.tracksChanged.connect(self._on_tracks_changed)
@@ -1064,7 +1125,7 @@ class VideoPreviewPlayer(QFrame):
         self._setup_ui()
         self._connect_signals()
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
@@ -1074,7 +1135,7 @@ class VideoPreviewPlayer(QFrame):
         v_layout.setContentsMargins(0, 0, 0, 0)
 
         if MULTIMEDIA_AVAILABLE and QVideoWidget is not None:
-            self.video_widget = QVideoWidget()
+            self.video_widget: Optional[QVideoWidget] = QVideoWidget()
             if self.player is not None:
                 self.player.setVideoOutput(self.video_widget)
             v_layout.addWidget(self.video_widget)
@@ -1096,7 +1157,7 @@ class VideoPreviewPlayer(QFrame):
                 border: 1px solid rgba(255, 255, 255, 0.2);
             }
         """)
-        self.sub_overlay.mousePressEvent = lambda e: (
+        self.sub_overlay.mousePressEvent = lambda e: (  # type: ignore[method-assign]
             self._browse_video()
             if (
                 self.player is not None
@@ -1109,7 +1170,7 @@ class VideoPreviewPlayer(QFrame):
 
         self.video_container.installEventFilter(self)
         if self.video_widget is not None:
-            self.video_widget.installEventFilter(self)
+            self.video_widget.installEventFilter(self)  # type: ignore[arg-type]
         layout.addWidget(self.video_container)
 
         ctrl_layout = QHBoxLayout()
@@ -1211,7 +1272,7 @@ class VideoPreviewPlayer(QFrame):
         ctrl_layout.addWidget(self.btn_load_video)
         layout.addLayout(ctrl_layout)
 
-    def retranslate(self):
+    def retranslate(self) -> None:
         self.btn_load_video.setText(t("preview.btn_load_video"))
         self.btn_load_video.setAccessibleName(t("preview.btn_load_video"))
         self.sub_overlay.setText(t("preview.overlay_hint"))
@@ -1222,7 +1283,7 @@ class VideoPreviewPlayer(QFrame):
         self._sync_play_icon()
         self._update_mute_icon(self.vol_slider.value())
 
-    def _on_media_status_changed(self, status):
+    def _on_media_status_changed(self, status: "QMediaPlayer.MediaStatus") -> None:
         if status == QMediaPlayer.MediaStatus.EndOfMedia:
             self._sync_play_icon()
         if status in {
@@ -1235,22 +1296,22 @@ class VideoPreviewPlayer(QFrame):
             self._sync_play_icon()
             if self._media_error:
                 self._show_video_error()
-            else:
+            elif self.player is not None:
                 self._on_position_changed(self.player.position())
 
-    def _on_media_error(self, _error, _error_string):
+    def _on_media_error(self, _error: "QMediaPlayer.Error", _error_string: str) -> None:
         self._media_error = True
         self._sync_play_icon()
         self._refresh_media_controls()
         self._show_video_error()
 
-    def _show_video_error(self):
+    def _show_video_error(self) -> None:
         self.sub_overlay.setText(t("preview.overlay_hint"))
         self._reposition_overlay()
         self.sub_overlay.show()
         self.sub_overlay.raise_()
 
-    def _refresh_media_controls(self):
+    def _refresh_media_controls(self) -> None:
         if self.player is None:
             self.play_btn.setEnabled(False)
             self.time_slider.setEnabled(False)
@@ -1265,13 +1326,13 @@ class VideoPreviewPlayer(QFrame):
         self.btn_mute.setEnabled(has_source)
         self.vol_slider.setEnabled(has_source)
 
-    def _on_tracks_changed(self):
+    def _on_tracks_changed(self) -> None:
         if self.player is None:
             return
         if len(self.player.audioTracks()) > 0 and self.player.activeAudioTrack() == -1:
             self.player.setActiveAudioTrack(0)
 
-    def _on_volume_changed(self, val: int):
+    def _on_volume_changed(self, val: int) -> None:
         vol = val / 100.0
         if self.audio_output is not None:
             self.audio_output.setVolume(vol)
@@ -1282,7 +1343,7 @@ class VideoPreviewPlayer(QFrame):
                 self.audio_output.setMuted(True)
         self._update_mute_icon(val)
 
-    def _toggle_mute(self):
+    def _toggle_mute(self) -> None:
         if not self.btn_mute.isEnabled() or self.audio_output is None:
             return
         is_muted = self.audio_output.isMuted()
@@ -1292,7 +1353,7 @@ class VideoPreviewPlayer(QFrame):
         else:
             self._update_mute_icon(self.vol_slider.value())
 
-    def _update_mute_icon(self, volume: int):
+    def _update_mute_icon(self, volume: int) -> None:
         muted = self.audio_output.isMuted() if self.audio_output is not None else False
         if muted or volume == 0:
             icon_name = "volume_mute"
@@ -1314,15 +1375,16 @@ class VideoPreviewPlayer(QFrame):
         self.btn_mute.setToolTip(tip)
         self.btn_mute.setAccessibleName(tip)
 
-    def eventFilter(self, watched, event):
+    def eventFilter(self, watched: Optional[QObject], event: Optional[QEvent]) -> bool:
         if (
-            watched in (self.video_container, self.video_widget)
+            event is not None
+            and watched in (self.video_container, self.video_widget)
             and event.type() == QEvent.Type.Resize
         ):
             self._reposition_overlay()
-        return super().eventFilter(watched, event)
+        return super().eventFilter(watched, event)  # type: ignore[arg-type]
 
-    def _reposition_overlay(self):
+    def _reposition_overlay(self) -> None:
         w = self.video_container.width()
         h = self.video_container.height()
         if w <= 0 or h <= 0:
@@ -1336,29 +1398,35 @@ class VideoPreviewPlayer(QFrame):
         self.sub_overlay.setGeometry(lbl_x, lbl_y, lbl_w, lbl_h)
         self.sub_overlay.raise_()
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event: Optional[QResizeEvent]) -> None:
         super().resizeEvent(event)
         self._reposition_overlay()
 
-    def _browse_video(self):
+    def _browse_video(self) -> None:
         path = ask_open_file(
             self, t("preview.select_video_title"), t("preview.video_filter")
         )
         if path:
             self.load_video(path)
 
-    def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
+    def dragEnterEvent(self, event: Optional[QDragEnterEvent]) -> None:
+        if event is None:
+            return
+        mime = event.mimeData()
+        if mime is not None and mime.hasUrls():
+            for url in mime.urls():
                 ext = os.path.splitext(url.toLocalFile())[1].lower()
                 if ext in [".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv", ".m4v"]:
                     event.acceptProposedAction()
                     return
         super().dragEnterEvent(event)
 
-    def dropEvent(self, event):
-        if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
+    def dropEvent(self, event: Optional[QDropEvent]) -> None:
+        if event is None:
+            return
+        mime = event.mimeData()
+        if mime is not None and mime.hasUrls():
+            for url in mime.urls():
                 file_path = url.toLocalFile()
                 ext = os.path.splitext(file_path)[1].lower()
                 if ext in [".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv", ".m4v"]:
@@ -1367,7 +1435,7 @@ class VideoPreviewPlayer(QFrame):
                     return
         super().dropEvent(event)
 
-    def _connect_signals(self):
+    def _connect_signals(self) -> None:
         self.play_btn.clicked.connect(self._toggle_playback)
         if self.player is not None:
             self.player.playbackStateChanged.connect(self._sync_play_icon)
@@ -1375,7 +1443,7 @@ class VideoPreviewPlayer(QFrame):
             self.player.durationChanged.connect(self._on_duration_changed)
         self.time_slider.sliderMoved.connect(self._set_position)
 
-    def load_video(self, video_path: str):
+    def load_video(self, video_path: str) -> None:
         if not os.path.exists(video_path) or self.player is None:
             return
         self._media_error = False
@@ -1391,12 +1459,12 @@ class VideoPreviewPlayer(QFrame):
         self._refresh_media_controls()
         self._sync_play_icon()
 
-    def set_subtitles(self, subtitles: List[SubtitleItem]):
+    def set_subtitles(self, subtitles: List[SubtitleItem]) -> None:
         self.current_subtitles = subtitles
         if self.player is not None and self.player.position() > 0:
             self._on_position_changed(self.player.position())
 
-    def seek_to_ms(self, ms: int):
+    def seek_to_ms(self, ms: int) -> None:
         if not self.time_slider.isEnabled() or self.player is None:
             return
         was_playing = (
@@ -1408,7 +1476,9 @@ class VideoPreviewPlayer(QFrame):
         if was_playing:
             self.player.play()
 
-    def _sync_play_icon(self, _state=None):
+    def _sync_play_icon(
+        self, _state: Optional["QMediaPlayer.PlaybackState"] = None
+    ) -> None:
         """Ensure play/pause icon reliably reflects playbackState (including EOS/error)."""
         playing = (
             self.player is not None
@@ -1427,7 +1497,7 @@ class VideoPreviewPlayer(QFrame):
         self.play_btn.setToolTip(tip)
         self.play_btn.setAccessibleName(tip)
 
-    def _toggle_playback(self):
+    def _toggle_playback(self) -> None:
         if not self.play_btn.isEnabled() or self.player is None:
             return
         if (
@@ -1439,14 +1509,14 @@ class VideoPreviewPlayer(QFrame):
             self.player.play()
         self._sync_play_icon()
 
-    def _on_duration_changed(self, duration: int):
+    def _on_duration_changed(self, duration: int) -> None:
         self._media_duration_ms = max(0, duration)
         self.time_slider.setRange(0, self._media_duration_ms)
         pos = self.player.position() if self.player is not None else 0
         self._update_time_label(pos, self._media_duration_ms)
         self._refresh_media_controls()
 
-    def _on_position_changed(self, pos: int):
+    def _on_position_changed(self, pos: int) -> None:
         self._refresh_media_controls()
         if not self.time_slider.isSliderDown():
             self.time_slider.setValue(pos)
@@ -1481,11 +1551,11 @@ class VideoPreviewPlayer(QFrame):
                 self.sub_overlay.show()
                 self.sub_overlay.raise_()
 
-    def _set_position(self, pos: int):
+    def _set_position(self, pos: int) -> None:
         if self.time_slider.isEnabled() and self.player is not None:
             self.player.setPosition(pos)
 
-    def _update_time_label(self, pos: int, dur: int):
+    def _update_time_label(self, pos: int, dur: int) -> None:
         cur_str = self._format_ms(pos)
         dur_str = self._format_ms(dur)
         self.time_lbl.setText(f"{cur_str} / {dur_str}")
