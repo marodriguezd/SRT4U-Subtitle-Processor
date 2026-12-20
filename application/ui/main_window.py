@@ -1517,6 +1517,7 @@ class MainWindow(QMainWindow):
             logger.warning(
                 "Could not record the transcription (%s)", type(exc).__name__
             )
+        self.transcribe_worker = None
 
     def _on_transcribe_failed(self, error_msg: str):
         logger.error("Transcription failed")
@@ -1531,6 +1532,7 @@ class MainWindow(QMainWindow):
             t("transcribe.error_title"),
             t("transcribe.error_generic"),
         )
+        self.transcribe_worker = None
 
     def _build_pipeline_page(self) -> QWidget:
         page = QWidget()
@@ -2446,6 +2448,7 @@ class MainWindow(QMainWindow):
                     kinds=kinds,
                 ),
             )
+        self.worker = None
 
     def _on_processing_failed(self, error_msg: str):
         logger.error("Processing failed")
@@ -2458,6 +2461,7 @@ class MainWindow(QMainWindow):
             t("alert.process_error_title"),
             t("alert.process_error_desc", err="internal error"),
         )
+        self.worker = None
 
     def _on_processing_cancelled(self):
         """The user cancelled: close the modal, publish nothing."""
@@ -2466,6 +2470,7 @@ class MainWindow(QMainWindow):
         if modal is not None and modal.isVisible():
             modal.reject()
         self._release_modal("modal")
+        self.worker = None
 
     def _start_fast_clean(self):
         # D6: same re-entrancy guard as _start_processing (shared worker
