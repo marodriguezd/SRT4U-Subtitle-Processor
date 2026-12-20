@@ -65,7 +65,7 @@ class SubtitleAnalytics:
 class SubtitleAnalyticsService:
     """Computes deterministic metrics over the domain cue model."""
 
-    def __init__(self, rules: Optional[QARules] = None):
+    def __init__(self, rules: Optional[QARules] = None) -> None:
         self.qa = SubtitleQA(rules)
 
     def analyze(

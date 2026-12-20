@@ -49,7 +49,7 @@ def install_qt_message_handler() -> None:
         return
 
     try:
-        from PyQt6.QtCore import QtMsgType, qInstallMessageHandler
+        from PyQt6.QtCore import QMessageLogContext, QtMsgType, qInstallMessageHandler
     except ImportError as exc:
         get_logger("qt").debug("PyQt6 not available: %s", exc)
         return
@@ -64,7 +64,9 @@ def install_qt_message_handler() -> None:
         QtMsgType.QtFatalMsg: logging.CRITICAL,
     }
 
-    def _handler(msg_type, context, message):
+    def _handler(
+        msg_type: QtMsgType, context: QMessageLogContext, message: Optional[str]
+    ) -> None:
         # Recursion guard: prevent logging operations from re-entering the Qt handler
         if getattr(_qt_handler_state, "busy", False):
             return

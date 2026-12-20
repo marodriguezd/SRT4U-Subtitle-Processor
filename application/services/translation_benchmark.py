@@ -299,7 +299,7 @@ class TranslationBenchmark:
         config: BenchmarkConfig,
         translation_service: Optional[TranslationService] = None,
         service_factory: Optional[Callable[[str], TranslationService]] = None,
-    ):
+    ) -> None:
         self.config = config
         self.translation_service = translation_service
         self.service_factory = service_factory

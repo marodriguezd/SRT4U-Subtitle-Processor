@@ -7,7 +7,7 @@ transcription flows into Analytics, QA, cleaning, translation, and burn-in.
 
 import os
 import threading
-from typing import List, Optional
+from typing import List, Optional, cast
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -49,7 +49,7 @@ class TranscriptionService:
         self,
         config_service: Optional[ConfigService] = None,
         subtitle_service: Optional[SubtitleService] = None,
-    ):
+    ) -> None:
         self.config_service = config_service
         self.subtitle_service = subtitle_service or SubtitleService()
 
@@ -76,7 +76,7 @@ class TranscriptionService:
         return suffix
 
     def provider_names(self) -> tuple:
-        return TranscriptionRegistry.names()
+        return tuple(TranscriptionRegistry.names())
 
     def check_available(self, provider_name: Optional[str] = None) -> str:
         """Resolve the provider and fail clearly when its backend is missing."""
@@ -117,11 +117,14 @@ class TranscriptionService:
             temperature=temperature,
             vad_filter=vad_filter,
         )
-        return provider.transcribe(
-            media_path,
-            config,
-            progress_callback=progress_callback,
-            cancel_event=cancel_event,
+        return cast(
+            TranscriptionResult,
+            provider.transcribe(
+                media_path,
+                config,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+            ),
         )
 
     def to_subtitle_items(self, result: TranscriptionResult) -> List[SubtitleItem]:
