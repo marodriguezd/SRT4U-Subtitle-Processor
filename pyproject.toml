@@ -33,6 +33,7 @@ dev = [
     "pytest-qt>=4",
     "ruff>=0.8",
     "httpx>=0.27",
+    "mypy>=2.5.0",
 ]
 
 [dependency-groups]
@@ -53,6 +54,20 @@ include = ["application*"]
 
 [tool.pytest.ini_options]
 markers = ["network: requires Internet access (excluded from the default suite)"]
+
+# Type checking (mypy): the base configuration is deliberately lenient;
+# strictness arrives per module through [[tool.mypy.overrides]] as each
+# module is hardened (adoption plan, 2026-12-20). The scope is the
+# product package only; the test suite is not type-checked.
+[tool.mypy]
+python_version = "3.14"
+files = "application"
+
+# faster-whisper is an optional, lazily imported extra: CI installs
+# without it, so its absence must not fail the check.
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*", "ctranslate2", "ctranslate2.*"]
+ignore_missing_imports = true
 
 [tool.coverage.run]
 source = ["application"]
