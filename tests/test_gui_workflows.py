@@ -36,8 +36,9 @@ FAKE_ENGINE = "guitestfake"
 
 
 @pytest.fixture
-def window(qapp):
+def window(qtbot, qapp):
     win = MainWindow()
+    qtbot.addWidget(win)
     win.show()
     qapp.processEvents()
     yield win
@@ -249,16 +250,19 @@ def test_history_page_lists_recorded_runs_and_filters_by_operation(
     assert analyzed == []
 
 
-def _burn_dialog(qapp, video_path, subtitle_items):
+def _burn_dialog(qtbot, qapp, video_path, subtitle_items):
     dialog = BurnInDialog(video_path=video_path, subtitle_items=subtitle_items)
+    qtbot.addWidget(dialog)
     dialog.show()
     qapp.processEvents()
     return dialog
 
 
-def test_burn_in_rejects_missing_video_without_emitting(qapp, warnings, tmp_path):
+def test_burn_in_rejects_missing_video_without_emitting(
+    qtbot, qapp, warnings, tmp_path
+):
     items = [SubtitleItem(1, 0, 1000, "Hi")]
-    dialog = _burn_dialog(qapp, str(tmp_path / "absent.mp4"), items)
+    dialog = _burn_dialog(qtbot, qapp, str(tmp_path / "absent.mp4"), items)
     emitted = []
     dialog.burn_requested.connect(lambda *args: emitted.append(args))
     try:
@@ -270,11 +274,11 @@ def test_burn_in_rejects_missing_video_without_emitting(qapp, warnings, tmp_path
     assert emitted == []
 
 
-def test_burn_in_rejects_output_equal_to_input(qapp, warnings, tmp_path):
+def test_burn_in_rejects_output_equal_to_input(qtbot, qapp, warnings, tmp_path):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"not a real video")
     items = [SubtitleItem(1, 0, 1000, "Hi")]
-    dialog = _burn_dialog(qapp, str(video), items)
+    dialog = _burn_dialog(qtbot, qapp, str(video), items)
     emitted = []
     dialog.burn_requested.connect(lambda *args: emitted.append(args))
     try:
@@ -287,10 +291,10 @@ def test_burn_in_rejects_output_equal_to_input(qapp, warnings, tmp_path):
     assert emitted == []
 
 
-def test_burn_in_rejects_missing_subtitles(qapp, warnings, tmp_path):
+def test_burn_in_rejects_missing_subtitles(qtbot, qapp, warnings, tmp_path):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"not a real video")
-    dialog = _burn_dialog(qapp, str(video), [])
+    dialog = _burn_dialog(qtbot, qapp, str(video), [])
     emitted = []
     dialog.burn_requested.connect(lambda *args: emitted.append(args))
     try:
@@ -303,11 +307,11 @@ def test_burn_in_rejects_missing_subtitles(qapp, warnings, tmp_path):
     assert emitted == []
 
 
-def test_burn_in_valid_request_emits_selected_options(qapp, warnings, tmp_path):
+def test_burn_in_valid_request_emits_selected_options(qtbot, qapp, warnings, tmp_path):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"not a real video")
     items = [SubtitleItem(1, 0, 1000, "Hi")]
-    dialog = _burn_dialog(qapp, str(video), items)
+    dialog = _burn_dialog(qtbot, qapp, str(video), items)
     emitted = []
     dialog.burn_requested.connect(lambda *args: emitted.append(args))
     try:
