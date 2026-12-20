@@ -1,7 +1,7 @@
 """UI translation catalogue with system locale detection (six languages)."""
 
 import os
-from typing import Dict, Optional
+from typing import Any, Dict, Optional, cast
 
 from PyQt6.QtCore import QLocale, QObject, pyqtSignal
 
@@ -15,7 +15,7 @@ logger = get_logger("i18n")
 class I18nService(QObject):
     """Reactive language manager and UI translation catalogue."""
 
-    language_changed = pyqtSignal(str)
+    language_changed = pyqtSignal(str)  # type: ignore[call-arg]
 
     SUPPORTED_LANGUAGES = {
         "en": {"name": "English", "native": "English"},
@@ -1945,8 +1945,12 @@ class I18nService(QObject):
         },
     }
 
-    def __init__(self, config_service: Optional[ConfigService] = None, parent=None):
-        super().__init__(parent)
+    def __init__(
+        self,
+        config_service: Optional[ConfigService] = None,
+        parent: Optional[QObject] = None,
+    ) -> None:
+        super().__init__(parent)  # type: ignore[arg-type]
         self.config_service = config_service or ConfigService()
         self._current_lang = "es"
         self._load_initial_language()
@@ -1992,7 +1996,7 @@ class I18nService(QObject):
             return "zh-CN"
         return "en"
 
-    def _load_initial_language(self):
+    def _load_initial_language(self) -> None:
         saved_lang = self.config_service.get("ui_language", "auto")
         if (
             not saved_lang
@@ -2013,9 +2017,9 @@ class I18nService(QObject):
 
     def get_configured_language(self) -> str:
         """Return 'auto' or the specific language code stored in config."""
-        return self.config_service.get("ui_language", "auto")
+        return cast(str, self.config_service.get("ui_language", "auto"))
 
-    def set_language(self, lang_code: str, save_to_config: bool = True):
+    def set_language(self, lang_code: str, save_to_config: bool = True) -> None:
         """Set active language ('auto' or specific code) and emit language_changed."""
         if lang_code == "auto":
             active = self.detect_system_language()
@@ -2033,7 +2037,7 @@ class I18nService(QObject):
         if old_lang != active:
             self.language_changed.emit(active)
 
-    def t(self, key: str, default: Optional[str] = None, **kwargs) -> str:
+    def t(self, key: str, default: Optional[str] = None, **kwargs: Any) -> str:
         """Retrieve translation for key in active language.
 
         Cascading fallback: active language -> English (en) -> Spanish (es) -> default -> key.
@@ -2070,6 +2074,6 @@ def get_i18n(config_service: Optional[ConfigService] = None) -> I18nService:
     return I18nService.get_instance(config_service=config_service)
 
 
-def t(key: str, default: Optional[str] = None, **kwargs) -> str:
+def t(key: str, default: Optional[str] = None, **kwargs: Any) -> str:
     """Convenience accessor for i18n translation lookup."""
     return get_i18n().t(key, default, **kwargs)
