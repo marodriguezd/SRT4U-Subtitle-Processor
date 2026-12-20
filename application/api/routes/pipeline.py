@@ -1,7 +1,7 @@
 """Pipeline endpoint: the full media pipeline runs as a JobManager job."""
 
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated, Optional, cast
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
@@ -36,7 +36,7 @@ _pipeline_note = (
 
 
 def _jobs_from(request: Request) -> JobManager:
-    return request.app.state.jobs
+    return cast(JobManager, request.app.state.jobs)
 
 
 def _validate_pipeline_extension(filename: Optional[str]) -> str:
