@@ -170,12 +170,13 @@ def test_video_duration_extraction(sample_clip):
     assert 1500 <= duration <= 3000
 
 
-def test_burn_in_dialog_ui(qapp):
+def test_burn_in_dialog_ui(qtbot, qapp):
     get_i18n().set_language("es", save_to_config=False)
     items = [
         SubtitleItem(index=1, start_ms=1000, end_ms=3000, text="Hola mundo"),
     ]
     dlg = BurnInDialog(video_path="/path/test.mp4", subtitle_items=items)
+    qtbot.addWidget(dlg)
     assert dlg.txt_video.text() == "/path/test.mp4"
     assert dlg.txt_output.text() == "/path/test_subtitulado.mp4"
     assert "1 líneas" in dlg.lbl_sub_badge.text()

@@ -16,8 +16,9 @@ else:
     not MULTIMEDIA_AVAILABLE,
     reason="PyQt6.QtMultimedia requires system audio library (e.g. libpulse)",
 )
-def test_player_controls_follow_source_and_duration(qapp):
+def test_player_controls_follow_source_and_duration(qtbot, qapp):
     player = VideoPreviewPlayer()
+    qtbot.addWidget(player)
     assert not player.play_btn.isEnabled()
     assert not player.time_slider.isEnabled()
     assert not player.btn_mute.isEnabled()
@@ -46,8 +47,9 @@ def test_player_controls_follow_source_and_duration(qapp):
     not MULTIMEDIA_AVAILABLE,
     reason="PyQt6.QtMultimedia requires system audio library (e.g. libpulse)",
 )
-def test_player_mute_icon_and_volume_restore_follow_audio_state(qapp):
+def test_player_mute_icon_and_volume_restore_follow_audio_state(qtbot, qapp):
     player = VideoPreviewPlayer()
+    qtbot.addWidget(player)
     player.player.setSource(QUrl("file:///tmp/fake.mp4"))
     player._media_error = False
     player._refresh_media_controls()
@@ -66,12 +68,15 @@ def test_player_mute_icon_and_volume_restore_follow_audio_state(qapp):
     assert player.btn_mute.toolTip() == t("preview.mute_tooltip")
 
 
-def test_player_degrades_gracefully_when_multimedia_unavailable(qapp, monkeypatch):
+def test_player_degrades_gracefully_when_multimedia_unavailable(
+    qtbot, qapp, monkeypatch
+):
     """When QtMultimedia is absent, VideoPreviewPlayer initializes cleanly and stays disabled."""
     import application.ui.widgets as widgets
 
     monkeypatch.setattr(widgets, "MULTIMEDIA_AVAILABLE", False)
     player = widgets.VideoPreviewPlayer()
+    qtbot.addWidget(player)
     assert player.player is None
     assert player.audio_output is None
     assert player.video_widget is None

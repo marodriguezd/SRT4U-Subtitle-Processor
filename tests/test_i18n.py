@@ -30,9 +30,10 @@ def test_saved_language_overrides_the_system_one(qapp, tmp_path):
     assert service.current_language == service.detect_system_language()
 
 
-def test_effective_language_label_explains_auto(qapp):
+def test_effective_language_label_explains_auto(qtbot, qapp):
     """The label clarifies whether the system or a saved language is used."""
     win = MainWindow()
+    qtbot.addWidget(win)
     detected_code = win.i18n.detect_system_language()
     detected = win.i18n.SUPPORTED_LANGUAGES[detected_code]["native"]
     other_code = next(c for c in win.i18n.SUPPORTED_LANGUAGES if c != detected_code)
@@ -51,8 +52,9 @@ def test_effective_language_label_explains_auto(qapp):
     assert win.cb_top_lang.toolTip() == win.i18n.t("topbar.lang_tooltip")
 
 
-def test_changing_the_combo_refreshes_the_effective_language(qapp):
+def test_changing_the_combo_refreshes_the_effective_language(qtbot, qapp):
     win = MainWindow()
+    qtbot.addWidget(win)
     win.cb_settings_lang.setCurrentIndex(win.cb_settings_lang.findData("zh-CN"))
     assert win.i18n.get_configured_language() == "zh-CN"
     assert "简体中文" in win.lbl_lang_effective.text()
@@ -100,8 +102,9 @@ def test_i18n_fallback():
     assert val_no_def == "another.non.existent.key"
 
 
-def test_main_window_i18n_switching(qapp):
+def test_main_window_i18n_switching(qtbot, qapp):
     win = MainWindow()
+    qtbot.addWidget(win)
 
     assert win.i18n is not None
 

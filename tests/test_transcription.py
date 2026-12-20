@@ -487,10 +487,11 @@ def test_api_transcribe_openapi_lists_route(api_client):
     assert "/api/v1/transcribe" in spec["paths"]
 
 
-def test_transcribe_page_wired(qapp):
+def test_transcribe_page_wired(qtbot, qapp):
     from application.ui.main_window import MainWindow
 
     win = MainWindow()
+    qtbot.addWidget(win)
     assert win.stack.count() == 11
     # Availability is probed off the GUI thread; let the probe land before
     # asserting the state it drives.
