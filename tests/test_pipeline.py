@@ -61,6 +61,7 @@ class FakeTranscription(TranscriptionProvider):
     name = "fake"
     fail_with = None
     block_until = None
+    started = None
 
     def is_available(self):
         return True
@@ -71,6 +72,8 @@ class FakeTranscription(TranscriptionProvider):
     def transcribe(
         self, media_path, config, *, progress_callback=None, cancel_event=None
     ):
+        if FakeTranscription.started is not None:
+            FakeTranscription.started.set()
         if FakeTranscription.block_until is not None:
             while not FakeTranscription.block_until.is_set():
                 if cancel_event is not None and cancel_event.is_set():
@@ -154,6 +157,7 @@ class FakePartialTranslation(TranslationProvider):
 def fakes(monkeypatch):
     FakeTranscription.fail_with = None
     FakeTranscription.block_until = None
+    FakeTranscription.started = None
     monkeypatch.setattr(
         TranscriptionRegistry,
         "get",
@@ -536,6 +540,7 @@ def test_cancel_mid_transcription(fakes, media_file, tmp_path):
     import threading
 
     FakeTranscription.block_until = threading.Event()
+    FakeTranscription.started = threading.Event()
     cancel_event = threading.Event()
     config = PipelineConfig(
         input_media=media_file, output_subtitle=str(tmp_path / "c.srt")
@@ -548,7 +553,7 @@ def test_cancel_mid_transcription(fakes, media_file, tmp_path):
         )
     )
     thread.start()
-    time.sleep(0.1)
+    assert FakeTranscription.started.wait(timeout=5)
     cancel_event.set()
     FakeTranscription.block_until.set()
     thread.join(timeout=10)
