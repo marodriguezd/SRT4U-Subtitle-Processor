@@ -452,7 +452,8 @@ project, not an external extra (provenance and pins:
 `skills/PROVENANCE.md`). Apply it as standing practice, continuously:
 
 - Python and uv work: `uv-package-manager`, `python-code-style`,
-  `python-anti-patterns`, `python-error-handling`.
+  `python-anti-patterns`, `python-error-handling`,
+  `python-type-safety`.
 - Tests: `python-testing-patterns` for the pytest suite in general,
   `pyqt-testing` for Qt-specific patterns. This repo's application
   fixture is the house `qapp` fixture in the root `conftest.py`
