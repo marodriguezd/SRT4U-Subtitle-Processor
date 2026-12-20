@@ -69,6 +69,37 @@ files = "application"
 module = ["faster_whisper", "faster_whisper.*", "ctranslate2", "ctranslate2.*"]
 ignore_missing_imports = true
 
+# Locked modules: fully annotated and at zero errors. The strict flags
+# below keep them there; tools/typecheck.py fails if any of them
+# regresses. Piece 3 of the adoption extends this list module by module.
+[[tool.mypy.overrides]]
+module = [
+    "application",
+    "application.api",
+    "application.api.deps",
+    "application.api.routes",
+    "application.api.routes.analyze",
+    "application.api.routes.health",
+    "application.api.routes.history",
+    "application.api.routes.pipeline",
+    "application.api.routes.qa",
+    "application.api.routes.transcribe",
+    "application.api.schemas",
+    "application.platform_utils",
+    "application.services",
+    "application.services.atomic_write",
+    "application.services.timestamps",
+    "application.services.transcription_models",
+    "application.ui",
+    "application.ui.icons",
+    "application.version",
+]
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+
 [tool.coverage.run]
 source = ["application"]
 branch = true
