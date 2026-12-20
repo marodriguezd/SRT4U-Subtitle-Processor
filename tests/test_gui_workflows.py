@@ -8,10 +8,10 @@ the duration of one test.
 """
 
 import threading
-import time
 from pathlib import Path
 
 import pytest
+from _waits import _pump_until, _wait_for_batch
 
 from application.services.history_store import HistoryStore
 from application.services.subtitle_service import SubtitleCancelledError, SubtitleItem
@@ -82,25 +82,6 @@ def infos(monkeypatch):
         lambda *args, **kwargs: shown.append(args[1:]),
     )
     return shown
-
-
-def _pump_until(qapp, predicate, timeout=WAIT):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        qapp.processEvents()
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return False
-
-
-def _wait_for_batch(window, qapp):
-    """Wait for the batch worker: pump queued signals, then join the thread."""
-    worker = getattr(window, "batch_worker", None)
-    assert worker is not None, "batch worker was not started"
-    assert _pump_until(qapp, lambda: not window._batch_running), "batch timed out"
-    assert worker.wait(int(WAIT * 1000))
-    qapp.processEvents()
 
 
 def test_navigation_switches_every_page_and_returns_home(window):

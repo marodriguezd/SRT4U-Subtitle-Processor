@@ -1,11 +1,9 @@
 import json
-import time
 
 import pytest
-from fastapi.testclient import TestClient
+from _waits import _wait_job
 
 from application.api.app import create_app
-from application.api.jobs import JobManager
 from application.services.history_store import HistoryStore  # noqa: F401
 from application.services.translation_providers import (
     ProviderRegistry,
@@ -36,31 +34,12 @@ def mock_provider(monkeypatch):
     )
 
 
-@pytest.fixture
-def client():
-    app = create_app(job_manager=JobManager(max_workers=2))
-    with TestClient(app) as test_client:
-        yield test_client
-
-
 def _upload(
     client, path="/api/v1/analyze", content=SAMPLE_SRT, filename="in.srt", **data
 ):
     return client.post(
         path, files={"file": (filename, content, "text/plain")}, data=data
     )
-
-
-def _wait_job(client, job_id, timeout=15.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        response = client.get(f"/api/v1/jobs/{job_id}")
-        assert response.status_code == 200
-        job = response.json()
-        if job["status"] in {"completed", "failed", "cancelled"}:
-            return job
-        time.sleep(0.05)
-    raise TimeoutError(f"job {job_id} did not finish")
 
 
 def test_health_and_openapi(client):

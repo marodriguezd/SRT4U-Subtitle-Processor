@@ -11,9 +11,9 @@ Tests cover:
 
 import os
 import threading
-import time
 
 import pytest
+from _waits import _wait_for_batch
 from PyQt6.QtWidgets import QTableWidgetItem
 
 from application.services.atomic_write import atomic_write_text
@@ -210,21 +210,6 @@ def test_batch_processing_isolates_failures_and_missing_files(qapp, tmp_path):
 
     # Row 2 (empty file) must complete safely (0 cues processed)
     assert win.batch_table.item(2, 3).text() == t("batch.status_completed")
-
-
-def _wait_for_batch(window, qapp, timeout=15.0):
-    """Batch work runs on a QThread (A-4): await it deterministically."""
-    worker = getattr(window, "batch_worker", None)
-    assert worker is not None, "batch worker was not started"
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        qapp.processEvents()
-        if not window._batch_running:
-            break
-        time.sleep(0.01)
-    assert not window._batch_running, "batch timed out"
-    assert worker.wait(int(timeout * 1000))
-    qapp.processEvents()
 
 
 def test_batch_processing_cooperative_cancellation(qapp, tmp_path):
