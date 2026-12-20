@@ -65,6 +65,7 @@ LOCKED_MODULES = (
     "application.ui.icons",
     "application.ui.message_boxes",
     "application.ui.styles",
+    "application.ui.main_window",
     "application.ui.widgets",
     "application.version",
 )
