@@ -39,6 +39,8 @@ LOCKED_MODULES = (
     "application.platform_utils",
     "application.services",
     "application.services.atomic_write",
+    "application.services.history_store",
+    "application.services.i18n_service",
     "application.logging_setup",
     "application.services.ass_utils",
     "application.services.config_service",

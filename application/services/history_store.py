@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, cast
 
 from ..logging_setup import get_logger
 
@@ -117,7 +117,7 @@ class HistoryError(Exception):
     """Raised for history-store failures; never carries secrets."""
 
 
-def _split_statements(ddl: str):
+def _split_statements(ddl: str) -> Iterator[str]:
     """Split a migration script into individual statements.
 
     ``executescript`` cannot be used inside an explicit transaction because it
@@ -159,7 +159,7 @@ def default_db_path() -> str:
 class HistoryStore:
     """Single-connection repository over the local history database."""
 
-    def __init__(self, path: Optional[str] = None):
+    def __init__(self, path: Optional[str] = None) -> None:
         self.path = path or default_db_path()
         # Harden only the application-managed location; a custom path
         # (constructor or ``SRT4U_HISTORY_DB``) keeps the umask the user chose.
@@ -275,7 +275,7 @@ class HistoryStore:
             f"VALUES ({', '.join('?' for _ in columns)})",
             [values[key] for key in columns],
         )
-        return int(cursor.lastrowid)
+        return cast(int, cursor.lastrowid)
 
     def record_qa_findings(
         self, run_id: int, findings: List[Any], limit: int = 500
@@ -467,7 +467,7 @@ class HistoryStore:
                         f"VALUES ({', '.join('?' for _ in columns)})",
                         [values[key] for key in columns],
                     )
-                    ids.append(int(cursor.lastrowid))
+                    ids.append(cast(int, cursor.lastrowid))
         except sqlite3.DatabaseError as exc:
             raise HistoryError(f"cannot record benchmark: {exc}") from exc
         return ids
