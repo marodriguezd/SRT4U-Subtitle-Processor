@@ -21,6 +21,7 @@ import sys
 # change together in the same PR whenever a module is locked.
 LOCKED_MODULES = (
     "application",
+    "application.cli",
     "application.api",
     "application.api.app",
     "application.api.jobs",

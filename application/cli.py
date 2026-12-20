@@ -7,10 +7,12 @@ import ipaddress
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple, cast
 
 from .services.atomic_write import atomic_write_text
 from .services.history_store import record_result_safely, record_safely
+from .services.subtitle_analytics import SubtitleAnalytics
+from .services.subtitle_qa import QAReport
 from .services.subtitle_service import SubtitleService
 from .services.translation_providers import ProviderRegistry
 from .version import APP_VERSION
@@ -541,7 +543,7 @@ def _format_for(
 ) -> str:
     selected = options.get("target_format")
     if selected:
-        return selected
+        return cast(str, selected)
     if output_file and output_file.suffix:
         output_suffix = output_file.suffix.lower().lstrip(".")
         if output_suffix in {"srt", "vtt", "ass", "ssa", "txt"}:
@@ -579,6 +581,8 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     ):
         parser.error("the output file cannot overwrite the input file")
     if batch_mode:
+        if output_directory is None:
+            parser.error("the output of a batch must be a directory")
         if output_directory.exists() and not output_directory.is_dir():
             parser.error("the output of a batch must be a directory")
         batch_destinations = []
@@ -605,6 +609,8 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     translation_failures = 0
     for source in sources:
         if batch_mode:
+            if output_directory is None:
+                parser.error("the output of a batch must be a directory")
             destination = output_directory / relative_paths[source]
             selected_format = _format_for(source, options, None)
             if options.get("target_format"):
@@ -701,7 +707,9 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     return 1 if failed or translation_failures else 0
 
 
-def _analysis_payload(command: str, analytics, qa_report) -> Dict[str, Any]:
+def _analysis_payload(
+    command: str, analytics: SubtitleAnalytics, qa_report: QAReport
+) -> Dict[str, Any]:
     if command == "qa":
         return qa_report.to_dict()
     return {"analytics": analytics.to_dict(), "qa": qa_report.to_dict()}
@@ -796,7 +804,9 @@ def _run_analysis(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     payload = (
         qa_report.to_dict()
         if args.command == "qa"
-        else _analysis_payload(args.command, analytics, qa_report)
+        else _analysis_payload(
+            args.command, cast(SubtitleAnalytics, analytics), qa_report
+        )
     )
     export_format = args.format
     if args.csv:
@@ -1211,7 +1221,7 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
 
 def _run_serve(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     try:
-        import uvicorn  # type: ignore[import-not-found]
+        import uvicorn
     except ImportError:
         print(
             "ERROR: the API requires the 'api' extra (python -m pip install '.[api]')",
