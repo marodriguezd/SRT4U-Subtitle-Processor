@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from fastapi.testclient import TestClient  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PyQt6.QtWidgets import QMessageBox  # noqa: E402
 
 from application.api.app import create_app  # noqa: E402
 from application.api.jobs import JobManager  # noqa: E402
@@ -54,14 +54,6 @@ def _silence_message_boxes(monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: ok)
     monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: ok)
     monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: ok)
-
-
-@pytest.fixture(scope="session")
-def qapp():
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication(sys.argv)
-    return app
 
 
 @pytest.fixture
