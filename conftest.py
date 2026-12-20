@@ -6,8 +6,11 @@ import pytest
 # Ensure project root directory is in sys.path for test imports
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
+from fastapi.testclient import TestClient  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
+from application.api.app import create_app  # noqa: E402
+from application.api.jobs import JobManager  # noqa: E402
 from application.services.config_service import ConfigService  # noqa: E402
 from application.ui.message_boxes import ThemedMessageBox  # noqa: E402
 
@@ -59,3 +62,10 @@ def qapp():
     if app is None:
         app = QApplication(sys.argv)
     return app
+
+
+@pytest.fixture
+def client():
+    app = create_app(job_manager=JobManager(max_workers=2))
+    with TestClient(app) as test_client:
+        yield test_client

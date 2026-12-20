@@ -6,35 +6,13 @@
   path recorded by the local front-ends.
 """
 
-import time
+from _waits import _wait_job
 
-import pytest
-from fastapi.testclient import TestClient
-
-from application.api.app import create_app
 from application.api.deps import public_stage_error
-from application.api.jobs import JobManager
 from application.services.history_store import HistoryStore
 from application.services.media_pipeline import PipelineResult
 
 SECRET_DIR = "/srv/srt4u-private/tmp-jobs"
-
-
-@pytest.fixture
-def client():
-    app = create_app(job_manager=JobManager(max_workers=2))
-    with TestClient(app) as test_client:
-        yield test_client
-
-
-def _wait_job(client, job_id, timeout=15.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = client.get(f"/api/v1/jobs/{job_id}").json()
-        if job["status"] in {"completed", "failed", "cancelled"}:
-            return job
-        time.sleep(0.05)
-    raise TimeoutError(job_id)
 
 
 def test_public_stage_error_maps_categories_only():

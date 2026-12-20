@@ -17,6 +17,7 @@ import threading
 import time
 
 import pytest
+from _waits import _wait_job
 from PyQt6.QtCore import QCoreApplication
 
 from application.services import ass_utils
@@ -86,18 +87,6 @@ def _upload(
     return client.post(
         path, files={"file": (filename, content, "text/plain")}, data=data
     )
-
-
-def _wait_job(client, job_id, timeout=15.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        response = client.get(f"/api/v1/jobs/{job_id}")
-        assert response.status_code == 200
-        job = response.json()
-        if job["status"] in {"completed", "failed", "cancelled"}:
-            return job
-        time.sleep(0.05)
-    raise TimeoutError(f"job {job_id} did not finish")
 
 
 def _ffmpeg():

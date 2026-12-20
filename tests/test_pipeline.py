@@ -6,6 +6,7 @@ import threading
 import time
 
 import pytest
+from _waits import _wait_job
 from fastapi.testclient import TestClient
 
 from application.api.app import create_app
@@ -690,16 +691,6 @@ def test_cli_pipeline_stats_json_and_failure(fakes, tmp_path, capsys):
     with pytest.raises(SystemExit) as exc_info:
         cli.main(["pipeline", str(bad), "--no-history"])
     assert exc_info.value.code == 2
-
-
-def _wait_job(client, job_id, timeout=15.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = client.get(f"/api/v1/jobs/{job_id}").json()
-        if job["status"] in {"completed", "failed", "cancelled"}:
-            return job
-        time.sleep(0.05)
-    raise TimeoutError(job_id)
 
 
 def test_api_pipeline_job(fakes, api_client):
