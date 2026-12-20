@@ -1,6 +1,6 @@
 """Job inspection endpoints for translate/process background work."""
 
-from typing import List
+from typing import List, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -11,7 +11,7 @@ router = APIRouter(tags=["jobs"])
 
 
 def _jobs_from(request: Request) -> JobManager:
-    return request.app.state.jobs
+    return cast(JobManager, request.app.state.jobs)
 
 
 def _public(job: dict) -> dict:
@@ -87,7 +87,7 @@ def cancel_job(job_id: str, request: Request) -> JobStatusResponse:
             job_id=job_id,
             operation=job["operation"],
             status="cancelled",
-            created_at=job.get("created_at"),
+            created_at=cast(str, job["created_at"]),
             finished_at=job.get("finished_at"),
             error=None,
             result=None,

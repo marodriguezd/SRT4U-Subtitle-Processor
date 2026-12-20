@@ -9,6 +9,7 @@ from ..deps import open_history
 from ..schemas import (
     BenchmarkDetailResponse,
     BenchmarkListResponse,
+    BenchmarkRunModel,
     BenchmarkSummaryModel,
 )
 
@@ -62,27 +63,29 @@ def get_benchmark(benchmark_id: str) -> BenchmarkDetailResponse:
     return BenchmarkDetailResponse(
         benchmark_id=benchmark_id,
         runs=[
-            {
-                key: row.get(key)
-                for key in (
-                    "provider",
-                    "requested_provider",
-                    "model",
-                    "run_index",
-                    "timestamp",
-                    "number_of_cues",
-                    "duration_ms",
-                    "success",
-                    "error_type",
-                    "retry_count",
-                    "fallback_used",
-                    "providers_used",
-                    "input_tokens",
-                    "output_tokens",
-                    "total_tokens",
-                    "estimated_cost",
-                )
-            }
+            BenchmarkRunModel(
+                **{
+                    key: row.get(key)
+                    for key in (
+                        "provider",
+                        "requested_provider",
+                        "model",
+                        "run_index",
+                        "timestamp",
+                        "number_of_cues",
+                        "duration_ms",
+                        "success",
+                        "error_type",
+                        "retry_count",
+                        "fallback_used",
+                        "providers_used",
+                        "input_tokens",
+                        "output_tokens",
+                        "total_tokens",
+                        "estimated_cost",
+                    )
+                }
+            )
             for row in rows
         ],
     )
