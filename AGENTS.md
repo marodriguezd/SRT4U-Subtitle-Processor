@@ -458,10 +458,11 @@ project, not an external extra (provenance and pins:
   `python-anti-patterns`, `python-error-handling`,
   `python-type-safety`.
 - Tests: `python-testing-patterns` for the pytest suite in general,
-  `pyqt-testing` for Qt-specific patterns. This repo's application
-  fixture is the house `qapp` fixture in the root `conftest.py`
-  (§11); where the skill assumes pytest-qt's `qtbot`, the house
-  fixture wins until the maintainer adopts pytest-qt.
+  `pyqt-testing` for Qt-specific patterns. The maintainer adopted
+  pytest-qt on 2026-12-20: the plugin's session `qapp` and its
+  `qtbot` are the standard, widget constructions are registered with
+  `qtbot.addWidget`, and the former house `qapp` fixture in the root
+  `conftest.py` is retired.
 - PyQt6 interface work: the `pyqt` hub and its sub-skills —
   `pyqt-core`, `pyqt-widgets`, `pyqt-dialogs`, `pyqt-styling`,
   `pyqt-threading`, `pyqt-multimedia`. Theming stays governed by
