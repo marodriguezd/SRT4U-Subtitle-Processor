@@ -14,12 +14,13 @@ from application.ui.widgets import (
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
 
 
-def test_player_icon_only_controls_are_named(qapp):
+def test_player_icon_only_controls_are_named(qtbot, qapp):
     """Play/mute/sliders must expose tooltip + accessibleName (a11y)."""
     from application.services.i18n_service import t
     from application.ui.widgets import VideoPreviewPlayer
 
     player = VideoPreviewPlayer()
+    qtbot.addWidget(player)
     for control in (
         player.play_btn,
         player.btn_mute,
@@ -34,35 +35,40 @@ def test_player_icon_only_controls_are_named(qapp):
     assert player.play_btn.accessibleName() == t("preview.play_tooltip")
 
 
-def test_player_controls_are_named_before_any_language_change(qapp):
+def test_player_controls_are_named_before_any_language_change(qtbot, qapp):
     """Controls are named at construction, not only after `retranslate()`."""
     from application.services.i18n_service import t
     from application.ui.widgets import VideoPreviewPlayer
 
     player = VideoPreviewPlayer()
+    qtbot.addWidget(player)
     assert player.btn_load_video.accessibleName() == t("preview.btn_load_video")
     assert player.time_slider.accessibleName() == t("preview.seek_tooltip")
     assert player.vol_slider.accessibleName() == t("preview.volume_tooltip")
 
 
-def test_ui_components(qapp):
+def test_ui_components(qtbot, qapp):
     toggle = ModernToggle(checked=False)
+    qtbot.addWidget(toggle)
     assert not toggle.isChecked()
     toggle.setChecked(True)
     assert toggle.isChecked()
 
     circle = CircularProgress()
+    qtbot.addWidget(circle)
     circle.set_progress(0.75)
     assert circle.progress == 0.75
 
     drop = DropZone()
+    qtbot.addWidget(drop)
     path = os.path.join(FIXTURES_DIR, "sample.srt")
     drop.set_file(path)
     assert drop.current_subtitle_path == path
 
 
-def test_main_window_flow(qapp, tmp_path):
+def test_main_window_flow(qtbot, qapp, tmp_path):
     win = MainWindow()
+    qtbot.addWidget(win)
     assert win.stack.count() == 11
 
     win._switch_page(0)
@@ -111,7 +117,7 @@ def test_batch_processing_logic(tmp_path):
         assert len(res.output_content) > 0
 
 
-def test_subtitle_card_and_diff_viewer(qapp):
+def test_subtitle_card_and_diff_viewer(qtbot, qapp):
     orig = [
         SubtitleItem(index=1, start_ms=1000, end_ms=3000, text="Hello world"),
         SubtitleItem(index=2, start_ms=4000, end_ms=7000, text="How are you?"),
@@ -122,6 +128,7 @@ def test_subtitle_card_and_diff_viewer(qapp):
     ]
 
     viewer = SubtitleDiffViewer()
+    qtbot.addWidget(viewer)
     viewer.show()
     viewer.load_subtitles(orig, proc)
     assert len(viewer.cards) == 2
@@ -156,7 +163,7 @@ def test_subtitle_card_and_diff_viewer(qapp):
     assert viewer.get_processed_subtitles()[0].text == "Hola universo"
 
 
-def test_highlight_matches_first_cue_even_with_overlaps(qapp):
+def test_highlight_matches_first_cue_even_with_overlaps(qtbot, qapp):
     """A4: the cached fast path must not change which cue wins.
 
     The reference is the original rule: the first cue in list order whose
@@ -169,6 +176,7 @@ def test_highlight_matches_first_cue_even_with_overlaps(qapp):
         SubtitleItem(index=4, start_ms=9500, end_ms=9900, text="tail"),
     ]
     viewer = SubtitleDiffViewer()
+    qtbot.addWidget(viewer)
     viewer.show()
     viewer.load_subtitles(cues, list(cues))
 
@@ -186,9 +194,10 @@ def test_highlight_matches_first_cue_even_with_overlaps(qapp):
         assert viewer.active_card is expected, pos
 
 
-def test_preview_search_updates_counter_before_relayout(qapp):
+def test_preview_search_updates_counter_before_relayout(qtbot, qapp):
     """A3: the counter is immediate; the visibility pass is debounced."""
     win = MainWindow()
+    qtbot.addWidget(win)
     win.i18n.set_language("es", save_to_config=False)
     items = [
         SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hola mundo"),
@@ -210,8 +219,9 @@ def test_preview_search_updates_counter_before_relayout(qapp):
     win.close()
 
 
-def test_preview_page_studio_integration(qapp):
+def test_preview_page_studio_integration(qtbot, qapp):
     win = MainWindow()
+    qtbot.addWidget(win)
     win._switch_page(1)  # Preview / Studio page
     assert win.stack.currentIndex() == 1
     assert win.video_player is not None
@@ -233,7 +243,7 @@ def test_preview_page_studio_integration(qapp):
     assert "Total:" in win.lbl_preview_sub_counter.text()
 
 
-def test_diff_viewer_materializes_only_the_visible_window(qapp):
+def test_diff_viewer_materializes_only_the_visible_window(qtbot, qapp):
     """B5: a long file must not build one widget tree per cue up front."""
     cues = [
         SubtitleItem(
@@ -245,6 +255,7 @@ def test_diff_viewer_materializes_only_the_visible_window(qapp):
         for position in range(600)
     ]
     viewer = SubtitleDiffViewer()
+    qtbot.addWidget(viewer)
     viewer.resize(900, 600)
     viewer.show()
     viewer.load_subtitles(cues, list(cues))

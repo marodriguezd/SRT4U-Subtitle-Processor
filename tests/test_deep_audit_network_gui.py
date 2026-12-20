@@ -424,11 +424,12 @@ def test_main_window_has_a_close_event():
     assert callable(MainWindow.closeEvent)
 
 
-def test_close_event_waits_for_workers_and_refuses_to_kill_them(qapp, tmp_path):
+def test_close_event_waits_for_workers_and_refuses_to_kill_them(qtbot, qapp, tmp_path):
     """M11: a worker that will not stop must defer the close, not be terminated."""
     from application.ui.main_window import MainWindow
 
     window = MainWindow()
+    qtbot.addWidget(window)
     started = threading.Event()
     release = threading.Event()
 
@@ -467,10 +468,11 @@ def test_close_event_waits_for_workers_and_refuses_to_kill_them(qapp, tmp_path):
     window.deleteLater()
 
 
-def test_close_event_accepts_immediately_when_nothing_runs(qapp):
+def test_close_event_accepts_immediately_when_nothing_runs(qtbot, qapp):
     from application.ui.main_window import MainWindow
 
     window = MainWindow()
+    qtbot.addWidget(window)
     window.worker = None
 
     class Event:

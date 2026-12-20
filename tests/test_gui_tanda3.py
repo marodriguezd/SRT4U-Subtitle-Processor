@@ -52,11 +52,12 @@ class _FakeBurnWorker:
         self.cancel_calls += 1
 
 
-def test_burn_modal_cannot_close_while_worker_runs(qapp, monkeypatch):
+def test_burn_modal_cannot_close_while_worker_runs(qtbot, qapp, monkeypatch):
     monkeypatch.setattr(
         BurnInProgressModal, "_start_worker", lambda self, *a, **k: None
     )
     modal = BurnInProgressModal("video.mp4", "out.mp4", [], BurnInOptions())
+    qtbot.addWidget(modal)
     worker = _FakeBurnWorker()
     modal.worker = worker
     modal.show()
@@ -87,10 +88,11 @@ class _StubBatchWorker(QThread):
         pass
 
 
-def test_batch_cancel_button_and_stale_flag(qapp, monkeypatch, tmp_path):
+def test_batch_cancel_button_and_stale_flag(qtbot, qapp, monkeypatch, tmp_path):
     _StubBatchWorker.instances = []
     monkeypatch.setattr(main_window_module, "BatchWorker", _StubBatchWorker)
     window = MainWindow()
+    qtbot.addWidget(window)
     subtitle = tmp_path / "a.srt"
     subtitle.write_text("1\n00:00:01,000 --> 00:00:02,000\nHi\n", encoding="utf-8")
     window.batch_table.setRowCount(1)
@@ -130,10 +132,11 @@ class _StubProcessWorker(QThread):
         pass
 
 
-def test_fast_clean_uses_the_progress_modal(qapp, monkeypatch, tmp_path):
+def test_fast_clean_uses_the_progress_modal(qtbot, qapp, monkeypatch, tmp_path):
     _StubProcessWorker.instances = []
     monkeypatch.setattr(main_window_module, "ProcessWorker", _StubProcessWorker)
     window = MainWindow()
+    qtbot.addWidget(window)
     subtitle = tmp_path / "a.srt"
     subtitle.write_text("1\n00:00:01,000 --> 00:00:02,000\nHi\n", encoding="utf-8")
     window.current_subtitle_path = str(subtitle)
@@ -147,8 +150,9 @@ def test_fast_clean_uses_the_progress_modal(qapp, monkeypatch, tmp_path):
     assert window.modal is None
 
 
-def test_fast_clean_missing_file_warns_without_modal(qapp, tmp_path):
+def test_fast_clean_missing_file_warns_without_modal(qtbot, qapp, tmp_path):
     window = MainWindow()
+    qtbot.addWidget(window)
     window.current_subtitle_path = str(tmp_path / "gone.srt")
     window._start_fast_clean()
     assert getattr(window, "modal", None) is None
@@ -174,8 +178,9 @@ class _FakeModal:
         self.deleted = True
 
 
-def test_terminal_handlers_release_their_modals(qapp):
+def test_terminal_handlers_release_their_modals(qtbot, qapp):
     window = MainWindow()
+    qtbot.addWidget(window)
 
     transcribe_modal = _FakeModal()
     window.transcribe_modal = transcribe_modal
