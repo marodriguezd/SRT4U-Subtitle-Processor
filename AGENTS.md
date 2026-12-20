@@ -354,8 +354,9 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
   `.github/workflows/integration.yml`.
 - Ruff is the only linter/formatter: families `F`, `E7`, `E9`, `B`, `C4`,
   `RET`, `I` from `ruff.toml` at target `py314`, run by Gauntlet steps 1–2
-  over the repository root (`docs/` and `notebooks/` are excluded there:
-  documentation and notebooks are not lint targets). Families measured
+  over the repository root (`docs/`, `notebooks/` and `skills/` are
+  excluded there: documentation, notebooks and the vendored skill set
+  are not lint targets). Families measured
   and rejected on 2026-12-11 (counts in `ruff.toml`): `UP`, `SIM`, `N`,
   `PLR` — revisit one family per dedicated PR. (`I` was adopted on
   2026-12-12 by its dedicated PR: 43 hits, all auto-fixed.)

@@ -14,10 +14,13 @@
 # family per dedicated PR.
 target-version = "py314"
 
-# Product documentation and the analysis notebook are not lint or format
-# targets: CI has always scoped Ruff to the code paths, and the Gauntlet's
-# repository-root invocation must mean the same thing.
-extend-exclude = ["docs", "notebooks"]
+# Product documentation, the analysis notebook and the vendored skill
+# set are not lint or format targets: CI has always scoped Ruff to the
+# code paths, and the Gauntlet's repository-root invocation must mean
+# the same thing. The skills stay byte-identical to their upstreams
+# (skills/PROVENANCE.md), so their Markdown code examples are out of
+# scope too.
+extend-exclude = ["docs", "notebooks", "skills"]
 
 [lint]
 select = ["F", "E7", "E9", "B", "C4", "RET", "I"]
