@@ -40,7 +40,7 @@ class QARules:
     min_duration_ms: int = 1000
     max_duration_ms: int = 7000
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if (
             isinstance(self.max_cps, bool)
             or not isinstance(self.max_cps, (int, float))
@@ -89,7 +89,7 @@ class QAFinding:
     message: str
     metadata: Dict[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.severity not in {"error", "warning", "info"}:
             raise ValueError("severity must be error, warning or info")
 
@@ -148,7 +148,12 @@ class SubtitleQARule(ABC):
 
 
 class _CueIndexRule(SubtitleQARule):
-    def validate(self, items, rules, findings):
+    def validate(
+        self,
+        items: Sequence["SubtitleItem"],
+        rules: QARules,
+        findings: List[QAFinding],
+    ) -> None:
         first_by_index: Dict[int, int] = {}
         for position, item in enumerate(items):
             index = item.index
@@ -180,7 +185,12 @@ class _CueIndexRule(SubtitleQARule):
 class _TimingRule(SubtitleQARule):
     """Check intervals and find overlapping cues in O(n log n) time."""
 
-    def validate(self, items, rules, findings):
+    def validate(
+        self,
+        items: Sequence["SubtitleItem"],
+        rules: QARules,
+        findings: List[QAFinding],
+    ) -> None:
         active_heap: List[Tuple[int, int]] = []
         active_positions: Set[int] = set()
         overlap_partners: Dict[int, int] = {}
@@ -227,7 +237,12 @@ class _TimingRule(SubtitleQARule):
 
 
 class _CueOrderRule(SubtitleQARule):
-    def validate(self, items, rules, findings):
+    def validate(
+        self,
+        items: Sequence["SubtitleItem"],
+        rules: QARules,
+        findings: List[QAFinding],
+    ) -> None:
         previous_valid = None
         for item in items:
             if item.start_ms < 0 or item.end_ms <= item.start_ms:
@@ -251,7 +266,12 @@ class _CueOrderRule(SubtitleQARule):
 class _ContentRule(SubtitleQARule):
     """Check text shape, duplicates, duration, and reading speed in one pass."""
 
-    def validate(self, items, rules, findings):
+    def validate(
+        self,
+        items: Sequence["SubtitleItem"],
+        rules: QARules,
+        findings: List[QAFinding],
+    ) -> None:
         first_by_text: Dict[str, int] = {}
         for item in items:
             visible = SubtitleQA.visible_text(item.text)
@@ -352,9 +372,14 @@ class _ContentRule(SubtitleQARule):
 
 
 class _FormattingRule(SubtitleQARule):
-    def validate(self, items, rules, findings):
+    def validate(
+        self,
+        items: Sequence["SubtitleItem"],
+        rules: QARules,
+        findings: List[QAFinding],
+    ) -> None:
         for item in items:
-            stack = []
+            stack: List[str] = []
             for match in SubtitleQA._HTML_TAG.finditer(item.text):
                 closing, tag_name, self_closing = match.groups()
                 tag_name = tag_name.casefold()
@@ -454,7 +479,7 @@ class SubtitleQA:
         self,
         rules: Optional[QARules] = None,
         rule_set: Optional[Iterable[SubtitleQARule]] = None,
-    ):
+    ) -> None:
         self.rules = rules or QARules()
         self.rule_set = tuple(rule_set if rule_set is not None else self.DEFAULT_RULES)
         if any(not isinstance(rule, SubtitleQARule) for rule in self.rule_set):
@@ -508,7 +533,12 @@ class SubtitleQA:
         """Remove common HTML/ASS formatting tags from readability calculations."""
         return cls._FORMATTING_TAG.sub("", text)
 
-    def _validate_formatting_tags(self, reference_items, translated_items, findings):
+    def _validate_formatting_tags(
+        self,
+        reference_items: Sequence["SubtitleItem"],
+        translated_items: Sequence["SubtitleItem"],
+        findings: List[QAFinding],
+    ) -> None:
         translated_by_index = {item.index: item for item in translated_items}
         for original in reference_items:
             expected = self._formatting_tags(original.text)
@@ -531,13 +561,25 @@ class SubtitleQA:
     def _formatting_tags(text: str) -> List[str]:
         return SubtitleQA._FORMATTING_TAG.findall(text)
 
-    def _validate_source(self, content, file_format, findings, parsed_items):
+    def _validate_source(
+        self,
+        content: str,
+        file_format: str,
+        findings: List[QAFinding],
+        parsed_items: Sequence["SubtitleItem"],
+    ) -> None:
         if file_format in {"srt", "vtt"}:
             self._validate_timed_blocks(content, file_format, findings, parsed_items)
         elif file_format in {"ass", "ssa"}:
             self._validate_ass_source(content, findings)
 
-    def _validate_timed_blocks(self, content, file_format, findings, parsed_items):
+    def _validate_timed_blocks(
+        self,
+        content: str,
+        file_format: str,
+        findings: List[QAFinding],
+        parsed_items: Sequence["SubtitleItem"],
+    ) -> None:
         if file_format == "vtt" and not re.match(
             r"^WEBVTT(?:\s|$)",
             content.lstrip("\ufeff \t\r\n"),
@@ -695,7 +737,9 @@ class SubtitleQA:
                 )
 
     @classmethod
-    def _timestamp_components_valid(cls, match, file_format):
+    def _timestamp_components_valid(
+        cls, match: re.Match[str], file_format: str
+    ) -> bool:
         """Validate a full-line timing match using the shared grammar (D4).
 
         The SRT/VTT regexes are built from the same component grammar the
@@ -711,7 +755,7 @@ class SubtitleQA:
         return start_ms is not None and end_ms is not None and end_ms > start_ms
 
     @classmethod
-    def _validate_ass_source(cls, content, findings):
+    def _validate_ass_source(cls, content: str, findings: List[QAFinding]) -> None:
         lowered = content.casefold()
         if "[events]" not in lowered or "[script info]" not in lowered:
             findings.append(
