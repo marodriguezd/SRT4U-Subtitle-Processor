@@ -316,7 +316,8 @@ class WhisperAvailabilityWorker(QThread):
         try:
             self.service.check_available("whisper")
             available = True
-        except Exception:
+        except Exception as exc:
+            logger.debug("Whisper availability check failed (%s)", type(exc).__name__)
             available = False
         self.availability.emit(available)
 
@@ -1334,7 +1335,10 @@ class MainWindow(QMainWindow):
             from ..services.transcription_whisper import WHISPER_MODELS
 
             models = ", ".join(WHISPER_MODELS)
-        except Exception:
+        except Exception as exc:
+            logger.debug(
+                "Could not read the Whisper model list (%s)", type(exc).__name__
+            )
             models = "tiny, base, small, medium, large-v3, turbo"
         if available:
             self.lbl_transcribe_avail.setText(
