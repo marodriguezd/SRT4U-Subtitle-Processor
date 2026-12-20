@@ -7,7 +7,8 @@ import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, Optional
+from http.client import HTTPMessage
+from typing import IO, Any, Callable, Dict, Iterable, Optional, Tuple
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -51,7 +52,15 @@ class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
     or move a path.
     """
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Optional[urllib.request.Request]:
         if _origin(req.full_url) != _origin(newurl):
             raise urllib.error.HTTPError(
                 req.full_url,
@@ -101,7 +110,7 @@ def _build_opener() -> urllib.request.OpenerDirector:
 _DEFAULT_OPENER = _build_opener()
 
 
-def _open(request, timeout: float):
+def _open(request: urllib.request.Request, timeout: float) -> Any:
     """Open ``request`` under the same-origin redirect policy.
 
     This is the single network seam for every provider, so tests and the
@@ -122,7 +131,7 @@ class TranslationProviderError(Exception):
     error_type = "unknown"
     retryable = False
 
-    def __init__(self, message: str, *, retry_count: int = 0):
+    def __init__(self, message: str, *, retry_count: int = 0) -> None:
         super().__init__(message)
         self.retry_count = retry_count
 
@@ -202,17 +211,24 @@ class ProviderResponse:
     total_tokens: Optional[int] = None
     estimated_cost: Optional[float] = None
 
-    def to_dict(self):
+    def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
 
 class ProviderRegistry:
     """Small extensible registry; aliases resolve to the same provider factory."""
 
-    _factories: Dict[str, Any] = {}
+    _factories: Dict[str, Callable[..., TranslationProvider]] = {}
 
     @classmethod
-    def register(cls, name: str, factory, *, aliases=(), replace: bool = False) -> None:
+    def register(
+        cls,
+        name: str,
+        factory: Callable[..., TranslationProvider],
+        *,
+        aliases: Iterable[str] = (),
+        replace: bool = False,
+    ) -> None:
         if not callable(factory):
             raise TypeError("provider factory must be callable")
         names = (name, *aliases)
@@ -225,7 +241,9 @@ class ProviderRegistry:
             cls._factories[value] = factory
 
     @classmethod
-    def get(cls, name: str, config_service: Optional[ConfigService] = None):
+    def get(
+        cls, name: str, config_service: Optional[ConfigService] = None
+    ) -> TranslationProvider:
         normalized = cls._normalize(name)
         try:
             factory = cls._factories[normalized]
@@ -239,7 +257,7 @@ class ProviderRegistry:
         return provider
 
     @classmethod
-    def names(cls):
+    def names(cls) -> Tuple[str, ...]:
         return tuple(sorted(cls._factories))
 
     @classmethod
@@ -260,10 +278,17 @@ class ProviderRegistry:
 class GoogleProvider(TranslationProvider):
     name = "google"
 
-    def __init__(self, config_service: Optional[ConfigService] = None):
+    def __init__(self, config_service: Optional[ConfigService] = None) -> None:
         self.config_service = config_service
 
-    def translate(self, text, source_language, target_language, *, context=None):
+    def translate(
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        *,
+        context: Optional[str] = None,
+    ) -> str:
         src = "auto" if source_language == "auto" else source_language
         tl = target_language.strip()
         if tl.lower() == "zh-cn":
@@ -297,8 +322,13 @@ class GoogleProvider(TranslationProvider):
             raise _normalize_error(exc, "Google Translate") from exc
 
     def translate_detailed(
-        self, text, source_language, target_language, *, context=None
-    ):
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        *,
+        context: Optional[str] = None,
+    ) -> ProviderResponse:
         return ProviderResponse(
             self.translate(text, source_language, target_language, context=context),
             model=None,
@@ -309,17 +339,29 @@ class DeepLProvider(TranslationProvider):
     name = "deepl"
     model = None
 
-    def __init__(self, config_service: Optional[ConfigService] = None):
+    def __init__(self, config_service: Optional[ConfigService] = None) -> None:
         self.config_service = config_service or ConfigService()
 
-    def translate(self, text, source_language, target_language, *, context=None):
+    def translate(
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        *,
+        context: Optional[str] = None,
+    ) -> str:
         return self.translate_detailed(
             text, source_language, target_language, context=context
         ).text
 
     def translate_detailed(
-        self, text, source_language, target_language, *, context=None
-    ):
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        *,
+        context: Optional[str] = None,
+    ) -> ProviderResponse:
         api_key = str(self.config_service.get("deepl_api_key", "")).strip()
         if not api_key:
             raise ProviderConfigurationError("DeepL API key is not configured")
@@ -378,7 +420,7 @@ class DeepLProvider(TranslationProvider):
 class OpenAICompatibleProvider(TranslationProvider):
     name = "openai"
 
-    def __init__(self, config_service: Optional[ConfigService] = None):
+    def __init__(self, config_service: Optional[ConfigService] = None) -> None:
         self.config_service = config_service or ConfigService()
         self.base_url = str(
             self.config_service.get("openai_base_url", "https://api.openai.com/v1")
@@ -396,7 +438,7 @@ class OpenAICompatibleProvider(TranslationProvider):
                 "for localhost, 127.0.0.0/8 or ::1"
             )
 
-    def _credentials(self):
+    def _credentials(self) -> str:
         api_key = str(self.config_service.get("openai_api_key", "")).strip()
         if not api_key and not self._local_endpoint:
             raise ProviderConfigurationError(
@@ -404,7 +446,7 @@ class OpenAICompatibleProvider(TranslationProvider):
             )
         return api_key
 
-    def _payload(self, text, target_language):
+    def _payload(self, text: str, target_language: str) -> Dict[str, Any]:
         # Preserve prompt structure and formatting instructions for compatibility.
         system_prompt = (
             "You are a professional subtitle translator. "
@@ -421,14 +463,26 @@ class OpenAICompatibleProvider(TranslationProvider):
             "temperature": 0.2,
         }
 
-    def translate(self, text, source_language, target_language, *, context=None):
+    def translate(
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        *,
+        context: Optional[str] = None,
+    ) -> str:
         return self.translate_detailed(
             text, source_language, target_language, context=context
         ).text
 
     def translate_detailed(
-        self, text, source_language, target_language, *, context=None
-    ):
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        *,
+        context: Optional[str] = None,
+    ) -> ProviderResponse:
         api_key = self._credentials()
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",
@@ -470,7 +524,7 @@ class OpenAICompatibleProvider(TranslationProvider):
             raise _normalize_error(exc, "endpoint compatible") from exc
 
 
-def _optional_int(value):
+def _optional_int(value: Any) -> Optional[int]:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 

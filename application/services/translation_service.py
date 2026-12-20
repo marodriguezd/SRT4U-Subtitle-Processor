@@ -50,7 +50,7 @@ class TranslationService:
         fallbacks: Optional[Dict[str, List[str]]] = None,
         max_retries: int = 0,
         retry_backoff: float = 0.0,
-    ):
+    ) -> None:
         self.config_service = config_service or ConfigService()
         if (
             isinstance(max_retries, bool)
@@ -298,10 +298,10 @@ class TranslationService:
         error_type = None
         error_message = None
         if not success:
-            error = last_error or ProviderConfigurationError(
+            final_error = last_error or ProviderConfigurationError(
                 f"could not resolve provider: {requested}"
             )
-            error_type = error.error_type
+            error_type = final_error.error_type
             error_message = None
             logger.warning(
                 "Translation failed: provider=%s model=%s error_type=%s",
@@ -366,14 +366,14 @@ class TranslationService:
     @staticmethod
     def _failure_result(
         *,
-        text,
-        provider,
-        source_language,
-        target_language,
-        started,
-        error,
-        requested_provider,
-    ):
+        text: str,
+        provider: str,
+        source_language: str,
+        target_language: str,
+        started: float,
+        error: TranslationProviderError,
+        requested_provider: str,
+    ) -> TranslationResult:
         # Invariant (docs/providers.md): ``error_message`` stays ``None`` on
         # every failure; the safe local detail lives only in the log below.
         logger.warning(

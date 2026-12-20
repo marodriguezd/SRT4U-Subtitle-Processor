@@ -47,6 +47,8 @@ LOCKED_MODULES = (
     "application.services.transcription_service",
     "application.services.translation_benchmark",
     "application.services.translation_models",
+    "application.services.translation_providers",
+    "application.services.translation_service",
     "application.services.timestamps",
     "application.services.transcription_models",
     "application.ui",
