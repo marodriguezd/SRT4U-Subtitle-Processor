@@ -36,8 +36,9 @@ def _clipped_texts(root):
 
 
 @pytest.fixture
-def main_window(qapp):
+def main_window(qtbot, qapp):
     window = MainWindow()
+    qtbot.addWidget(window)
     window.show()
     qapp.processEvents()
     return window
@@ -81,11 +82,12 @@ def test_main_window_has_no_clipped_text(main_window, lang, dark):
 @pytest.mark.parametrize("lang", LANGUAGES)
 @pytest.mark.parametrize("dark", [True, False])
 def test_settings_and_about_no_clipped_text_at_scaled_font(
-    qapp, scaled_app_font, lang, dark
+    qtbot, qapp, scaled_app_font, lang, dark
 ):
     """Settings and About never clip text with the enlarged system font."""
     get_i18n().set_language(lang, save_to_config=False)
     window = MainWindow()  # created after applying the font so it inherits it
+    qtbot.addWidget(window)
     window.show()
     qapp.processEvents()
     try:
@@ -107,11 +109,12 @@ def test_settings_and_about_no_clipped_text_at_scaled_font(
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_burn_in_dialog_fits_its_content(qapp, lang):
+def test_burn_in_dialog_fits_its_content(qtbot, qapp, lang):
     get_i18n().set_language(lang, save_to_config=False)
     items = [SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hello world")]
 
     dialog = BurnInDialog(video_path="/tmp/movie.mp4", subtitle_items=items)
+    qtbot.addWidget(dialog)
     try:
         dialog.show()
         qapp.processEvents()
@@ -124,12 +127,15 @@ def test_burn_in_dialog_fits_its_content(qapp, lang):
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_burn_in_dialog_fits_its_content_at_scaled_font(qapp, scaled_app_font, lang):
+def test_burn_in_dialog_fits_its_content_at_scaled_font(
+    qtbot, qapp, scaled_app_font, lang
+):
     """The burn-in dialog grows with the enlarged font without clipping text."""
     get_i18n().set_language(lang, save_to_config=False)
     items = [SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hello world")]
 
     dialog = BurnInDialog(video_path="/tmp/movie.mp4", subtitle_items=items)
+    qtbot.addWidget(dialog)
     try:
         hint = dialog.minimumSizeHint()
         assert dialog.width() >= hint.width(), (
@@ -149,11 +155,14 @@ def test_burn_in_dialog_fits_its_content_at_scaled_font(qapp, scaled_app_font, l
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_progress_modal_fits_its_content_at_scaled_font(qapp, scaled_app_font, lang):
+def test_progress_modal_fits_its_content_at_scaled_font(
+    qtbot, qapp, scaled_app_font, lang
+):
     """The progress modal never clips text with the enlarged font."""
     get_i18n().set_language(lang, save_to_config=False)
 
     modal = ProgressModal()
+    qtbot.addWidget(modal)
     try:
         modal.show()
         qapp.processEvents()
@@ -168,7 +177,7 @@ def test_progress_modal_fits_its_content_at_scaled_font(qapp, scaled_app_font, l
 
 @pytest.mark.parametrize("lang", LANGUAGES)
 def test_burn_in_progress_modal_fits_its_content_at_scaled_font(
-    qapp, scaled_app_font, monkeypatch, lang
+    qtbot, qapp, scaled_app_font, monkeypatch, lang
 ):
     """The burn-in progress modal grows with the enlarged font without clipping."""
     get_i18n().set_language(lang, save_to_config=False)
@@ -184,6 +193,7 @@ def test_burn_in_progress_modal_fits_its_content_at_scaled_font(
         subtitle_items=items,
         options=BurnInOptions(),
     )
+    qtbot.addWidget(modal)
     try:
         modal.show()
         qapp.processEvents()
@@ -219,7 +229,7 @@ def _assert_minimum_covers_hint(dialog, name: str, lang: str) -> None:
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
-def test_all_dialogs_minimum_size_covers_content(qapp, monkeypatch, lang):
+def test_all_dialogs_minimum_size_covers_content(qtbot, qapp, monkeypatch, lang):
     """
     Geometry invariant: every app dialog's declared minimum size never falls
     below its `minimumSizeHint` (real minimum content).
@@ -249,6 +259,8 @@ def test_all_dialogs_minimum_size_covers_content(qapp, monkeypatch, lang):
             ),
         ),
     ]
+    for _, dialog in dialogs:
+        qtbot.addWidget(dialog)
     try:
         for name, dialog in dialogs:
             _assert_minimum_covers_hint(dialog, name, lang)
