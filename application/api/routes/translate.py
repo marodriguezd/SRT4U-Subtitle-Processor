@@ -1,6 +1,6 @@
 """Translate/process endpoints: slow provider work runs as local jobs."""
 
-from typing import Annotated, Optional
+from typing import Annotated, Optional, cast
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
@@ -21,7 +21,13 @@ from ..deps import (
     validate_provider,
 )
 from ..jobs import JobError, JobManager
-from ..schemas import JobCreatedResponse, ProcessResultModel, TranslationResultModel
+from ..schemas import (
+    JobCreatedResponse,
+    ProcessResultModel,
+    ProcessStatsModel,
+    TranslationMetricsModel,
+    TranslationResultModel,
+)
 
 router = APIRouter(tags=["translate"])
 
@@ -32,7 +38,7 @@ _translate_note = (
 
 
 def _jobs_from(request: Request) -> JobManager:
-    return request.app.state.jobs
+    return cast(JobManager, request.app.state.jobs)
 
 
 def _stats_payload(stats: ProcessingStats) -> dict:
@@ -237,10 +243,10 @@ async def process(
             payload = ProcessResultModel(
                 output_content=result.output_content,
                 output_format=target_format or tmp_path.suffix.lstrip("."),
-                stats=_stats_payload(result.stats),
+                stats=ProcessStatsModel(**_stats_payload(result.stats)),
                 processed_items_count=result.stats.processed_items_count,
                 translation_metrics=(
-                    result.translation_metrics.to_dict()
+                    TranslationMetricsModel(**result.translation_metrics.to_dict())
                     if result.translation_metrics is not None
                     else None
                 ),

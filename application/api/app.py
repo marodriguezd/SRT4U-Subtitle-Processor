@@ -5,7 +5,9 @@ GUI, CLI and API share the same ``SubtitleService`` / ``TranslationService`` /
 imports FastAPI.
 """
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -37,7 +39,7 @@ def create_app(job_manager: JobManager | None = None) -> FastAPI:
     """Application factory (a fresh JobManager per app unless given)."""
 
     @asynccontextmanager
-    async def lifespan(application: FastAPI):
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         """Always release the job pool: it owns real worker threads."""
         try:
             yield
@@ -56,7 +58,7 @@ def create_app(job_manager: JobManager | None = None) -> FastAPI:
     app.state.jobs = job_manager if job_manager is not None else JobManager()
 
     @app.exception_handler(JobQueueFullError)
-    async def _queue_full(request: Request, exc: JobQueueFullError):  # noqa: ANN001, ANN202
+    async def _queue_full(request: Request, exc: JobQueueFullError) -> JSONResponse:  # noqa: ANN001, ANN202
         return JSONResponse(
             status_code=503,
             content={"detail": "job queue is full, please retry later"},
@@ -64,7 +66,7 @@ def create_app(job_manager: JobManager | None = None) -> FastAPI:
         )
 
     @app.exception_handler(Exception)
-    async def _unhandled(request: Request, exc: Exception):  # noqa: ANN001, ANN202
+    async def _unhandled(request: Request, exc: Exception) -> JSONResponse:  # noqa: ANN001, ANN202
         from .deps import logger as api_logger
 
         api_logger.error("Unhandled API error (%s)", type(exc).__name__)
@@ -93,7 +95,7 @@ def create_app(job_manager: JobManager | None = None) -> FastAPI:
         PipelineResultModel,
     )
 
-    def openapi_with_result_models():  # noqa: ANN202
+    def openapi_with_result_models() -> dict[str, Any]:  # noqa: ANN202
         schema = original_openapi()
         components = schema.setdefault("components", {}).setdefault("schemas", {})
         for model in job_result_models:
@@ -122,7 +124,7 @@ def create_app(job_manager: JobManager | None = None) -> FastAPI:
         }
         return schema
 
-    app.openapi = openapi_with_result_models
+    app.openapi = openapi_with_result_models  # type: ignore[method-assign]
     return app
 
 

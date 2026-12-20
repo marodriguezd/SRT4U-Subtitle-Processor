@@ -10,7 +10,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, cast
 
 from ..logging_setup import get_logger
 
@@ -49,7 +49,7 @@ class JobManager:
         max_jobs: int = DEFAULT_MAX_JOBS,
         max_queued_jobs: int = DEFAULT_MAX_QUEUED_JOBS,
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
-    ):
+    ) -> None:
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers), thread_name_prefix="srt4u-api-job"
         )
@@ -265,7 +265,7 @@ class JobManager:
             if job is None:
                 return None
             if job["status"] not in {"queued", "running"}:
-                return job["status"]
+                return cast(str, job["status"])
             job["cancel_requested"] = True
             if job["status"] == "queued":
                 job["status"] = "cancelled"
@@ -274,7 +274,7 @@ class JobManager:
                 job["result"] = None
                 drop_cb = self._on_drop_callbacks.pop(job_id, None)
                 self._prune_locked()
-            status = job["status"]
+            status: str = job["status"]
         if drop_cb is not None:
             try:
                 drop_cb()
