@@ -156,7 +156,7 @@ def test_nav_buttons_use_theme_aware_icons(qapp, dark):
     assert dominant_color(idle) == expected_idle
 
 
-def test_nav_icons_are_not_hardcoded_to_the_dark_defaults():
+def test_nav_icons_are_not_hardcoded_to_the_dark_defaults(qapp):
     """Guard against falling back to `Icons.DEFAULT_*`, calibrated for dark theme only."""
     window = MainWindow()
     window.dark_mode = False
