@@ -6,7 +6,7 @@ in dark mode. Non-native Qt dialogs are configured here using Fusion style,
 an explicit palette, custom stylesheet, and themed SVG icons.
 """
 
-from typing import Optional
+from typing import Optional, Union
 
 from PyQt6.QtCore import QFileInfo, QSize
 from PyQt6.QtGui import QIcon
@@ -48,11 +48,11 @@ _PROVIDER_ICONS = {
 class ThemedFileIconProvider(QFileIconProvider):
     """Replace native desktop theme file icons with themed SVG icons."""
 
-    def __init__(self, dark: bool = True):
+    def __init__(self, dark: bool = True) -> None:
         super().__init__()
         self.dark = dark
 
-    def icon(self, arg) -> QIcon:  # type: ignore[override]
+    def icon(self, arg: Union[QFileInfo, QFileIconProvider.IconType]) -> QIcon:
         colors = Styles.dialog_colors(self.dark)
         if isinstance(arg, QFileInfo):
             name = "folder" if arg.isDir() else "file"
@@ -62,7 +62,7 @@ class ThemedFileIconProvider(QFileIconProvider):
             name, normal_color=colors["icon"], active_color=colors["accent"], size=16
         )
 
-    def type(self, info: QFileInfo) -> str:  # type: ignore[override]
+    def type(self, info: QFileInfo) -> str:
         return super().type(info)
 
 
@@ -99,8 +99,8 @@ def prepare_dialog(dialog: QFileDialog, dark: Optional[bool] = None) -> QFileDia
     button_box = dialog.findChild(QDialogButtonBox)
     if button_box is not None:
         # Standard Qt button icons do not follow the app theme palette
-        for button in button_box.buttons():
-            button.setIcon(QIcon())
+        for box_button in button_box.buttons():
+            box_button.setIcon(QIcon())
 
     for grip in dialog.findChildren(QSizeGrip):
         grip.hide()

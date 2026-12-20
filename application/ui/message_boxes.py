@@ -49,7 +49,7 @@ class ThemedMessageBox:
         default_button: QMessageBox.StandardButton,
     ) -> QMessageBox.StandardButton:
         box = ThemedMessageBox.build(icon, parent, title, text, buttons, default_button)
-        return box.exec()
+        return QMessageBox.StandardButton(box.exec())
 
     @staticmethod
     def information(

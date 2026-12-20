@@ -60,7 +60,11 @@ LOCKED_MODULES = (
     "application.services.transcription_models",
     "application.services.video_burner_service",
     "application.ui",
+    "application.ui.burn_in_dialog",
+    "application.ui.file_dialogs",
     "application.ui.icons",
+    "application.ui.message_boxes",
+    "application.ui.styles",
     "application.version",
 )
 
