@@ -93,7 +93,7 @@ Enforcement, for the in-repo half:
 uv run python tools/gauntlet.py     # or: .venv/bin/python tools/gauntlet.py
 ```
 
-One command, five steps, stop at first failure. CI runs exactly this:
+One command, six steps, stop at first failure. CI runs exactly this:
 build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 
 | Step | Gate |
@@ -101,12 +101,13 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 | 0 | Fixture guard: `git status --porcelain -- tests/fixtures/` must be empty |
 | 1 | `ruff format --check .` |
 | 2 | `ruff check .` (families in `ruff.toml`) |
-| 3 | Full suite: `pytest tests/ -q -m "not network"` + coverage floor (`--cov-fail-under=62`) |
-| 4 | Guardrails, visible on their own: `tests/test_coherence.py`, `tests/test_comment_hygiene.py`, `tests/test_guardrails.py` |
+| 3 | Type check: `tools/typecheck.py` (mypy over `application/`, strict flags in `pyproject.toml`) |
+| 4 | Full suite: `pytest tests/ -q -m "not network"` + coverage floor (`--cov-fail-under=62`) |
+| 5 | Guardrails, visible on their own: `tests/test_coherence.py`, `tests/test_comment_hygiene.py`, `tests/test_guardrails.py` |
 
 - All steps green before a task is reported done; GUI tests run headless
   (`QT_QPA_PLATFORM=offscreen`, set by the script when unset).
-- Known-flake protocol (step 3): the only known flake is
+- Known-flake protocol (step 4): the only known flake is
   `tests/test_burn_in_concurrency.py::test_burn_in_worker_destination_collision`
   (timing-sensitive, named in `tools/gauntlet.py`). If it is the ONLY
   failure, the script re-runs its file solo and reports both results; the
@@ -363,6 +364,17 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
   2026-12-12 by its dedicated PR: 43 hits, all auto-fixed; `BLE`, `G`
   and `A` were adopted on 2026-12-20 by their dedicated PR: counts and
   the disposition of the BLE hits are recorded in `ruff.toml`.)
+- mypy is the type checker, adopted on 2026-12-20 and hardened module
+  by module until the whole `application/` package reached zero errors;
+  the strict flags (`check_untyped_defs`, `disallow_untyped_defs`,
+  `disallow_incomplete_defs`, `warn_return_any`, `warn_unused_ignores`)
+  now apply globally from `[tool.mypy]` in `pyproject.toml`, and the
+  gate is Gauntlet step 3 via `tools/typecheck.py`. Known PyQt6 stub
+  defects (the `pyqtSignal` `arguments` parameter, `Self`-typed
+  `QObject`/`QWidget` parent and event-filter parameters) are handled
+  with targeted coded `# type: ignore[...]` comments at the call site,
+  never with a per-module relaxation; `warn_unused_ignores` retires
+  each one if the stubs are fixed upstream.
 - Every behaviour fix carries at least one direct regression test; a
   skipped test is never reported as a pass, and opt-in paths (real
   Whisper with `SRT4U_TEST_REAL_WHISPER=1`, real-media end-to-end with
