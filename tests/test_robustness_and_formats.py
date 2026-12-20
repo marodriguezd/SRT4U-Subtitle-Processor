@@ -167,9 +167,10 @@ Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Valid ASS
     assert any(i.kind == "empty_cue" for i in service.last_parse_issues)
 
 
-def test_batch_processing_isolates_failures_and_missing_files(qapp, tmp_path):
+def test_batch_processing_isolates_failures_and_missing_files(qtbot, qapp, tmp_path):
     """Batch queue must process valid files, isolate errors per file, and not crash."""
     win = MainWindow()
+    qtbot.addWidget(win)
 
     valid_srt = tmp_path / "valid.srt"
     valid_srt.write_text(
@@ -212,9 +213,10 @@ def test_batch_processing_isolates_failures_and_missing_files(qapp, tmp_path):
     assert win.batch_table.item(2, 3).text() == t("batch.status_completed")
 
 
-def test_batch_processing_cooperative_cancellation(qapp, tmp_path):
+def test_batch_processing_cooperative_cancellation(qtbot, qapp, tmp_path):
     """Cancelling batch processing must halt further execution cleanly."""
     win = MainWindow()
+    qtbot.addWidget(win)
 
     file1 = tmp_path / "f1.srt"
     file1.write_text("1\n00:00:01,000 --> 00:00:02,000\nCue 1\n", encoding="utf-8")
@@ -301,9 +303,12 @@ def test_atomic_write_preserves_destination_on_failure(tmp_path, monkeypatch):
     assert len(remaining_tmps) == 0
 
 
-def test_batch_processing_resets_cancellation_for_subsequent_runs(qapp, tmp_path):
+def test_batch_processing_resets_cancellation_for_subsequent_runs(
+    qtbot, qapp, tmp_path
+):
     """Cancelling a batch must not prevent subsequent batch runs from executing."""
     win = MainWindow()
+    qtbot.addWidget(win)
 
     win.cancel_batch()
     win._run_batch_processing()
@@ -332,9 +337,10 @@ def test_batch_processing_resets_cancellation_for_subsequent_runs(qapp, tmp_path
     assert out_file.exists()
 
 
-def test_batch_processing_reentrancy_guard(qapp, tmp_path):
+def test_batch_processing_reentrancy_guard(qtbot, qapp, tmp_path):
     """Calling _run_batch_processing while already running must safely no-op."""
     win = MainWindow()
+    qtbot.addWidget(win)
     win._batch_running = True
 
     valid_file = tmp_path / "reentrant.srt"
@@ -621,7 +627,9 @@ def test_run_burn_in_sync_reaps_process_on_exception(tmp_path, monkeypatch):
     assert mock_proc.waited is True
 
 
-def test_burn_in_progress_modal_reject_cancels_worker(qapp, tmp_path, monkeypatch):
+def test_burn_in_progress_modal_reject_cancels_worker(
+    qtbot, qapp, tmp_path, monkeypatch
+):
     """Rejecting BurnInProgressModal must cancel the active worker and wait."""
     from application.services.video_burner_service import BurnInWorker
     from application.ui.burn_in_dialog import BurnInOptions, BurnInProgressModal
@@ -645,13 +653,15 @@ def test_burn_in_progress_modal_reject_cancels_worker(qapp, tmp_path, monkeypatc
         subtitle_items=[],
         options=BurnInOptions(),
     )
+    qtbot.addWidget(modal)
     modal.reject()
     assert len(cancelled) == 1
 
 
-def test_main_window_active_workers_tracks_burn_modal(qapp):
+def test_main_window_active_workers_tracks_burn_modal(qtbot, qapp):
     """MainWindow._active_workers must find workers on win.burn_modal."""
     win = MainWindow()
+    qtbot.addWidget(win)
     assert len(win._active_workers()) == 0
 
     class DummyModal:
@@ -683,10 +693,11 @@ def test_main_window_active_workers_tracks_burn_modal(qapp):
 
 
 def test_batch_processing_immediate_cancellation_mid_process(
-    qapp, tmp_path, monkeypatch
+    qtbot, qapp, tmp_path, monkeypatch
 ):
     """Cancelling batch during process_subtitles immediately aborts without continuing."""
     win = MainWindow()
+    qtbot.addWidget(win)
 
     f1 = tmp_path / "file1.srt"
     f1.write_text("1\n00:00:01,000 --> 00:00:02,000\nF1\n", encoding="utf-8")

@@ -674,7 +674,7 @@ def _slow_process_patch(monkeypatch, release):
     return calls
 
 
-def test_d6_second_start_rejected_while_worker_runs(qapp, tmp_path, monkeypatch):
+def test_d6_second_start_rejected_while_worker_runs(qtbot, qapp, tmp_path, monkeypatch):
     """D6: a second _start_processing must not replace the running worker."""
     from application.ui.main_window import MainWindow
 
@@ -684,6 +684,7 @@ def test_d6_second_start_rejected_while_worker_runs(qapp, tmp_path, monkeypatch)
     source.write_text("1\n00:00:01,000 --> 00:00:02,000\nhola\n", encoding="utf-8")
 
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         window.current_subtitle_path = str(source)
         window._start_processing()
@@ -699,7 +700,7 @@ def test_d6_second_start_rejected_while_worker_runs(qapp, tmp_path, monkeypatch)
         window.deleteLater()
 
 
-def test_d6_fast_clean_shares_the_reentrancy_guard(qapp, tmp_path, monkeypatch):
+def test_d6_fast_clean_shares_the_reentrancy_guard(qtbot, qapp, tmp_path, monkeypatch):
     from application.ui.main_window import MainWindow
 
     release = threading.Event()
@@ -708,6 +709,7 @@ def test_d6_fast_clean_shares_the_reentrancy_guard(qapp, tmp_path, monkeypatch):
     source.write_text("1\n00:00:01,000 --> 00:00:02,000\nhola\n", encoding="utf-8")
 
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         window.current_subtitle_path = str(source)
         window._start_fast_clean()
@@ -724,7 +726,7 @@ def test_d6_fast_clean_shares_the_reentrancy_guard(qapp, tmp_path, monkeypatch):
         window.deleteLater()
 
 
-def test_d6_transcription_second_start_rejected(qapp, tmp_path, monkeypatch):
+def test_d6_transcription_second_start_rejected(qtbot, qapp, tmp_path, monkeypatch):
     from application.services.transcription_service import TranscriptionService
     from application.ui.main_window import MainWindow
 
@@ -747,6 +749,7 @@ def test_d6_transcription_second_start_rejected(qapp, tmp_path, monkeypatch):
     media.write_bytes(b"not really a video")
 
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         window.current_media_path = str(media)
         window._start_transcription()
@@ -843,7 +846,7 @@ def test_p1_process_stats_model_includes_parse_issues():
 
 
 def test_p1_gui_completion_handler_warns_about_parse_issues(
-    qapp, tmp_path, monkeypatch, capsys
+    qtbot, qapp, tmp_path, monkeypatch, capsys
 ):
     """The GUI completion handler must surface parse issues (P1)."""
     from application.services.subtitle_service import (
@@ -854,6 +857,7 @@ def test_p1_gui_completion_handler_warns_about_parse_issues(
     from application.ui.main_window import MainWindow
 
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         source = tmp_path / "d.srt"
         source.write_text("1\n00:00:01,000 --> 00:00:02,000\nhola\n", encoding="utf-8")
@@ -888,7 +892,7 @@ def test_p1_gui_completion_handler_warns_about_parse_issues(
         window.deleteLater()
 
 
-def test_p1_gui_no_warning_when_no_parse_issues(qapp, tmp_path, monkeypatch):
+def test_p1_gui_no_warning_when_no_parse_issues(qtbot, qapp, tmp_path, monkeypatch):
     from application.services.subtitle_service import (
         ProcessingResult,
         ProcessingStats,
@@ -896,6 +900,7 @@ def test_p1_gui_no_warning_when_no_parse_issues(qapp, tmp_path, monkeypatch):
     from application.ui.main_window import MainWindow
 
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         source = tmp_path / "e.srt"
         source.write_text("1\n00:00:01,000 --> 00:00:02,000\nhola\n", encoding="utf-8")
@@ -932,12 +937,13 @@ def test_p1_parse_issues_are_translated_in_all_catalogs():
         assert "{kinds}" in catalog["alert.parse_issues_desc"], lang
 
 
-def test_p1_gui_history_exposes_parse_issue_column(qapp):
+def test_p1_gui_history_exposes_parse_issue_column(qtbot, qapp):
     """The History page shows a parse-issues column instead of dropping it."""
     from application.services.history_store import HistoryStore
     from application.ui.main_window import MainWindow
 
     window = MainWindow()
+    qtbot.addWidget(window)
     try:
         # The header label is locale-dependent; assert the column exists and
         # carries the recorded count regardless of language.
