@@ -3,10 +3,10 @@ import os
 import sys
 import threading
 import time
-from typing import List, Optional
+from typing import List, Optional, Tuple, TypeGuard, Union, cast
 
 from PyQt6.QtCore import QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtGui import QCloseEvent, QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -38,16 +38,19 @@ from ..services.media_pipeline import (
     MediaPipeline,
     PipelineConfig,
     PipelineConfigError,
+    PipelineResult,
     record_pipeline_result,
 )
 from ..services.subtitle_service import (
     ProcessingResult,
     SubtitleCancelledError,
     SubtitleFileTooLargeError,
+    SubtitleItem,
     SubtitleService,
     ensure_local_subtitle_size,
     read_subtitle_file,
 )
+from ..services.transcription_models import TranscriptionResult
 from ..services.transcription_providers import (
     TranscriptionCancelledError,
     TranscriptionError,
@@ -83,17 +86,14 @@ logger = get_logger("ui")
 CLOSE_GRACE_SECONDS = 5.0
 
 
-def _is_running_thread(candidate) -> bool:
+def _is_running_thread(candidate: object) -> TypeGuard[QThread]:
     """True when ``candidate`` is a background thread that is still running.
 
     Duck-typed on ``isRunning`` so the close policy can be exercised with a
     stand-in worker in tests, without ever requiring a live ``QThread``.
     """
-    return (
-        candidate is not None
-        and callable(getattr(candidate, "isRunning", None))
-        and bool(candidate.isRunning())
-    )
+    is_running = getattr(candidate, "isRunning", None)
+    return candidate is not None and callable(is_running) and bool(is_running())
 
 
 def _nav_label(key: str) -> str:
@@ -117,10 +117,10 @@ class ProcessWorker(QThread):
     cleanly and no zombie thread can write into the next job.
     """
 
-    step_updated = pyqtSignal(str, object)
-    completed = pyqtSignal(object)
-    failed = pyqtSignal(str)
-    cancelled = pyqtSignal()
+    step_updated = pyqtSignal(str, object)  # type: ignore[call-arg]
+    completed = pyqtSignal(object)  # type: ignore[call-arg]
+    failed = pyqtSignal(str)  # type: ignore[call-arg]
+    cancelled = pyqtSignal()  # type: ignore[call-arg]
 
     def __init__(
         self,
@@ -135,7 +135,7 @@ class ProcessWorker(QThread):
         engine: str = "google",
         target_format: Optional[str] = None,
         parallel: bool = True,
-    ):
+    ) -> None:
         super().__init__()
         self.service = service
         self.file_path = file_path
@@ -148,11 +148,11 @@ class ProcessWorker(QThread):
         self.parallel = parallel
         self.cancel_event = threading.Event()
 
-    def cancel(self):
+    def cancel(self) -> None:
         self.cancel_event.set()
 
-    def run(self):
-        def callback(event_name: str, payload: object):
+    def run(self) -> None:
+        def callback(event_name: str, payload: object) -> None:
             self.step_updated.emit(event_name, payload)
 
         try:
@@ -188,16 +188,16 @@ class SubtitleLoadWorker(QThread):
     message) from an unreadable one (generic message).
     """
 
-    completed = pyqtSignal(object)
-    failed = pyqtSignal(object)
+    completed = pyqtSignal(object)  # type: ignore[call-arg]
+    failed = pyqtSignal(object)  # type: ignore[call-arg]
 
-    def __init__(self, service: SubtitleService, file_path: str, fmt: str):
+    def __init__(self, service: SubtitleService, file_path: str, fmt: str) -> None:
         super().__init__()
         self.service = service
         self.file_path = file_path
         self.fmt = fmt
 
-    def run(self):
+    def run(self) -> None:
         try:
             ensure_local_subtitle_size(self.file_path)
             content = read_subtitle_file(self.file_path)
@@ -213,8 +213,8 @@ class SubtitleLoadWorker(QThread):
 class FormatConversionWorker(QThread):
     """Format conversion read + parse + format + write off the UI thread (audit A1)."""
 
-    completed = pyqtSignal(object)
-    failed = pyqtSignal(object)
+    completed = pyqtSignal(object)  # type: ignore[call-arg]
+    failed = pyqtSignal(object)  # type: ignore[call-arg]
 
     def __init__(
         self,
@@ -222,14 +222,14 @@ class FormatConversionWorker(QThread):
         file_path: str,
         target_format: str,
         out_path: str,
-    ):
+    ) -> None:
         super().__init__()
         self.service = service
         self.file_path = file_path
         self.target_format = target_format
         self.out_path = out_path
 
-    def run(self):
+    def run(self) -> None:
         try:
             ensure_local_subtitle_size(self.file_path)
             content = read_subtitle_file(self.file_path)
@@ -248,9 +248,9 @@ class FormatConversionWorker(QThread):
 class TranscribeWorker(QThread):
     """Whisper transcription off the UI thread with graceful cancellation."""
 
-    step_updated = pyqtSignal(str, object)
-    completed = pyqtSignal(object)
-    failed = pyqtSignal(str)
+    step_updated = pyqtSignal(str, object)  # type: ignore[call-arg]
+    completed = pyqtSignal(object)  # type: ignore[call-arg]
+    failed = pyqtSignal(str)  # type: ignore[call-arg]
 
     def __init__(
         self,
@@ -259,7 +259,7 @@ class TranscribeWorker(QThread):
         model: str,
         language: str,
         device: str,
-    ):
+    ) -> None:
         super().__init__()
         self.service = service
         self.media_path = media_path
@@ -268,11 +268,11 @@ class TranscribeWorker(QThread):
         self.device = device
         self.cancel_event = threading.Event()
 
-    def cancel(self):
+    def cancel(self) -> None:
         self.cancel_event.set()
 
-    def run(self):
-        def callback(event_name: str, payload: object):
+    def run(self) -> None:
+        def callback(event_name: str, payload: object) -> None:
             self.step_updated.emit(event_name, payload)
 
         try:
@@ -306,13 +306,13 @@ class WhisperAvailabilityWorker(QThread):
     second; the transcribe page must never pay that on the GUI thread.
     """
 
-    availability = pyqtSignal(bool)
+    availability = pyqtSignal(bool)  # type: ignore[call-arg]
 
-    def __init__(self, service: TranscriptionService):
+    def __init__(self, service: TranscriptionService) -> None:
         super().__init__()
         self.service = service
 
-    def run(self):
+    def run(self) -> None:
         try:
             self.service.check_available("whisper")
             available = True
@@ -333,10 +333,10 @@ class BatchWorker(QThread):
     ``ProcessWorker``.
     """
 
-    row_started = pyqtSignal(int)
+    row_started = pyqtSignal(int)  # type: ignore[call-arg]
     #: (row, ProcessingResult | None, error label | None)
-    row_finished = pyqtSignal(int, object, object)
-    completed = pyqtSignal(bool)  # cancelled
+    row_finished = pyqtSignal(int, object, object)  # type: ignore[call-arg]
+    completed = pyqtSignal(bool)  # cancelled  # type: ignore[call-arg]
 
     def __init__(
         self,
@@ -350,7 +350,7 @@ class BatchWorker(QThread):
         engine: str,
         parallel: bool,
         cancel_event: Optional[threading.Event] = None,
-    ):
+    ) -> None:
         super().__init__()
         self.service = service
         self.files = list(files)
@@ -362,10 +362,10 @@ class BatchWorker(QThread):
         self.parallel = parallel
         self.cancel_event = cancel_event or threading.Event()
 
-    def cancel(self):
+    def cancel(self) -> None:
         self.cancel_event.set()
 
-    def run(self):
+    def run(self) -> None:
         for row, file_path in enumerate(self.files):
             if self.cancel_event.is_set():
                 self.completed.emit(True)
@@ -407,20 +407,20 @@ class BatchWorker(QThread):
 class PipelineWorker(QThread):
     """Full media pipeline off the UI thread; cooperative cancellation."""
 
-    step_updated = pyqtSignal(str, object)
-    completed = pyqtSignal(object)
-    failed = pyqtSignal(str)
+    step_updated = pyqtSignal(str, object)  # type: ignore[call-arg]
+    completed = pyqtSignal(object)  # type: ignore[call-arg]
+    failed = pyqtSignal(str)  # type: ignore[call-arg]
 
-    def __init__(self, config: PipelineConfig):
+    def __init__(self, config: PipelineConfig) -> None:
         super().__init__()
         self.config = config
         self.cancel_event = threading.Event()
 
-    def cancel(self):
+    def cancel(self) -> None:
         self.cancel_event.set()
 
-    def run(self):
-        def callback(event_name: str, payload: object):
+    def run(self) -> None:
+        def callback(event_name: str, payload: object) -> None:
             self.step_updated.emit(event_name, payload)
 
         try:
@@ -442,7 +442,7 @@ class PipelineWorker(QThread):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         # Window title is set by retranslate_ui() according to the active language
         self.setMinimumSize(980, 640)
@@ -471,7 +471,7 @@ class MainWindow(QMainWindow):
         self._batch_files: List[str] = []
         self.batch_worker: Optional[QThread] = None
         self.burn_worker: Optional[QThread] = None
-        self.burn_modal = None
+        self.burn_modal: Optional[BurnInProgressModal] = None
 
         self._setup_ui()
         self._load_config_values()
@@ -495,7 +495,7 @@ class MainWindow(QMainWindow):
                 ),
             )
 
-    def _apply_initial_geometry(self):
+    def _apply_initial_geometry(self) -> None:
         """Adjust initial window size to available screen geometry."""
         screen = QApplication.primaryScreen()
         if screen is not None:
@@ -506,7 +506,7 @@ class MainWindow(QMainWindow):
             width, height = 1200, 780
         self.resize(width, height)
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         self.central_widget = QWidget()
         self.central_widget.setObjectName("CentralWidget")
         self.setCentralWidget(self.central_widget)
@@ -648,12 +648,14 @@ class MainWindow(QMainWindow):
                     found.append(candidate)
         return found
 
-    def closeEvent(self, event):  # noqa: N802 - Qt naming
+    def closeEvent(self, event: Optional[QCloseEvent]) -> None:  # noqa: N802 - Qt naming
         """Refuse to let Qt destroy a running QThread.
 
         M11: cancel every worker cooperatively and wait; if one refuses to
         stop, refuse the close instead of terminating it.
         """
+        if event is None:
+            return
         if getattr(self, "_batch_running", False):
             self._batch_cancelled = True
             if hasattr(self, "_batch_cancel_event"):
@@ -693,7 +695,7 @@ class MainWindow(QMainWindow):
             return
         event.accept()
 
-    def _switch_page(self, page_index: int):
+    def _switch_page(self, page_index: int) -> None:
         self.stack.setCurrentIndex(page_index)
         # Sidebar icons update with theme: default colors in Icons are calibrated for dark background.
         active_color = (
@@ -718,14 +720,16 @@ class MainWindow(QMainWindow):
                         size=18,
                     )
                 )
-            btn.style().unpolish(btn)
-            btn.style().polish(btn)
+            btn_style = btn.style()
+            if btn_style is not None:
+                btn_style.unpolish(btn)
+                btn_style.polish(btn)
 
-    def _toggle_theme(self):
+    def _toggle_theme(self) -> None:
         self.dark_mode = not self.dark_mode
         self._apply_theme()
 
-    def _apply_theme(self):
+    def _apply_theme(self) -> None:
         # Active theme is registered in Styles so system dialogs and popups share the same colors.
         Styles.set_dark(self.dark_mode)
         self.central_widget.setStyleSheet(Styles.get_main_style(self.dark_mode))
@@ -741,7 +745,7 @@ class MainWindow(QMainWindow):
             )
             self.btn_theme.setIconSize(QSize(18, 18))
         # Tooltips are styled application-wide to match the active theme.
-        app = QApplication.instance()
+        app: Optional[QApplication] = QApplication.instance()
         if app is not None:
             app.setStyleSheet(Styles.tooltip_qss(self.dark_mode))
         self._switch_page(self.stack.currentIndex())
@@ -1321,7 +1325,7 @@ class MainWindow(QMainWindow):
         self._refresh_transcribe_availability()
         return page
 
-    def _refresh_transcribe_availability(self):
+    def _refresh_transcribe_availability(self) -> None:
         worker = getattr(self, "whisper_check_worker", None)
         if worker is not None and worker.isRunning():
             return
@@ -1330,7 +1334,7 @@ class MainWindow(QMainWindow):
         self.whisper_check_worker = worker
         worker.start()
 
-    def _on_transcribe_availability(self, available: bool):
+    def _on_transcribe_availability(self, available: bool) -> None:
         try:
             from ..services.transcription_whisper import WHISPER_MODELS
 
@@ -1364,7 +1368,7 @@ class MainWindow(QMainWindow):
         patterns = " ".join(f"*{ext}" for ext in sorted(MEDIA_EXTENSIONS))
         return f"{t('transcribe.media_filter', patterns=patterns)};;{t('dialog.all_files')}"
 
-    def _choose_transcribe_file(self):
+    def _choose_transcribe_file(self) -> None:
         chosen = ask_open_file(
             self,
             t("transcribe.choose_title", "Choose audio or video"),
@@ -1374,7 +1378,7 @@ class MainWindow(QMainWindow):
             self.current_media_path = chosen
             self.lbl_transcribe_file.setText(os.path.basename(chosen))
 
-    def _start_transcription(self):
+    def _start_transcription(self) -> None:
         # D6: one transcription at a time; a second start must not replace the
         # running worker (they would share the stateful TranscriptionService).
         worker = getattr(self, "transcribe_worker", None)
@@ -1409,7 +1413,7 @@ class MainWindow(QMainWindow):
         self.transcribe_modal.cancelled.connect(self._cancel_transcription)
         self.transcribe_modal.show()
 
-        self.transcribe_worker = TranscribeWorker(
+        self.transcribe_worker: Optional[TranscribeWorker] = TranscribeWorker(
             service=self.transcription_service,
             media_path=self.current_media_path,
             model=model,
@@ -1422,13 +1426,13 @@ class MainWindow(QMainWindow):
         self.transcribe_start_time = time.time()
         self.transcribe_worker.start()
 
-    def _cancel_transcription(self):
+    def _cancel_transcription(self) -> None:
         self.transcribe_cancelled = True
         worker = getattr(self, "transcribe_worker", None)
         if worker is not None and worker.isRunning():
             worker.cancel()
 
-    def _on_transcribe_step(self, step_name: str, payload: object):
+    def _on_transcribe_step(self, step_name: str, payload: object) -> None:
         modal = getattr(self, "transcribe_modal", None)
         if modal is None or not modal.isVisible():
             return
@@ -1463,7 +1467,7 @@ class MainWindow(QMainWindow):
                 )
                 modal.set_progress(0.5)
 
-    def _on_transcribe_completed(self, result):
+    def _on_transcribe_completed(self, result: TranscriptionResult) -> None:
         modal = getattr(self, "transcribe_modal", None)
         if modal is not None and modal.isVisible():
             modal.accept()
@@ -1523,7 +1527,7 @@ class MainWindow(QMainWindow):
             )
         self.transcribe_worker = None
 
-    def _on_transcribe_failed(self, error_msg: str):
+    def _on_transcribe_failed(self, error_msg: str) -> None:
         logger.error("Transcription failed")
         modal = getattr(self, "transcribe_modal", None)
         if modal is not None and modal.isVisible():
@@ -1667,7 +1671,7 @@ class MainWindow(QMainWindow):
         page_layout.addWidget(container, alignment=Qt.AlignmentFlag.AlignHCenter)
         return page
 
-    def _choose_pipeline_file(self):
+    def _choose_pipeline_file(self) -> None:
         chosen = ask_open_file(
             self,
             t("pipeline.choose_title", "Choose audio, video or subtitle"),
@@ -1687,7 +1691,7 @@ class MainWindow(QMainWindow):
             f"{t('pipeline.media_filter', patterns=patterns)};;{t('dialog.all_files')}"
         )
 
-    def _choose_pipeline_video_out(self):
+    def _choose_pipeline_video_out(self) -> None:
         chosen = ask_save_file(
             self,
             t("pipeline.video_out_title", "Output video"),
@@ -1696,7 +1700,7 @@ class MainWindow(QMainWindow):
         if chosen:
             self.pipeline_video_output = chosen
 
-    def _start_pipeline(self):
+    def _start_pipeline(self) -> None:
         # D6: one pipeline at a time (same re-entrancy contract as the other
         # start handlers).
         worker = getattr(self, "pipeline_worker", None)
@@ -1770,13 +1774,13 @@ class MainWindow(QMainWindow):
         self.pipeline_worker.failed.connect(self._on_pipeline_failed)
         self.pipeline_worker.start()
 
-    def _cancel_pipeline(self):
+    def _cancel_pipeline(self) -> None:
         self.pipeline_cancelled = True
         worker = getattr(self, "pipeline_worker", None)
         if worker is not None and worker.isRunning():
             worker.cancel()
 
-    def _on_pipeline_step(self, stage_name: str, payload: object):
+    def _on_pipeline_step(self, stage_name: str, payload: object) -> None:
         from ..services.media_pipeline import STAGE_ORDER
 
         modal = getattr(self, "pipeline_modal", None)
@@ -1808,7 +1812,7 @@ class MainWindow(QMainWindow):
         modal.update_step(position % 6, done=(intra == 1.0), text_override=text)
         modal.set_progress(overall)
 
-    def _on_pipeline_completed(self, result):
+    def _on_pipeline_completed(self, result: PipelineResult) -> None:
         modal = getattr(self, "pipeline_modal", None)
         if modal is not None and modal.isVisible():
             modal.accept()
@@ -1845,7 +1849,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not record the pipeline (%s)", type(exc).__name__)
 
-    def _on_pipeline_failed(self, error_msg: str):
+    def _on_pipeline_failed(self, error_msg: str) -> None:
         logger.error("Pipeline failed")
         modal = getattr(self, "pipeline_modal", None)
         if modal is not None and modal.isVisible():
@@ -1920,9 +1924,9 @@ class MainWindow(QMainWindow):
                 t("batch.col_status"),
             ]
         )
-        self.batch_table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.Stretch
-        )
+        batch_header = self.batch_table.horizontalHeader()
+        if batch_header is not None:
+            batch_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.batch_table.setMinimumHeight(240)
         layout.addWidget(self.batch_table)
 
@@ -2255,7 +2259,7 @@ class MainWindow(QMainWindow):
         page_layout.addWidget(container, alignment=Qt.AlignmentFlag.AlignHCenter)
         return page
 
-    def _on_file_selected(self, subtitle_path: str, video_path: str):
+    def _on_file_selected(self, subtitle_path: str, video_path: str) -> None:
         # DropZone tracks its own video path; MainWindow only needs the subtitle.
         self.current_subtitle_path = subtitle_path
 
@@ -2274,7 +2278,7 @@ class MainWindow(QMainWindow):
             setattr(self, attr, None)
             modal.deleteLater()
 
-    def _start_processing(self):
+    def _start_processing(self) -> None:
         # D6: one process job at a time; a second start would overwrite
         # ``self.worker`` and race the stateful ``SubtitleService``. A1:
         # the file IO workers share the same service, so they block too.
@@ -2302,7 +2306,7 @@ class MainWindow(QMainWindow):
         self.modal.cancelled.connect(self._cancel_worker)
         self.modal.show()
 
-        self.worker = ProcessWorker(
+        self.worker: Optional[ProcessWorker] = ProcessWorker(
             service=self.subtitle_service,
             file_path=self.current_subtitle_path,
             do_clean=do_clean,
@@ -2329,12 +2333,12 @@ class MainWindow(QMainWindow):
                 return True
         return False
 
-    def _cancel_worker(self):
+    def _cancel_worker(self) -> None:
         worker = getattr(self, "worker", None)
         if worker is not None and worker.isRunning() and hasattr(worker, "cancel"):
             worker.cancel()
 
-    def _on_worker_step(self, step_name: str, payload: object):
+    def _on_worker_step(self, step_name: str, payload: object) -> None:
         modal = getattr(self, "modal", None)
         if modal is None or not modal.isVisible():
             return
@@ -2369,14 +2373,14 @@ class MainWindow(QMainWindow):
             modal.update_step(5, done=True)
             modal.set_progress(1.0, 0)
 
-    def _on_processing_completed(self, result: ProcessingResult):
+    def _on_processing_completed(self, result: ProcessingResult) -> None:
         modal = getattr(self, "modal", None)
         if modal is not None and modal.isVisible():
             modal.accept()
         self._release_modal("modal")
 
         self.last_result = result
-        base, ext = os.path.splitext(self.current_subtitle_path)
+        base, ext = os.path.splitext(cast(str, self.current_subtitle_path))
         out_path = f"{base}_processed{ext}"
         try:
             # L9: atomic write, so a failure never destroys the previous good file.
@@ -2454,7 +2458,7 @@ class MainWindow(QMainWindow):
             )
         self.worker = None
 
-    def _on_processing_failed(self, error_msg: str):
+    def _on_processing_failed(self, error_msg: str) -> None:
         logger.error("Processing failed")
         modal = getattr(self, "modal", None)
         if modal is not None and modal.isVisible():
@@ -2467,7 +2471,7 @@ class MainWindow(QMainWindow):
         )
         self.worker = None
 
-    def _on_processing_cancelled(self):
+    def _on_processing_cancelled(self) -> None:
         """The user cancelled: close the modal, publish nothing."""
         logger.info("Processing cancelled by the user")
         modal = getattr(self, "modal", None)
@@ -2476,7 +2480,7 @@ class MainWindow(QMainWindow):
         self._release_modal("modal")
         self.worker = None
 
-    def _start_fast_clean(self):
+    def _start_fast_clean(self) -> None:
         # D6: same re-entrancy guard as _start_processing (shared worker
         # attribute and shared service instance).
         if self._heavy_worker_running():
@@ -2509,7 +2513,7 @@ class MainWindow(QMainWindow):
         self.start_process_time = time.time()
         self.worker.start()
 
-    def _run_format_conversion(self):
+    def _run_format_conversion(self) -> None:
         if not self.current_subtitle_path or not os.path.exists(
             self.current_subtitle_path
         ):
@@ -2531,18 +2535,20 @@ class MainWindow(QMainWindow):
         base, _ = os.path.splitext(self.current_subtitle_path)
         out_path = f"{base}_processed.{tgt_fmt}"
 
-        self._io_worker = FormatConversionWorker(
-            service=self.subtitle_service,
-            file_path=self.current_subtitle_path,
-            target_format=tgt_fmt,
-            out_path=out_path,
+        self._io_worker: Union[FormatConversionWorker, SubtitleLoadWorker] = (
+            FormatConversionWorker(
+                service=self.subtitle_service,
+                file_path=self.current_subtitle_path,
+                target_format=tgt_fmt,
+                out_path=out_path,
+            )
         )
         self._io_worker.completed.connect(self._on_conversion_completed)
         self._io_worker.failed.connect(self._on_conversion_failed)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._io_worker.start()
 
-    def _on_conversion_completed(self, out_path: str):
+    def _on_conversion_completed(self, out_path: str) -> None:
         QApplication.restoreOverrideCursor()
         self.saved_output_path = out_path
         ThemedMessageBox.information(
@@ -2551,7 +2557,7 @@ class MainWindow(QMainWindow):
             t("alert.conv_success_desc", path=out_path),
         )
 
-    def _on_conversion_failed(self, exc: Exception):
+    def _on_conversion_failed(self, exc: Exception) -> None:
         QApplication.restoreOverrideCursor()
         if isinstance(exc, SubtitleFileTooLargeError):
             self._show_file_too_large(exc)
@@ -2562,7 +2568,7 @@ class MainWindow(QMainWindow):
             t("alert.conv_error_desc", err="conversion error"),
         )
 
-    def _show_file_too_large(self, exc: SubtitleFileTooLargeError):
+    def _show_file_too_large(self, exc: SubtitleFileTooLargeError) -> None:
         ThemedMessageBox.critical(
             self,
             t("alert.file_too_large_title"),
@@ -2573,22 +2579,22 @@ class MainWindow(QMainWindow):
             ),
         )
 
-    def _on_subtitles_edited(self, edited_items):
+    def _on_subtitles_edited(self, edited_items: List[SubtitleItem]) -> None:
         if self.last_result:
             self.last_result.processed_items = edited_items
         self.video_player.set_subtitles(edited_items)
 
-    def _on_preview_search_changed(self, text: str):
+    def _on_preview_search_changed(self, text: str) -> None:
         """Publish the match counter now and defer the visibility pass."""
         self._pending_search = text
         self._on_preview_count_changed(*self.diff_viewer.count_matches(text))
         self._search_timer.start()
 
-    def _apply_preview_filter(self):
+    def _apply_preview_filter(self) -> None:
         """Apply the pending search once the user stops typing."""
         self.diff_viewer.filter_subtitles(self._pending_search)
 
-    def _on_preview_count_changed(self, visible: int, total: int):
+    def _on_preview_count_changed(self, visible: int, total: int) -> None:
         if total == 0:
             self.lbl_preview_sub_counter.setText(t("preview.sub_count_zero"))
         elif visible == total:
@@ -2600,12 +2606,12 @@ class MainWindow(QMainWindow):
                 t("preview.sub_count_filtered", visible=visible, total=total)
             )
 
-    def _on_video_position_sync(self, pos_ms: int):
+    def _on_video_position_sync(self, pos_ms: int) -> None:
         self.diff_viewer.highlight_cue_at_ms(
             pos_ms, auto_scroll=self.chk_autoscroll.isChecked()
         )
 
-    def _export_result_file(self):
+    def _export_result_file(self) -> None:
         items = self.diff_viewer.get_processed_subtitles()
         if not items and self.last_result:
             items = self.last_result.processed_items
@@ -2620,7 +2626,7 @@ class MainWindow(QMainWindow):
         if self.saved_output_path:
             suggested_name = self.saved_output_path
         elif self.current_subtitle_path:
-            base, ext = os.path.splitext(self.current_subtitle_path)
+            base, ext = os.path.splitext(cast(str, self.current_subtitle_path))
             suggested_name = f"{base}_editado{ext}"
 
         path = ask_save_file(
@@ -2651,7 +2657,7 @@ class MainWindow(QMainWindow):
                 t("alert.save_success_desc", path=path),
             )
 
-    def _open_burn_in_dialog(self):
+    def _open_burn_in_dialog(self) -> None:
         items = self.diff_viewer.get_processed_subtitles()
         if not items and self.last_result:
             items = self.last_result.processed_items
@@ -2688,7 +2694,7 @@ class MainWindow(QMainWindow):
 
     def _start_burn_in_process(
         self, v_path: str, o_path: str, items: list, opts: BurnInOptions
-    ):
+    ) -> None:
         modal = BurnInProgressModal(v_path, o_path, items, opts, parent=self)
         self.burn_modal = modal
         self.burn_worker = getattr(modal, "worker", None)
@@ -2701,7 +2707,7 @@ class MainWindow(QMainWindow):
             self.burn_worker = None
             modal.deleteLater()
 
-    def _browse_preview_file(self):
+    def _browse_preview_file(self) -> None:
         path = ask_open_file(
             self, t("preview.select_subtitle_title"), t("preview.sub_filter")
         )
@@ -2717,7 +2723,9 @@ class MainWindow(QMainWindow):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._io_worker.start()
 
-    def _on_preview_loaded(self, payload):
+    def _on_preview_loaded(
+        self, payload: Tuple[str, List[SubtitleItem], List[SubtitleItem]]
+    ) -> None:
         QApplication.restoreOverrideCursor()
         path, items, edited_items = payload
         self.diff_viewer.load_subtitles(items, edited_items)
@@ -2726,7 +2734,7 @@ class MainWindow(QMainWindow):
         if matching_vid:
             self.video_player.load_video(matching_vid)
 
-    def _on_preview_load_failed(self, exc: Exception):
+    def _on_preview_load_failed(self, exc: Exception) -> None:
         QApplication.restoreOverrideCursor()
         if isinstance(exc, SubtitleFileTooLargeError):
             self._show_file_too_large(exc)
@@ -2737,15 +2745,15 @@ class MainWindow(QMainWindow):
             t("alert.load_error_desc", err="unreadable file"),
         )
 
-    def _open_saved_file(self):
+    def _open_saved_file(self) -> None:
         if self.saved_output_path and os.path.exists(self.saved_output_path):
             open_path(self.saved_output_path)
 
-    def _open_output_folder(self):
+    def _open_output_folder(self) -> None:
         if self.saved_output_path and os.path.exists(self.saved_output_path):
             reveal_path(self.saved_output_path)
 
-    def _add_batch_files(self):
+    def _add_batch_files(self) -> None:
         files = ask_open_files(self, t("batch.title"), t("preview.sub_filter"))
         for f in files:
             row = self.batch_table.rowCount()
@@ -2759,16 +2767,16 @@ class MainWindow(QMainWindow):
             self.batch_table.setItem(row, 2, QTableWidgetItem(ext))
             self.batch_table.setItem(row, 3, QTableWidgetItem(t("batch.status_queued")))
 
-    def _clear_batch_table(self):
+    def _clear_batch_table(self) -> None:
         self.batch_table.setRowCount(0)
 
-    def cancel_batch(self):
+    def cancel_batch(self) -> None:
         """Cooperatively stop any in-flight batch processing."""
         self._batch_cancelled = True
         if hasattr(self, "_batch_cancel_event"):
             self._batch_cancel_event.set()
 
-    def _run_batch_processing(self):
+    def _run_batch_processing(self) -> None:
         """Start batch processing on a worker thread (A-4).
 
         The worker owns the loop; the UI thread only reacts to its signals, so
@@ -2824,7 +2832,9 @@ class MainWindow(QMainWindow):
                 row, 3, QTableWidgetItem(t("batch.status_processing"))
             )
 
-    def _on_batch_row_finished(self, row: int, result, error) -> None:
+    def _on_batch_row_finished(
+        self, row: int, result: Optional[ProcessingResult], error: Optional[str]
+    ) -> None:
         if not 0 <= row < self.batch_table.rowCount():
             return
         if result is None:
@@ -2859,7 +2869,7 @@ class MainWindow(QMainWindow):
                 self, t("alert.batch_done_title"), t("alert.batch_done_desc")
             )
 
-    def _load_config_values(self):
+    def _load_config_values(self) -> None:
         self.txt_deepl_key.setText(self.config_service.get("deepl_api_key", ""))
         is_pro = self.config_service.get("deepl_type", "free") == "pro"
         self.rb_deepl_pro.setChecked(is_pro)
@@ -2894,7 +2904,7 @@ class MainWindow(QMainWindow):
         if index >= 0:
             combo.setCurrentIndex(index)
 
-    def _persist_home_options(self):
+    def _persist_home_options(self) -> None:
         """Persist home page configuration options selected by the user to disk."""
         saved = [
             self.config_service.set("source_lang", self.cb_source_lang.currentData()),
@@ -2912,7 +2922,7 @@ class MainWindow(QMainWindow):
                 self.config_service.save_error,
             )
 
-    def _save_settings(self):
+    def _save_settings(self) -> None:
         saved = [
             self.config_service.set("deepl_api_key", self.txt_deepl_key.text().strip()),
             self.config_service.set(
@@ -2982,7 +2992,7 @@ class MainWindow(QMainWindow):
             )
         return candidates
 
-    def _open_license_file(self):
+    def _open_license_file(self) -> None:
         for lic_path in self._license_file_candidates():
             if os.path.exists(lic_path):
                 open_path(lic_path)
@@ -3018,10 +3028,12 @@ class MainWindow(QMainWindow):
         self.history_table = QTableWidget()
         self.history_table.setColumnCount(8)
         self.history_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.history_table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Stretch
-        )
-        self.history_table.verticalHeader().setVisible(False)
+        history_header = self.history_table.horizontalHeader()
+        if history_header is not None:
+            history_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        history_vheader = self.history_table.verticalHeader()
+        if history_vheader is not None:
+            history_vheader.setVisible(False)
         page_layout.addWidget(self.history_table, stretch=1)
 
         self.lbl_history_empty = QLabel(t("history.empty"))
@@ -3352,7 +3364,7 @@ class MainWindow(QMainWindow):
             f"• {t('about.restr_3')}"
         )
 
-    def _on_top_lang_changed(self, index: int):
+    def _on_top_lang_changed(self, index: int) -> None:
         code = self.cb_top_lang.currentData()
         if code:
             self.i18n.set_language(code, save_to_config=True)
@@ -3364,7 +3376,7 @@ class MainWindow(QMainWindow):
                 self.cb_settings_lang.blockSignals(False)
             self._refresh_effective_language()
 
-    def _on_settings_lang_changed(self, index: int):
+    def _on_settings_lang_changed(self, index: int) -> None:
         code = self.cb_settings_lang.currentData()
         if code:
             self.i18n.set_language(code, save_to_config=True)
@@ -3376,7 +3388,7 @@ class MainWindow(QMainWindow):
                 self.cb_top_lang.blockSignals(False)
             self._refresh_effective_language()
 
-    def _refresh_effective_language(self):
+    def _refresh_effective_language(self) -> None:
         """
         Display which interface language is currently effective.
 
@@ -3404,7 +3416,7 @@ class MainWindow(QMainWindow):
             else:
                 self.cb_top_lang.setToolTip(t("topbar.lang_tooltip"))
 
-    def retranslate_ui(self):
+    def retranslate_ui(self) -> None:
         self.setWindowTitle(t("about.title"))
         if hasattr(self, "lbl_app_sub"):
             self.lbl_app_sub.setText(t("app.subtitle"))
