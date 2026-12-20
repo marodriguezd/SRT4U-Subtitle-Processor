@@ -160,7 +160,7 @@ def parse_style_definitions(content: str) -> Dict[str, str]:
 
 
 def build_ass_document(
-    events: Sequence[Tuple[str, str, str]],
+    events: Sequence[Tuple[int, int, str]],
     style_definitions: Optional[Mapping[str, str]] = None,
     *,
     title: str = "SRT4U Subtitles",

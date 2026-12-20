@@ -18,7 +18,7 @@ import os
 import threading
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, cast
 
 from ..logging_setup import get_logger
 from .atomic_write import atomic_write_text
@@ -87,7 +87,7 @@ class PipelineConfigError(Exception):
 class PipelineStageError(Exception):
     """Execution failure bound to a stage, carrying a stable error type."""
 
-    def __init__(self, stage: str, error_type: str, message: str):
+    def __init__(self, stage: str, error_type: str, message: str) -> None:
         super().__init__(message)
         self.stage = stage
         self.error_type = error_type
@@ -287,7 +287,7 @@ class MediaPipeline:
         transcription_service: Optional[TranscriptionService] = None,
         subtitle_service: Optional[SubtitleService] = None,
         burn_runner: Optional[BurnRunner] = None,
-    ):
+    ) -> None:
         self.config_service = config_service
         self.transcription_service = transcription_service or TranscriptionService(
             config_service
@@ -328,6 +328,7 @@ class MediaPipeline:
             for stage in stages:
                 stage_started = time.perf_counter()
                 emit(stage, {"state": "started"})
+                stage_error: Optional[PipelineStageError] = None
                 try:
                     check_cancel(stage)
                     if not self._is_applicable(stage, config):
@@ -780,7 +781,7 @@ def run_burn_in_sync(
     if "result" in outcome:
         if progress_callback is not None:
             progress_callback({"ratio": 1.0})
-        return outcome["result"]
+        return cast(str, outcome["result"])
     if outcome.get("cancelled"):
         raise TranscriptionCancelledError("pipeline cancelled")
     logger.error("Burn-in failed: %s", outcome.get("error") or "unknown error")

@@ -26,7 +26,7 @@ class ConfigService:
         "ui_language": "auto",
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.config_dir = self._get_config_dir()
         self.config_file = os.path.join(self.config_dir, "settings.json")
         self.config: Dict[str, Any] = dict(self.DEFAULT_CONFIG)

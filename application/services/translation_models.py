@@ -107,9 +107,11 @@ class TranslationMetrics:
             input_tokens=sum_when_known("input_tokens"),
             output_tokens=sum_when_known("output_tokens"),
             total_tokens=sum_when_known("total_tokens"),
-            estimated_cost=sum(costs)
-            if costs and all(cost is not None for cost in costs)
-            else None,
+            estimated_cost=(
+                sum(cost for cost in costs if cost is not None)
+                if costs and all(cost is not None for cost in costs)
+                else None
+            ),
             requested_provider=requested_provider,
             providers_used=used_providers,
             error_message=error_message,
