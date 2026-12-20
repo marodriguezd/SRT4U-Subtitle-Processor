@@ -304,7 +304,7 @@ class SubtitleService:
         translation_service: Optional[TranslationService] = None,
         batch_size: int = 50,
         qa_rules: Optional[QARules] = None,
-    ):
+    ) -> None:
         self.translation_service = translation_service or TranslationService()
         self.batch_size = batch_size
         self.qa_service = SubtitleQA(qa_rules)
@@ -320,7 +320,9 @@ class SubtitleService:
         #: Cache keyed by pattern content: ``spam_patterns`` is public and
         #: may be replaced, so the compiled matcher tracks the exact
         #: patterns (source and flags) it was built from.
-        self._spam_matcher: Optional[tuple] = None
+        self._spam_matcher: Optional[Tuple[Tuple[Tuple[str, int], ...], re.Pattern]] = (
+            None
+        )
         #: Structural problems found by the last parse. Never silently empty.
         self.last_parse_issues: List[ParseIssue] = []
         #: Style definitions recovered by the last ASS parse, so a round trip
@@ -1147,7 +1149,7 @@ class SubtitleService:
         progress_callback: Optional[Callable[[str, object], None]] = None,
         cancel_event: Optional[threading.Event] = None,
     ) -> ProcessingResult:
-        def check_cancelled():
+        def check_cancelled() -> None:
             if cancel_event is not None and cancel_event.is_set():
                 raise SubtitleCancelledError("processing cancelled")
 
