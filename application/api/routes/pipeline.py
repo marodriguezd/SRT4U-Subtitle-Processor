@@ -149,7 +149,7 @@ async def pipeline(
             result = MediaPipeline().run(config)
             try:
                 record_pipeline_result(result, config, file_path=filename)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 from ..deps import logger as api_logger
 
                 api_logger.warning(

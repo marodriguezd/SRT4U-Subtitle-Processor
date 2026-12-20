@@ -263,7 +263,7 @@ class TranslationService:
                     fallback_error_type = exc.error_type
                 # Keep the *requested* provider's error category in
                 # ``fallback_error_type`` so metrics explain the primary failure.
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 safe_error = (
                     exc
                     if isinstance(exc, TranslationProviderError)

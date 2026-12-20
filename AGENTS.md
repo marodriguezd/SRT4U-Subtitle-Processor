@@ -353,13 +353,16 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
   `on: workflow_dispatch` trigger plus its `-m network` step in
   `.github/workflows/integration.yml`.
 - Ruff is the only linter/formatter: families `F`, `E7`, `E9`, `B`, `C4`,
-  `RET`, `I` from `ruff.toml` at target `py314`, run by Gauntlet steps 1–2
+  `RET`, `I`, `BLE`, `G`, `A` from `ruff.toml` at target `py314`, run by
+  Gauntlet steps 1–2
   over the repository root (`docs/`, `notebooks/` and `skills/` are
   excluded there: documentation, notebooks and the vendored skill set
   are not lint targets). Families measured
   and rejected on 2026-12-11 (counts in `ruff.toml`): `UP`, `SIM`, `N`,
   `PLR` — revisit one family per dedicated PR. (`I` was adopted on
-  2026-12-12 by its dedicated PR: 43 hits, all auto-fixed.)
+  2026-12-12 by its dedicated PR: 43 hits, all auto-fixed; `BLE`, `G`
+  and `A` were adopted on 2026-12-20 by their dedicated PR: counts and
+  the disposition of the BLE hits are recorded in `ruff.toml`.)
 - Every behaviour fix carries at least one direct regression test; a
   skipped test is never reported as a pass, and opt-in paths (real
   Whisper with `SRT4U_TEST_REAL_WHISPER=1`, real-media end-to-end with

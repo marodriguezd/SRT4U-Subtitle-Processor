@@ -316,7 +316,7 @@ class WhisperAvailabilityWorker(QThread):
         try:
             self.service.check_available("whisper")
             available = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.debug("Whisper availability check failed (%s)", type(exc).__name__)
             available = False
         self.availability.emit(available)
@@ -673,7 +673,7 @@ class MainWindow(QMainWindow):
             if callable(cancel):
                 try:
                     cancel()
-                except Exception as exc:  # pragma: no cover - defensive
+                except Exception as exc:  # noqa: BLE001 - pragma: no cover - defensive
                     logger.warning("Could not cancel a worker (%s)", type(exc).__name__)
 
         deadline = time.monotonic() + CLOSE_GRACE_SECONDS
@@ -1335,7 +1335,7 @@ class MainWindow(QMainWindow):
             from ..services.transcription_whisper import WHISPER_MODELS
 
             models = ", ".join(WHISPER_MODELS)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.debug(
                 "Could not read the Whisper model list (%s)", type(exc).__name__
             )
@@ -1517,7 +1517,7 @@ class MainWindow(QMainWindow):
                     file_path=self.current_media_path,
                     file_format=output_format,
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning(
                 "Could not record the transcription (%s)", type(exc).__name__
             )
@@ -1842,7 +1842,7 @@ class MainWindow(QMainWindow):
                 result,
                 self.pipeline_worker.config,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Could not record the pipeline (%s)", type(exc).__name__)
 
     def _on_pipeline_failed(self, error_msg: str):

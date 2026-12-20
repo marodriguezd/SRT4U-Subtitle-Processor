@@ -102,7 +102,7 @@ class JobManager:
                 try:
                     on_drop()
                 except Exception as exc:
-                    logger.error(
+                    logger.exception(
                         "Job drop cleanup failed on rejection (%s)", type(exc).__name__
                     )
             if rejection == "shutdown":
@@ -121,7 +121,7 @@ class JobManager:
                 try:
                     cleanup_cb()
                 except Exception as exc:
-                    logger.error(
+                    logger.exception(
                         "Job drop cleanup failed on submit failure (%s)",
                         type(exc).__name__,
                     )
@@ -156,7 +156,7 @@ class JobManager:
                 try:
                     drop()
                 except Exception as exc:
-                    logger.error("Job drop cleanup failed (%s)", type(exc).__name__)
+                    logger.exception("Job drop cleanup failed (%s)", type(exc).__name__)
             return
         try:
             result = func()
@@ -176,7 +176,7 @@ class JobManager:
                     self._prune_locked()
             return
         except Exception as exc:  # job boundary: sanitize, never leak traces
-            logger.error("Job failed (%s)", type(exc).__name__)
+            logger.exception("Job failed (%s)", type(exc).__name__)
             with self._lock:
                 job = self._jobs.get(job_id)
                 if job is not None:
@@ -279,7 +279,7 @@ class JobManager:
             try:
                 drop_cb()
             except Exception as exc:
-                logger.error(
+                logger.exception(
                     "Job drop cleanup failed on cancel (%s)", type(exc).__name__
                 )
         return status
@@ -321,7 +321,7 @@ class JobManager:
             try:
                 drop_cb()
             except Exception as exc:
-                logger.error(
+                logger.exception(
                     "Job drop cleanup failed on shutdown (%s)", type(exc).__name__
                 )
         self._executor.shutdown(wait=False, cancel_futures=True)

@@ -89,7 +89,7 @@ def _environment() -> Dict[str, Any]:
             "python": platform.python_version(),
             "platform": platform.platform(),
         }
-    except Exception:
+    except Exception:  # noqa: BLE001 - metadata probe
         return {"python": None, "platform": None}
 
 
