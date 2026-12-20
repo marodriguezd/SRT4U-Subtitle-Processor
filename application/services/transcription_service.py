@@ -145,5 +145,7 @@ class TranscriptionService:
                 if value:
                     return value
             except Exception:
-                pass
+                logger.debug(
+                    "Could not read the configured transcription model; using 'small'"
+                )
         return "small"

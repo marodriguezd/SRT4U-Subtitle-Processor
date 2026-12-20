@@ -72,7 +72,7 @@ class ConfigService:
 
                 shutil.copy2(self.config_file, f"{self.config_file}.corrupt")
             except Exception:
-                pass
+                logger.debug("Could not back up the corrupt configuration file")
 
     def save(self) -> bool:
         """Write configuration atomically with 0600 permissions.
