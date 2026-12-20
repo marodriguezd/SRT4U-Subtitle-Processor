@@ -7,7 +7,7 @@ from typing import Dict, Optional
 
 from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette
-from PyQt6.QtWidgets import QDialog
+from PyQt6.QtWidgets import QDialog, QWidget
 
 
 def sync_minimum_size(dialog: QDialog, floor: QSize) -> None:
@@ -17,7 +17,9 @@ def sync_minimum_size(dialog: QDialog, floor: QSize) -> None:
     beyond the declared minimumSizeHint.
     """
     dialog.ensurePolished()
-    dialog.layout().activate()
+    layout = dialog.layout()
+    if layout is not None:
+        layout.activate()
     dialog.setMinimumSize(dialog.minimumSizeHint().expandedTo(floor))
 
 
@@ -405,7 +407,7 @@ class Styles:
         """
 
     @classmethod
-    def retint_inline_text(cls, root, dark: bool) -> None:
+    def retint_inline_text(cls, root: QWidget, dark: bool) -> None:
         """
         Adapts inline text colors in views to the active theme.
         Only affects labels and buttons inheriting the theme background,
@@ -450,7 +452,7 @@ class Styles:
                 widget.setStyleSheet(new_sheet)
 
     @classmethod
-    def _has_permanent_dark_ancestor(cls, widget) -> bool:
+    def _has_permanent_dark_ancestor(cls, widget: QWidget) -> bool:
         parent = widget.parentWidget()
         while parent is not None:
             parent_sheet = parent.styleSheet() if hasattr(parent, "styleSheet") else ""

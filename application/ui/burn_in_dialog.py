@@ -4,9 +4,10 @@ Visual configuration dialogs and real-time progress modal for subtitle burn-in
 """
 
 import os
-from typing import List
+from typing import List, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -19,6 +20,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from ..logging_setup import get_logger
@@ -43,14 +45,14 @@ class BurnInDialog(QDialog):
     Modal dialog for burn-in option configuration and path selection.
     """
 
-    burn_requested = pyqtSignal(str, str, list, BurnInOptions)
+    burn_requested = pyqtSignal(str, str, list, BurnInOptions)  # type: ignore[call-arg]
 
     def __init__(
         self,
         video_path: str,
         subtitle_items: List[SubtitleItem],
-        parent=None,
-    ):
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("burn.dialog_title"))
         self.setStyleSheet(f"""
@@ -72,7 +74,7 @@ class BurnInDialog(QDialog):
         self.resize(self.minimumSize())
         self._update_preview()
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(26, 22, 26, 22)
         layout.setSpacing(16)
@@ -313,7 +315,7 @@ class BurnInDialog(QDialog):
         btn_bar.addWidget(self.btn_start)
         layout.addLayout(btn_bar)
 
-    def _update_preview(self):
+    def _update_preview(self) -> None:
         size_id = self.cb_size.currentData()
         font_px = 14 if size_id == "small" else (18 if size_id == "medium" else 22)
 
@@ -347,7 +349,7 @@ class BurnInDialog(QDialog):
             }}
         """)
 
-    def _browse_video(self):
+    def _browse_video(self) -> None:
         path = ask_open_file(
             self, t("burn.select_video_title"), t("preview.video_filter")
         )
@@ -358,7 +360,7 @@ class BurnInDialog(QDialog):
                 base, ext = os.path.splitext(path)
                 self.txt_output.setText(f"{base}_subtitulado.mp4")
 
-    def _browse_output(self):
+    def _browse_output(self) -> None:
         path = ask_save_file(
             self,
             t("burn.save_video_title"),
@@ -370,7 +372,7 @@ class BurnInDialog(QDialog):
                 path += ".mp4"
             self.txt_output.setText(path)
 
-    def _on_start_clicked(self):
+    def _on_start_clicked(self) -> None:
         v_path = self.txt_video.text().strip()
         o_path = self.txt_output.text().strip()
 
@@ -409,7 +411,7 @@ class BurnInDialog(QDialog):
         self.accept()
         self.burn_requested.emit(v_path, o_path, self.subtitle_items, opts)
 
-    def _input_style(self):
+    def _input_style(self) -> str:
         return f"""
             QLineEdit {{
                 background: {Styles.SURFACE_DEEP};
@@ -424,7 +426,7 @@ class BurnInDialog(QDialog):
             }}
         """
 
-    def _btn_secondary_style(self):
+    def _btn_secondary_style(self) -> str:
         return f"""
             QPushButton {{
                 background: rgba(255, 255, 255, 0.08);
@@ -442,7 +444,7 @@ class BurnInDialog(QDialog):
             }}
         """
 
-    def _combo_style(self):
+    def _combo_style(self) -> str:
         return f"""
             QComboBox {{
                 background: {Styles.SURFACE_DEEP};
@@ -491,8 +493,8 @@ class BurnInProgressModal(QDialog):
         output_path: str,
         subtitle_items: List[SubtitleItem],
         options: BurnInOptions,
-        parent=None,
-    ):
+        parent: Optional[QWidget] = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("burn.rendering_title"))
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)
@@ -512,7 +514,7 @@ class BurnInProgressModal(QDialog):
         self.resize(self.minimumSize())
         self._start_worker(video_path, output_path, subtitle_items, options)
 
-    def _setup_ui(self):
+    def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(12)
@@ -661,7 +663,7 @@ class BurnInProgressModal(QDialog):
         output_path: str,
         subtitle_items: List[SubtitleItem],
         options: BurnInOptions,
-    ):
+    ) -> None:
         self.worker = BurnInWorker(
             video_path, output_path, subtitle_items, options, parent=None
         )
@@ -671,12 +673,12 @@ class BurnInProgressModal(QDialog):
         self.worker.cancelled.connect(self._on_cancelled)
         self.worker.start()
 
-    def _on_progress(self, percent: float, speed_str: str, eta_str: str):
+    def _on_progress(self, percent: float, speed_str: str, eta_str: str) -> None:
         self.progress_bar.setValue(int(percent))
         self.lbl_speed.setText(t("burn.speed", speed=speed_str))
         self.lbl_eta.setText(t("burn.eta", eta=eta_str))
 
-    def _on_success(self, output_path: str):
+    def _on_success(self, output_path: str) -> None:
         self.progress_bar.setValue(100)
         self.lbl_title.setText(t("alert.burn_success_title"))
         self.lbl_title.setStyleSheet(
@@ -693,7 +695,7 @@ class BurnInProgressModal(QDialog):
         self.btn_folder.show()
         self.btn_close.show()
 
-    def _on_failed(self, error_msg: str):
+    def _on_failed(self, error_msg: str) -> None:
         logger.error("Burn-in failed; technical details are in the FFmpeg log")
         self.lbl_title.setText(t("burn.err_title"))
         self.lbl_title.setStyleSheet(
@@ -707,40 +709,42 @@ class BurnInProgressModal(QDialog):
             self, t("burn.error_dialog_title"), t("burn.err_desc")
         )
 
-    def _on_cancelled(self):
+    def _on_cancelled(self) -> None:
         self.lbl_title.setText(t("burn.cancelled_title"))
         self.lbl_status.setText(t("burn.cancelled_desc"))
         self.btn_cancel.setText(t("burn.btn_close"))
         self.btn_cancel.clicked.disconnect()
         self.btn_cancel.clicked.connect(self.reject)
 
-    def _cancel_task(self):
+    def _cancel_task(self) -> None:
         self.lbl_status.setText(t("burn.stopping"))
         self.btn_cancel.setEnabled(False)
         self.worker.cancel()
 
-    def _open_video(self):
+    def _open_video(self) -> None:
         if os.path.exists(self.output_path):
             open_path(self.output_path)
 
-    def _open_folder(self):
+    def _open_folder(self) -> None:
         if os.path.exists(self.output_path):
             reveal_path(self.output_path)
 
-    def accept(self):
+    def accept(self) -> None:
         # Never close over a live worker: its QThread would be destroyed
         # mid-run; terminal signals rewire the button to Close.
         if hasattr(self, "worker") and self.worker.isRunning():
             return
         super().accept()
 
-    def reject(self):
+    def reject(self) -> None:
         if hasattr(self, "worker") and self.worker.isRunning():
             self._cancel_task()
             return
         super().reject()
 
-    def closeEvent(self, event):
+    def closeEvent(self, event: Optional[QCloseEvent]) -> None:
+        if event is None:
+            return
         if hasattr(self, "worker") and self.worker.isRunning():
             self._cancel_task()
             event.ignore()
