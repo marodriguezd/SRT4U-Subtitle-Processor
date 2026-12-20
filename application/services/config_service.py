@@ -61,7 +61,7 @@ class ConfigService:
             if os.name != "nt":
                 os.chmod(self.config_file, 0o600)
             self.load_error = None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self.load_error = type(exc).__name__
             logger.warning(
                 "Could not load configuration (%s); falling back to default values",
@@ -71,7 +71,7 @@ class ConfigService:
                 import shutil
 
                 shutil.copy2(self.config_file, f"{self.config_file}.corrupt")
-            except Exception:
+            except OSError:
                 logger.debug("Could not back up the corrupt configuration file")
 
     def save(self) -> bool:
@@ -93,7 +93,7 @@ class ConfigService:
             )
             self.save_error = None
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self.save_error = type(exc).__name__
             logger.error("Could not save configuration (%s)", type(exc).__name__)
             return False

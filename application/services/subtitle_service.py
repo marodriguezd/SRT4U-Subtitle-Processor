@@ -917,7 +917,7 @@ class SubtitleService:
                 )
             except SubtitleCancelledError:
                 raise
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logger.error(
                     "Exception while translating cue %s with provider '%s' (%s)",
                     item.index,

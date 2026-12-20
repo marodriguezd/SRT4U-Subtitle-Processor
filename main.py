@@ -77,7 +77,7 @@ def install_excepthook(log_path: str) -> None:
                 t("alert.unexpected_error_title"),
                 t("alert.unexpected_error_desc", path=log_path),
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - never fail inside the exception hook
             # Never fail inside the exception hook itself
             logger.debug("Could not show the unexpected error notice: %s", exc)
 
@@ -125,7 +125,7 @@ def run_smoke_test() -> int:
         watchdog.start()
         try:
             return _run_smoke_checks(log_file)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             _smoke_emit(f"FAILED: unexpected {type(exc).__name__}: {exc}", log_file)
             return 1
         finally:

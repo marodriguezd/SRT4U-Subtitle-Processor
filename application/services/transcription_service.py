@@ -144,7 +144,7 @@ class TranscriptionService:
                 ).strip()
                 if value:
                     return value
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.debug(
                     "Could not read the configured transcription model; using 'small'"
                 )

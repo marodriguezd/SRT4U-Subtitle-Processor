@@ -647,7 +647,7 @@ def record_safely(
     try:
         with HistoryStore(db_path) as store:
             return store.record_run(operation, **fields)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _warn_history_unavailable(exc)
     return None
 
@@ -659,6 +659,6 @@ def record_result_safely(
     try:
         with HistoryStore(db_path) as store:
             return store.record_processing_result(result, **kwargs)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _warn_history_unavailable(exc)
     return None

@@ -8,6 +8,12 @@
 #   C4  = flake8-comprehensions (unnecessary collection/call idioms)
 #   RET = flake8-return (superfluous else/elif after return, dead assigns)
 #   I   = isort (import sorting; adopted 2026-12-12, 43 hits auto-fixed)
+#   BLE = flake8-blind-except (adopted 2026-12-20: 47 hits — 9 narrowed
+#         to their precise exception sets, 7 upgraded to logger.exception,
+#         31 kept broad with a justified noqa where the handler already
+#         logs or surfaces the failure under an audited contract)
+#   G   = flake8-logging-format (adopted 2026-12-20, 0 hits)
+#   A   = flake8-builtins (adopted 2026-12-20, 0 hits)
 # Families measured and rejected on 2026-12-11 (see the Gauntlet PR):
 # UP (786/42), SIM (44/16, dominated by SIM115 open-file refactors),
 # N (20/7, mostly Qt-mandated override names), PLR (438/63). Revisit one
@@ -23,4 +29,4 @@ target-version = "py314"
 extend-exclude = ["docs", "notebooks", "skills"]
 
 [lint]
-select = ["F", "E7", "E9", "B", "C4", "RET", "I"]
+select = ["F", "E7", "E9", "B", "C4", "RET", "I", "BLE", "G", "A"]

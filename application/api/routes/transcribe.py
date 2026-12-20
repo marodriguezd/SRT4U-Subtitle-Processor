@@ -97,7 +97,7 @@ async def transcribe(
                     store.record_transcription_result(
                         result, file_path=filename, file_format=output_format
                     )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 from ...logging_setup import get_logger
 
                 get_logger("api").warning(

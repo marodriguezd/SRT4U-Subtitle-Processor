@@ -32,7 +32,7 @@ def test_job_manager_concurrent_submit_get_cancel_list_is_safe():
                 for _ in range(100):
                     manager.get(job_ids[0])
                     manager.list(limit=10)
-            except Exception as exc:  # pragma: no cover - must never happen
+            except Exception as exc:  # pragma: no cover - must never happen  # noqa: BLE001 - collected and asserted
                 errors.append(exc)
 
         threads = [threading.Thread(target=worker) for _ in range(8)]

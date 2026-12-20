@@ -98,7 +98,7 @@ async def save_upload(
         if handle is not None:
             try:
                 handle.close()
-            except Exception:
+            except OSError:
                 pass
             handle = None
         if tmp is not None:

@@ -92,7 +92,7 @@ def test_concurrent_submissions_fill_queue_exactly_to_capacity(make_manager, mak
         except JobQueueFullError:
             with lock:
                 rejected.append(index)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - collected and asserted
             with lock:
                 errors.append(exc)
 

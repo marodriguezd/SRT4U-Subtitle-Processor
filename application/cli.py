@@ -676,7 +676,7 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                     target_language=options.get("target_language"),
                     engine=options["engine"],
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             failed += 1
             print(
                 f"ERROR: could not process the file ({type(exc).__name__})",
@@ -785,7 +785,7 @@ def _run_analysis(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     except FileNotFoundError:
         print("ERROR: subtitle file not found", file=sys.stderr)
         return 2
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         # One handler for every failure: the message never carries paths,
         # tracebacks or file contents, only the exception class.
         print(
@@ -1063,7 +1063,7 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                 error_type=getattr(exc, "error_type", "unknown"),
             )
         return 2
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"ERROR: could not transcribe ({type(exc).__name__})", file=sys.stderr)
         if not args.no_history:
             record_safely(
@@ -1121,7 +1121,7 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                     file_path=str(source),
                     file_format=args.target_format,
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(
                 f"WARNING: could not record the history ({type(exc).__name__})",
                 file=sys.stderr,
@@ -1180,7 +1180,7 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
 
     try:
         result = MediaPipeline().run(config, progress_callback=_progress)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(
             f"ERROR: could not complete the pipeline ({type(exc).__name__})",
             file=sys.stderr,

@@ -275,7 +275,7 @@ class WhisperProvider(TranscriptionProvider):
 
                 if ctranslate2.get_cuda_device_count() > 0:
                     return "cuda"
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.debug("CUDA probe failed; assuming CPU-only transcription")
         return "cpu"
 

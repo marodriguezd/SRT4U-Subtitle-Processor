@@ -103,7 +103,7 @@ class VideoBurnerService:
                 timeout=2,
             )
             return res.returncode == 0
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.debug("FFmpeg candidate discarded (%s)", type(exc).__name__)
             return False
 
@@ -188,7 +188,7 @@ class VideoBurnerService:
                 "FFmpeg did not report the duration of %s; progress will be shown without a percentage",
                 video_path,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Could not obtain the duration (%s)", type(exc).__name__)
 
         return None
@@ -223,7 +223,7 @@ class VideoBurnerService:
                 "FFmpeg could not parse dimensions for %s; assuming 1920x1080",
                 video_path,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning(
                 "Could not detect video dimensions (assuming 1920x1080): %s",
                 type(exc).__name__,
@@ -370,14 +370,14 @@ class BurnInWorker(QThread):
         if self._process and self._process.poll() is None:
             try:
                 self._process.terminate()
-            except Exception as exc:
+            except (OSError, subprocess.TimeoutExpired) as exc:
                 logger.warning(
                     "FFmpeg did not respond to terminate (%s); forcing shutdown",
                     type(exc).__name__,
                 )
                 try:
                     self._process.kill()
-                except Exception as kill_exc:
+                except (OSError, subprocess.TimeoutExpired) as kill_exc:
                     logger.warning(
                         "Could not kill the FFmpeg process (%s)",
                         type(kill_exc).__name__,
@@ -488,11 +488,11 @@ class BurnInWorker(QThread):
                             try:
                                 self._process.terminate()
                                 self._process.wait(timeout=1.5)
-                            except Exception:
+                            except OSError, subprocess.TimeoutExpired:
                                 try:
                                     self._process.kill()
                                     self._process.wait(timeout=1.0)
-                                except Exception:
+                                except OSError, subprocess.TimeoutExpired:
                                     pass
                         self.cancelled.emit()
                         return
@@ -567,7 +567,7 @@ class BurnInWorker(QThread):
                             stderr_log_path, "r", encoding="utf-8", errors="replace"
                         ) as f:
                             stderr_content = f.read()[-500:]
-                except Exception:
+                except OSError:
                     pass
                 logger.error(
                     "FFmpeg exited with an error (code %s): %s",
@@ -578,8 +578,8 @@ class BurnInWorker(QThread):
                     t("burn.error_ffmpeg_failed", code=self._process.returncode)
                 )
 
-        except Exception as e:
-            logger.error("Exception while running FFmpeg (%s)", type(e).__name__)
+        except Exception:
+            logger.exception("Exception while running FFmpeg")
             if not self._is_cancelled:
                 self.failed.emit(t("burn.error_exception"))
         finally:
@@ -588,11 +588,11 @@ class BurnInWorker(QThread):
                 try:
                     self._process.terminate()
                     self._process.wait(timeout=1.5)
-                except Exception:
+                except OSError, subprocess.TimeoutExpired:
                     try:
                         self._process.kill()
                         self._process.wait(timeout=1.0)
-                    except Exception:
+                    except OSError, subprocess.TimeoutExpired:
                         pass
             # D1: only the temporary encode is removed here, so a cancel or a
             # failed FFmpeg exit leaves any pre-existing output intact.

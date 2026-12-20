@@ -1968,7 +1968,7 @@ class I18nService(QObject):
         locale_str = ""
         try:
             locale_str = QLocale.system().name().lower()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.debug(
                 "QLocale unavailable (%s); checking environment variables", exc
             )
@@ -2053,7 +2053,7 @@ class I18nService(QObject):
         if kwargs:
             try:
                 return val.format(**kwargs)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logger.warning(
                     "Could not format translation key '%s' with %s: %s",
                     key,
