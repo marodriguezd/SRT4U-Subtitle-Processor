@@ -119,6 +119,7 @@ module = [
     "application.ui.icons",
     "application.ui.message_boxes",
     "application.ui.styles",
+    "application.ui.widgets",
     "application.version",
 ]
 check_untyped_defs = true
