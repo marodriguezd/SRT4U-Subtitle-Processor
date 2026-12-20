@@ -75,6 +75,7 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = [
     "application",
+    "application.cli",
     "application.api",
     "application.api.app",
     "application.api.jobs",
