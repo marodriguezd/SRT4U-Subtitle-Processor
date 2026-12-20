@@ -13,7 +13,7 @@ import math
 import os
 import threading
 import time
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -85,9 +85,9 @@ def model_revision(model: str) -> Optional[str]:
     return WHISPER_MODEL_REVISIONS.get(model)
 
 
-def _load_faster_whisper():
+def _load_faster_whisper() -> Optional[Any]:
     try:
-        from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+        from faster_whisper import WhisperModel
 
         return WhisperModel
     except ImportError, OSError, RuntimeError, AttributeError:
@@ -99,7 +99,7 @@ class WhisperProvider(TranscriptionProvider):
 
     name = "whisper"
 
-    def __init__(self, config_service: Optional[ConfigService] = None):
+    def __init__(self, config_service: Optional[ConfigService] = None) -> None:
         self.config_service = config_service
         self._model = None
         self._model_key: Optional[tuple] = None
@@ -108,7 +108,9 @@ class WhisperProvider(TranscriptionProvider):
     def is_available(self) -> bool:
         return _load_faster_whisper() is not None
 
-    def _load_model(self, WhisperModel, config: TranscriptionConfig, device: str):
+    def _load_model(
+        self, WhisperModel: Any, config: TranscriptionConfig, device: str
+    ) -> Any:
         """Load the model for ``device``, reusing the previous load.
 
         Constructing a model parses the full weight set, so the provider
@@ -194,7 +196,7 @@ class WhisperProvider(TranscriptionProvider):
             else:
                 raise _normalize_error(exc, config.model) from exc
         try:
-            options = {
+            options: Dict[str, Any] = {
                 "language": config.normalized_language(),
                 "task": "transcribe",
                 "vad_filter": config.vad_filter,
@@ -271,7 +273,7 @@ class WhisperProvider(TranscriptionProvider):
         WhisperModel = _load_faster_whisper()
         if WhisperModel is not None:
             try:
-                import ctranslate2  # type: ignore[import-not-found]
+                import ctranslate2
 
                 if ctranslate2.get_cuda_device_count() > 0:
                     return "cuda"

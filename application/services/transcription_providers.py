@@ -8,7 +8,7 @@ modules (e.g. ``transcription_whisper``) and register here.
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -23,7 +23,7 @@ class TranscriptionError(Exception):
     error_type = "unknown"
     retryable = False
 
-    def __init__(self, message: str):
+    def __init__(self, message: str) -> None:
         super().__init__(message)
 
 
@@ -113,10 +113,17 @@ class TranscriptionProvider(ABC):
 class TranscriptionRegistry:
     """Small extensible registry; mirrors ``ProviderRegistry``."""
 
-    _factories: Dict[str, Any] = {}
+    _factories: Dict[str, Callable[..., TranscriptionProvider]] = {}
 
     @classmethod
-    def register(cls, name: str, factory, *, aliases=(), replace: bool = False) -> None:
+    def register(
+        cls,
+        name: str,
+        factory: Callable[..., TranscriptionProvider],
+        *,
+        aliases: Iterable[str] = (),
+        replace: bool = False,
+    ) -> None:
         if not callable(factory):
             raise TypeError("transcription factory must be callable")
         names = (name, *aliases)
@@ -129,7 +136,9 @@ class TranscriptionRegistry:
             cls._factories[value] = factory
 
     @classmethod
-    def get(cls, name: str, config_service: Optional[ConfigService] = None):
+    def get(
+        cls, name: str, config_service: Optional[ConfigService] = None
+    ) -> TranscriptionProvider:
         normalized = cls._normalize(name)
         try:
             factory = cls._factories[normalized]
@@ -145,7 +154,7 @@ class TranscriptionRegistry:
         return provider
 
     @classmethod
-    def names(cls):
+    def names(cls) -> Tuple[str, ...]:
         return tuple(sorted(cls._factories))
 
     @staticmethod

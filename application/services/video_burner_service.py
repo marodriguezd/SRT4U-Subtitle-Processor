@@ -14,9 +14,9 @@ import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from ..logging_setup import get_logger
 from . import ass_utils
@@ -28,7 +28,7 @@ logger = get_logger("burner")
 _FFMPEG_DURATION_RE = re.compile(r"Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)")
 _FFMPEG_DIMENSIONS_RE = re.compile(r"Stream.*Video:.*,\s*(\d{2,5})x(\d{2,5})")
 
-_active_destinations = set()
+_active_destinations: Set[str] = set()
 _active_destinations_lock = threading.Lock()
 
 
@@ -340,12 +340,12 @@ class VideoBurnerService:
 
 
 class BurnInWorker(QThread):
-    progress_updated = pyqtSignal(
+    progress_updated = pyqtSignal(  # type: ignore[call-arg]
         float, str, str
     )  # (percent 0-100, speed_str, eta_str)
-    finished_success = pyqtSignal(str)  # output_path
-    failed = pyqtSignal(str)  # error_message
-    cancelled = pyqtSignal()
+    finished_success = pyqtSignal(str)  # type: ignore[call-arg]  # output_path
+    failed = pyqtSignal(str)  # type: ignore[call-arg]  # error_message
+    cancelled = pyqtSignal()  # type: ignore[call-arg]
 
     def __init__(
         self,
@@ -353,8 +353,8 @@ class BurnInWorker(QThread):
         output_path: str,
         subtitle_items: List[SubtitleItem],
         options: BurnInOptions,
-        parent=None,
-    ):
+        parent: Optional[QObject] = None,
+    ) -> None:
         super().__init__(parent)
         self.video_path = video_path
         self.output_path = output_path
@@ -363,7 +363,7 @@ class BurnInWorker(QThread):
         self._is_cancelled = False
         self._process: Optional[subprocess.Popen] = None
 
-    def cancel(self):
+    def cancel(self) -> None:
         # Signal only, never wait: cancel() runs on the GUI thread, and
         # the worker's own run()/finally owns reaping the process.
         self._is_cancelled = True
@@ -383,7 +383,7 @@ class BurnInWorker(QThread):
                         type(kill_exc).__name__,
                     )
 
-    def run(self):
+    def run(self) -> None:
         ffmpeg_bin = VideoBurnerService.get_ffmpeg_path()
         if not self.video_path or not os.path.isfile(self.video_path):
             logger.error("The video file does not exist")
@@ -497,7 +497,10 @@ class BurnInWorker(QThread):
                         self.cancelled.emit()
                         return
 
-                    line = self._process.stdout.readline()
+                    stream = self._process.stdout
+                    if stream is None:
+                        break
+                    line = stream.readline()
                     if not line:
                         if self._process.poll() is not None:
                             break
