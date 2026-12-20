@@ -443,3 +443,31 @@ list in the same task that closes it:
 - [ ] The local API has no authentication by design (loopback only, §9);
   any future exposure beyond loopback (for example serving a phone as a
   hub) requires an auth token first.
+
+## 15. Project skill set
+
+The set under `skills/` (at the repository root) is part of this
+project, not an external extra (provenance and pins:
+`skills/PROVENANCE.md`). Apply it as standing practice, continuously:
+
+- Python and uv work: `uv-package-manager`, `python-code-style`,
+  `python-anti-patterns`, `python-error-handling`.
+- Tests: `python-testing-patterns` for the pytest suite in general,
+  `pyqt-testing` for Qt-specific patterns. This repo's application
+  fixture is the house `qapp` fixture in the root `conftest.py`
+  (§11); where the skill assumes pytest-qt's `qtbot`, the house
+  fixture wins until the maintainer adopts pytest-qt.
+- PyQt6 interface work: the `pyqt` hub and its sub-skills —
+  `pyqt-core`, `pyqt-widgets`, `pyqt-dialogs`, `pyqt-styling`,
+  `pyqt-threading`, `pyqt-multimedia`. Theming stays governed by
+  this repo's Verdigris token system in `application/ui/styles.py`:
+  where `pyqt-styling` and the house tokens disagree, the house
+  tokens win.
+
+Update the set by re-vendoring from upstream and bumping the
+revision in `skills/PROVENANCE.md`; never edit a vendored skill in
+place. Local adaptations belong in this manual or in a
+project-owned skill under a different name. The set is
+documentation only: no build, test or Gauntlet step reads it, and
+the guardrail scans (§3, §11) stay scoped to `application/` and
+`docs/` as they are. *(Discipline only — no automated check.)*

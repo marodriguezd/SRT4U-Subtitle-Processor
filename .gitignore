@@ -46,6 +46,10 @@ tests/fixtures/*_converted.*
 tests/fixtures/*_processed.*
 release_backup/
 
+# Project skill set (versioned with the project — never ignored)
+!skills/
+!skills/**
+
 # Agent-only workspace (private, never committed)
 .agents/
 
