@@ -8,7 +8,7 @@ byte-identical to the pinned revision.
 
 | Skills | Source | Revision | Licence |
 |---|---|---|---|
-| uv-package-manager, python-testing-patterns, python-code-style, python-anti-patterns, python-error-handling | https://github.com/wshobson/agents | ec7a90c03fcb6a453bf79e14de611b23d04c1c53 | MIT (LICENSE.wshobson-agents) |
+| uv-package-manager, python-testing-patterns, python-code-style, python-anti-patterns, python-error-handling, python-type-safety | https://github.com/wshobson/agents | ec7a90c03fcb6a453bf79e14de611b23d04c1c53 | MIT (LICENSE.wshobson-agents) |
 | pyqt, pyqt-core, pyqt-widgets, pyqt-dialogs, pyqt-styling, pyqt-testing, pyqt-threading, pyqt-multimedia | https://github.com/codeatcode/oss-ai-skills | 05b15840228d8b85e6a05b9177adf69465449dfc | GPL-3.0 (LICENSE.codeatcode-skills) |
 
 Selection notes (audit of skills.sh and the source repositories,
@@ -30,8 +30,9 @@ PyInstaller release. Deliberately excluded:
   python-packaging targets PyPI publishing (this app ships PyInstaller
   binaries); python-project-structure would compete with the layout
   this repo's manual already fixes; python-type-safety prescribes a
-  strict mypy/pyright gate this project does not run — adopting one
-  is a maintainer decision, not part of this vendoring.
+  strict mypy/pyright gate this project did not run at first
+  vendoring — it was added to the set on 2026-12-20, the same day
+  the maintainer adopted a type checker for this project.
 - fastapi-templates (same plugin family): scaffolding for new async
   FastAPI projects; this app's API already exists, is small, and is
   loopback-only by design (AGENTS.md section 9).
