@@ -1,5 +1,8 @@
 """
-Glassmorphism visual components matching the SRT4U mockup with high contrast and responsive layout.
+Visual components in the house Verdigris tint style, with high contrast
+and responsive layout. (Qt Widgets has no backdrop blur: the house
+"glass" is translucent tint over the window's own background — the
+named exception recorded in AGENTS.md section 4.)
 """
 
 import os
@@ -62,7 +65,7 @@ from .styles import Styles, sync_minimum_size
 
 
 class ModernToggle(QAbstractButton):
-    """Modern rounded toggle switch in iOS/macOS style with indigo accent and high contrast."""
+    """Modern rounded toggle switch with the house primary accent and high contrast."""
 
     def __init__(self, parent: Optional[QWidget] = None, checked: bool = False) -> None:
         super().__init__(parent)

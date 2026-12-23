@@ -1,5 +1,5 @@
 """
-Styled file dialogs consistent with the application's glass theme.
+Styled file dialogs consistent with the application's tint theme.
 
 Native dialogs (GTK/Windows) ignore application QSS and can break contrast
 in dark mode. Non-native Qt dialogs are configured here using Fusion style,

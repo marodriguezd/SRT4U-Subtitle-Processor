@@ -168,6 +168,16 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 - Long GUI work runs in `QThread` workers with cooperative cancellation
   and a progress modal that shows real stages, never invented
   percentages. *(Discipline only — no automated check.)*
+- The house "glass" is a named exception, ratified 2026-12-23 (visual
+  finesse audit, decision D1, mirroring Project Mountain's D2): Qt
+  Widgets has no backdrop blur, so the Verdigris surfaces are
+  translucent tints over the window's own painted background, never a
+  blur substitute over real content; code and docs call it the tint
+  style, not glassmorphism. In the same audit: clickable shapes are
+  squircle (radius below half the height) throughout the QSS, with one
+  named exception — a switch track (`ModernToggle`) is a capsule by
+  nature, as on every platform. *(Discipline only — no automated
+  check.)*
 
 ## 5. Dependencies and the lockfile
 

@@ -24,7 +24,7 @@ def sync_minimum_size(dialog: QDialog, floor: QSize) -> None:
 
 
 class Styles:
-    # Verdigris dark glass palette, sampled from Project Mountain's real render;
+    # Verdigris dark tint palette, sampled from Project Mountain's real render;
     # secondary tones are M3 derivations from that seed scheme.
     BG_DARK_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.85, fx:0.5, fy:0.2, stop:0 #1C1E28, stop:0.45 #11131A, stop:1 #0A0B10)"
     SIDEBAR_DARK = "rgba(36, 40, 43, 0.85)"
@@ -56,7 +56,7 @@ class Styles:
     TEXT_MUTED = "#A6A7BC"
     TEXT_FAINT = "#83849A"
 
-    # Light glass palette; primary tones are the M3 light derivation of the
+    # Light tint palette; primary tones are the M3 light derivation of the
     # Verdigris seed (no sampled light render exists yet).
     BG_LIGHT_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.9, fx:0.5, fy:0.2, stop:0 #FFFFFF, stop:0.5 #F2F4F7, stop:1 #E9EDF2)"
     SIDEBAR_LIGHT = "rgba(255, 255, 255, 0.85)"
@@ -271,7 +271,7 @@ class Styles:
     @classmethod
     def file_dialog_style(cls, dark: Optional[bool] = None) -> str:
         """
-        QSS stylesheet for non-native QFileDialogs, consistent with the active glass theme.
+        QSS stylesheet for non-native QFileDialogs, consistent with the active tint theme.
 
         Rules are scoped to QFileDialog and its descendants to avoid unintentionally
         re-styling internal Qt widgets that manage their own backgrounds.
