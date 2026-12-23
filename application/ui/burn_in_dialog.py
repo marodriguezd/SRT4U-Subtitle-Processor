@@ -1,6 +1,6 @@
 """
 Visual configuration dialogs and real-time progress modal for subtitle burn-in
-(hardsub) with glassmorphism design.
+(hardsub) in the house Verdigris tint style.
 """
 
 import os
