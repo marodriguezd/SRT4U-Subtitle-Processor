@@ -9,7 +9,6 @@ from typing import List, Optional
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDialog,
     QFrame,
@@ -36,6 +35,7 @@ from .file_dialogs import ask_open_file, ask_save_file
 from .icons import Icons
 from .message_boxes import ThemedMessageBox
 from .styles import Styles, sync_minimum_size
+from .widgets import ModernToggle
 
 logger = get_logger("ui")
 
@@ -233,28 +233,17 @@ class BurnInDialog(QDialog):
         self.cb_quality.setCurrentIndex(0)
         opt_layout.addWidget(self.cb_quality, 1, 3)
 
-        self.chk_fix_overlaps = QCheckBox(t("burn.chk_fix_overlaps"))
-        self.chk_fix_overlaps.setChecked(True)
-        self.chk_fix_overlaps.setStyleSheet(f"""
-            QCheckBox {{
-                color: {Styles.TEXT_SUBTLE};
-                font-size: 11px;
-                font-weight: 500;
-                spacing: 6px;
-            }}
-            QCheckBox::indicator {{
-                width: 15px;
-                height: 15px;
-                border-radius: 4px;
-                border: 1px solid #475569;
-                background: {Styles.SURFACE};
-            }}
-            QCheckBox::indicator:checked {{
-                background: {Styles.ACCENT};
-                border-color: {Styles.ACCENT_LIGHT};
-            }}
-        """)
-        opt_layout.addWidget(self.chk_fix_overlaps, 2, 0, 1, 4)
+        self.lbl_fix_overlaps = QLabel(t("burn.chk_fix_overlaps"))
+        self.lbl_fix_overlaps.setStyleSheet(
+            f"font-size: 11px; font-weight: 500; color: {Styles.TEXT_SUBTLE};"
+        )
+        self.tgl_fix_overlaps = ModernToggle(checked=True)
+        overlaps_row = QHBoxLayout()
+        overlaps_row.setSpacing(8)
+        overlaps_row.addWidget(self.lbl_fix_overlaps)
+        overlaps_row.addWidget(self.tgl_fix_overlaps)
+        overlaps_row.addStretch()
+        opt_layout.addLayout(overlaps_row, 2, 0, 1, 4)
 
         layout.addWidget(opt_card)
 
@@ -399,7 +388,7 @@ class BurnInDialog(QDialog):
             font_color=self.cb_color.currentData(),
             box_style=self.cb_box.currentData(),
             quality_preset=self.cb_quality.currentData(),
-            fix_overlaps=self.chk_fix_overlaps.isChecked(),
+            fix_overlaps=self.tgl_fix_overlaps.isChecked(),
         )
 
         self.accept()
