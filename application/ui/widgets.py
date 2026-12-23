@@ -225,17 +225,7 @@ class ProgressModal(QDialog):
         layout.addLayout(body_layout)
 
         btn_cancel = QPushButton(t("progress.cancel"))
-        btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background: {Styles.SURFACE_RAISED};
-                color: {Styles.TEXT_SUBTLE};
-                border: 1px solid {Styles.BORDER};
-                border-radius: 8px;
-                padding: 8px 18px;
-                font-weight: 600;
-            }}
-            QPushButton:hover {{ background: {Styles.BORDER}; color: #FFFFFF; }}
-        """)
+        btn_cancel.setProperty("class", "secondary-btn")
         btn_cancel.clicked.connect(self._on_cancel)
         layout.addWidget(btn_cancel, alignment=Qt.AlignmentFlag.AlignRight)
         sync_minimum_size(self, QSize(500, 360))

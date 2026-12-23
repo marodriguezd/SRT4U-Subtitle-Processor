@@ -732,7 +732,6 @@ class MainWindow(QMainWindow):
     def _apply_theme(self) -> None:
         # Active theme is registered in Styles so system dialogs and popups share the same colors.
         Styles.set_dark(self.dark_mode)
-        self.central_widget.setStyleSheet(Styles.get_main_style(self.dark_mode))
         Styles.retint_inline_text(self.central_widget, self.dark_mode)
         if hasattr(self, "btn_theme"):
             self.btn_theme.setIcon(
@@ -744,10 +743,16 @@ class MainWindow(QMainWindow):
                 )
             )
             self.btn_theme.setIconSize(QSize(18, 18))
-        # Tooltips are styled application-wide to match the active theme.
+        # The main sheet lives on the application (audit D2, 2026-12-23),
+        # so top-level dialogs inherit the same cascade as the main window
+        # instead of re-declaring their own copy of the theme.
         app: Optional[QApplication] = QApplication.instance()
         if app is not None:
-            app.setStyleSheet(Styles.tooltip_qss(self.dark_mode))
+            app.setStyleSheet(
+                Styles.get_main_style(self.dark_mode)
+                + "\n"
+                + Styles.tooltip_qss(self.dark_mode)
+            )
         self._switch_page(self.stack.currentIndex())
 
     def _build_home_page(self) -> QWidget:

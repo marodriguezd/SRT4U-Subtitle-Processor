@@ -112,12 +112,11 @@ class BurnInDialog(QDialog):
         v_row = QHBoxLayout()
         self.txt_video = QLineEdit(self.video_path)
         self.txt_video.setPlaceholderText("...")
-        self.txt_video.setStyleSheet(self._input_style())
         btn_browse_vid = QPushButton(t("burn.btn_browse"))
         btn_browse_vid.setAccessibleName(
             f"{t('burn.btn_browse')} ({t('burn.lbl_video_source')})"
         )
-        btn_browse_vid.setStyleSheet(self._btn_secondary_style())
+        btn_browse_vid.setProperty("class", "secondary-btn")
         btn_browse_vid.setIcon(
             Icons.get_icon(
                 "folder",
@@ -150,12 +149,11 @@ class BurnInDialog(QDialog):
 
         self.txt_output = QLineEdit(default_out)
         self.txt_output.setPlaceholderText("...")
-        self.txt_output.setStyleSheet(self._input_style())
         btn_browse_out = QPushButton(t("burn.btn_browse"))
         btn_browse_out.setAccessibleName(
             f"{t('burn.btn_browse')} ({t('burn.lbl_output_file')})"
         )
-        btn_browse_out.setStyleSheet(self._btn_secondary_style())
+        btn_browse_out.setProperty("class", "secondary-btn")
         btn_browse_out.setIcon(
             Icons.get_icon(
                 "folder",
@@ -207,7 +205,6 @@ class BurnInDialog(QDialog):
         self.cb_size.addItem(t("burn.size_medium"), "medium")
         self.cb_size.addItem(t("burn.size_large"), "large")
         self.cb_size.setCurrentIndex(1)
-        self.cb_size.setStyleSheet(self._combo_style())
         self.cb_size.currentIndexChanged.connect(self._update_preview)
         opt_layout.addWidget(self.cb_size, 0, 1)
 
@@ -217,7 +214,6 @@ class BurnInDialog(QDialog):
         self.cb_color.addItem(t("burn.color_yellow"), "yellow")
         self.cb_color.addItem(t("burn.color_cyan"), "cyan")
         self.cb_color.setCurrentIndex(0)
-        self.cb_color.setStyleSheet(self._combo_style())
         self.cb_color.currentIndexChanged.connect(self._update_preview)
         opt_layout.addWidget(self.cb_color, 0, 3)
 
@@ -227,7 +223,6 @@ class BurnInDialog(QDialog):
         self.cb_box.addItem(t("burn.box_none"), "none")
         self.cb_box.addItem(t("burn.box_solid"), "solid")
         self.cb_box.setCurrentIndex(0)
-        self.cb_box.setStyleSheet(self._combo_style())
         self.cb_box.currentIndexChanged.connect(self._update_preview)
         opt_layout.addWidget(self.cb_box, 1, 1)
 
@@ -236,7 +231,6 @@ class BurnInDialog(QDialog):
         self.cb_quality.addItem(t("burn.quality_high"), "high")
         self.cb_quality.addItem(t("burn.quality_fast"), "fast")
         self.cb_quality.setCurrentIndex(0)
-        self.cb_quality.setStyleSheet(self._combo_style())
         opt_layout.addWidget(self.cb_quality, 1, 3)
 
         self.chk_fix_overlaps = QCheckBox(t("burn.chk_fix_overlaps"))
@@ -289,7 +283,7 @@ class BurnInDialog(QDialog):
         btn_bar.addStretch()
 
         btn_cancel = QPushButton(t("burn.btn_cancel"))
-        btn_cancel.setStyleSheet(self._btn_secondary_style())
+        btn_cancel.setProperty("class", "secondary-btn")
         btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_cancel.clicked.connect(self.reject)
 
@@ -410,78 +404,6 @@ class BurnInDialog(QDialog):
 
         self.accept()
         self.burn_requested.emit(v_path, o_path, self.subtitle_items, opts)
-
-    def _input_style(self) -> str:
-        return f"""
-            QLineEdit {{
-                background: {Styles.SURFACE_DEEP};
-                border: 1px solid {Styles.BORDER};
-                border-radius: 6px;
-                color: {Styles.TEXT};
-                padding: 6px 10px;
-                font-size: 12px;
-            }}
-            QLineEdit:focus {{
-                border-color: {Styles.ACCENT};
-            }}
-        """
-
-    def _btn_secondary_style(self) -> str:
-        return f"""
-            QPushButton {{
-                background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.15);
-                color: {Styles.TEXT_SUBTLE};
-                border-radius: 6px;
-                padding: 6px 12px;
-                font-size: 11px;
-                font-weight: 600;
-            }}
-            QPushButton:hover {{
-                background: rgba(165, 212, 139, 0.25);
-                border-color: {Styles.ACCENT_LIGHT};
-                color: #FFFFFF;
-            }}
-        """
-
-    def _combo_style(self) -> str:
-        return f"""
-            QComboBox {{
-                background: {Styles.SURFACE_DEEP};
-                border: 1px solid {Styles.BORDER};
-                border-radius: 6px;
-                color: {Styles.TEXT};
-                padding: 4px 8px;
-                font-size: 12px;
-            }}
-            QComboBox:focus {{
-                border-color: {Styles.ACCENT};
-            }}
-            QComboBox::drop-down {{
-                border: none;
-                width: 20px;
-            }}
-            QComboBox QAbstractItemView {{
-                background-color: {Styles.SURFACE};
-                color: {Styles.TEXT};
-                selection-background-color: {Styles.ACCENT};
-                selection-color: #FFFFFF;
-                border: 1px solid {Styles.BORDER};
-                border-radius: 6px;
-                outline: none;
-                padding: 4px;
-            }}
-            QComboBox QAbstractItemView::item {{
-                color: {Styles.TEXT};
-                background-color: transparent;
-                min-height: 24px;
-                padding: 4px 8px;
-            }}
-            QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:hover {{
-                background-color: {Styles.ACCENT};
-                color: #FFFFFF;
-            }}
-        """
 
 
 class BurnInProgressModal(QDialog):
