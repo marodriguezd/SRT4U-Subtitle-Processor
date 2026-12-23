@@ -188,4 +188,4 @@ def test_burn_in_dialog_ui(qtbot, qapp):
     assert dlg.cb_color.currentData() == "yellow"
     assert dlg.cb_size.currentData() == "large"
     assert dlg.cb_box.currentData() == "solid"
-    assert dlg.chk_fix_overlaps.isChecked() is True
+    assert dlg.tgl_fix_overlaps.isChecked() is True

@@ -227,7 +227,7 @@ def test_preview_page_studio_integration(qtbot, qapp):
     assert win.video_player is not None
     assert win.diff_viewer is not None
     assert win.preview_search_input is not None
-    assert win.chk_autoscroll.isChecked()
+    assert win.tgl_autoscroll.isChecked()
 
     sample_srt = os.path.join(FIXTURES_DIR, "sample.srt")
     with open(sample_srt, "r", encoding="utf-8") as f:

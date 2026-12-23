@@ -10,7 +10,6 @@ from PyQt6.QtGui import QCloseEvent, QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
-    QCheckBox,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -1075,29 +1074,13 @@ class MainWindow(QMainWindow):
         """)
         tb_layout.addWidget(self.lbl_preview_sub_counter)
 
-        self.chk_autoscroll = QCheckBox(t("preview.autoscroll"))
-        self.chk_autoscroll.setChecked(True)
-        self.chk_autoscroll.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_autoscroll.setStyleSheet(f"""
-            QCheckBox {{
-                color: {Styles.TEXT_SUBTLE};
-                font-size: 12px;
-                font-weight: 600;
-                spacing: 6px;
-            }}
-            QCheckBox::indicator {{
-                width: 16px;
-                height: 16px;
-                border-radius: 4px;
-                border: 1px solid #475569;
-                background: {Styles.SURFACE_RAISED};
-            }}
-            QCheckBox::indicator:checked {{
-                background: {Styles.ACCENT};
-                border-color: {Styles.ACCENT};
-            }}
-        """)
-        tb_layout.addWidget(self.chk_autoscroll)
+        self.lbl_autoscroll = QLabel(t("preview.autoscroll"))
+        self.lbl_autoscroll.setStyleSheet(
+            f"font-size: 12px; font-weight: 600; color: {Styles.TEXT_SUBTLE};"
+        )
+        tb_layout.addWidget(self.lbl_autoscroll)
+        self.tgl_autoscroll = ModernToggle(checked=True)
+        tb_layout.addWidget(self.tgl_autoscroll)
 
         page_layout.addWidget(toolbar)
 
@@ -2613,7 +2596,7 @@ class MainWindow(QMainWindow):
 
     def _on_video_position_sync(self, pos_ms: int) -> None:
         self.diff_viewer.highlight_cue_at_ms(
-            pos_ms, auto_scroll=self.chk_autoscroll.isChecked()
+            pos_ms, auto_scroll=self.tgl_autoscroll.isChecked()
         )
 
     def _export_result_file(self) -> None:
@@ -3471,7 +3454,7 @@ class MainWindow(QMainWindow):
             self.preview_search_input.setPlaceholderText(
                 t("preview.search_placeholder")
             )
-            self.chk_autoscroll.setText(t("preview.autoscroll"))
+            self.lbl_autoscroll.setText(t("preview.autoscroll"))
             self.diff_viewer.retranslate()
             self.video_player.retranslate()
 
