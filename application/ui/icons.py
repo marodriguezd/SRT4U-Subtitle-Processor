@@ -10,6 +10,8 @@ from PyQt6.QtCore import QByteArray, Qt
 from PyQt6.QtGui import QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 
+from .styles import Styles
+
 # SVG Definitions (Lucide style stroke-based icons with stroke="currentColor")
 _SVG_ICONS = {
     "home": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -182,9 +184,9 @@ _SVG_ICONS = {
 class Icons:
     """Helper to render vector icons with dynamic color tinting and sizing."""
 
-    DEFAULT_MUTED = "#94A3B8"
-    DEFAULT_ACTIVE = "#A5D48B"
-    DEFAULT_SUCCESS = "#10B981"
+    DEFAULT_MUTED = Styles.TEXT_MUTED
+    DEFAULT_ACTIVE = Styles.PRIMARY
+    DEFAULT_SUCCESS = Styles.SUCCESS
 
     #: Pixmap cache ceiling: keys include caller colors, so it must not grow
     #: without bound for the process lifetime.

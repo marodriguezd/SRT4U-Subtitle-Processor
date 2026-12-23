@@ -172,7 +172,7 @@ class ProgressModal(QDialog):
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setStyleSheet(f"""
             QDialog {{
-                background-color: #0E1526;
+                background-color: {Styles.SURFACE_DEEP};
                 border: 2px solid {Styles.PRIMARY};
                 border-radius: 16px;
             }}
@@ -249,7 +249,9 @@ class ProgressModal(QDialog):
                     f"font-size: 13px; color: {Styles.SUCCESS}; font-weight: 600;"
                 )
             else:
-                lbl.setStyleSheet("font-size: 13px; color: #A5D48B; font-weight: 600;")
+                lbl.setStyleSheet(
+                    f"font-size: 13px; color: {Styles.PRIMARY}; font-weight: 600;"
+                )
 
     def set_progress(self, ratio: float, remaining_seconds: int = 0) -> None:
         self.circle.set_progress(ratio)
@@ -317,7 +319,7 @@ class DropZone(QFrame):
     def retranslate(self) -> None:
         if not self.current_subtitle_path:
             self.icon_badge.setPixmap(
-                Icons.get_pixmap("folder", color="#A5D48B", size=42)
+                Icons.get_pixmap("folder", color=Styles.PRIMARY, size=42)
             )
             self.title_label.setText(t("dropzone.title"))
             self.sub_label.setText(t("dropzone.subtitle"))
@@ -478,7 +480,9 @@ class MetricCard(QFrame):
 
     def set_icon(self, icon_str: str) -> None:
         icon_name = _METRIC_ICONS.get(icon_str, "file")
-        self.icon_lbl.setPixmap(Icons.get_pixmap(icon_name, color="#A5D48B", size=24))
+        self.icon_lbl.setPixmap(
+            Icons.get_pixmap(icon_name, color=Styles.PRIMARY, size=24)
+        )
 
     def set_value(self, val: str) -> None:
         self.value_lbl.setText(val)
@@ -791,7 +795,7 @@ class SubtitleDiffViewer(QWidget):
             QScrollArea {{
                 border: 1px solid {Styles.SURFACE_RAISED};
                 border-radius: 10px;
-                background-color: #070B14;
+                background-color: {Styles.SURFACE_DEEP};
             }}
         """)
 
@@ -1098,7 +1102,8 @@ class VideoPreviewPlayer(QFrame):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setStyleSheet(
-            "background-color: #070B14; border-radius: 12px; border: 1px solid #25304B;"
+            f"background-color: {Styles.SURFACE_DEEP}; border-radius: 12px; "
+            f"border: 1px solid {Styles.BORDER_SUBTLE};"
         )
         self.setMinimumHeight(180)
         self.setAcceptDrops(True)
@@ -1258,7 +1263,7 @@ class VideoPreviewPlayer(QFrame):
             }
             QPushButton:hover {
                 background: rgba(165, 212, 139, 0.25);
-                border-color: #A5D48B;
+                border-color: {Styles.PRIMARY};
                 color: #FFFFFF;
             }
         """)
