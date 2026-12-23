@@ -89,7 +89,7 @@ class Styles:
     NAV_IDLE_ICON_LIGHT = "#64748B"
 
     # Surfaces of permanently dark widgets (media player, video cards)
-    PERMANENT_DARK_SURFACES = ("#070B14", "#0B0F19")
+    PERMANENT_DARK_SURFACES = (SURFACE_DEEP, "#0B0F19")
 
     # Application active theme; tracked for dialog theme matching
     _CURRENT_DARK = True

@@ -3194,14 +3194,16 @@ class MainWindow(QMainWindow):
         d_layout.addWidget(dev_title)
 
         dev_name = QLabel(APP_AUTHOR_NAME)
-        dev_name.setStyleSheet("font-size: 18px; font-weight: 800; color: #A5D48B;")
+        dev_name.setStyleSheet(
+            f"font-size: 18px; font-weight: 800; color: {Styles.PRIMARY};"
+        )
         d_layout.addWidget(dev_name)
 
         self.lbl_dev_role = QLabel(
             f"{t('about.author_role')} · {t('about.author_location')}"
         )
         self.lbl_dev_role.setStyleSheet(
-            "font-size: 12px; color: #A5D48B; font-weight: 600;"
+            f"font-size: 12px; color: {Styles.PRIMARY}; font-weight: 600;"
         )
         d_layout.addWidget(self.lbl_dev_role)
 
