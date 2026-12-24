@@ -742,9 +742,8 @@ class MainWindow(QMainWindow):
                 )
             )
             self.btn_theme.setIconSize(QSize(18, 18))
-        # The main sheet lives on the application (audit D2, 2026-12-23),
-        # so top-level dialogs inherit the same cascade as the main window
-        # instead of re-declaring their own copy of the theme.
+        # The main sheet lives on the application (audit D2, 2026-12-23), so
+        # top-level dialogs inherit the cascade instead of re-declaring it.
         app: Optional[QApplication] = QApplication.instance()
         if app is not None:
             app.setStyleSheet(
