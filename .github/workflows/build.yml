@@ -73,6 +73,14 @@ jobs:
         # the guardrail tests as a distinct final step.
         run: .venv/bin/python tools/gauntlet.py
 
+      - name: Upload the Gauntlet phase log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gauntlet-log
+          path: gauntlet.log
+          if-no-files-found: warn
+
   # The minimum bound and the Qt runtime both resolve from pyproject.toml,
   # so only that file changes when the bound is raised.
   compat-min-pyqt6:

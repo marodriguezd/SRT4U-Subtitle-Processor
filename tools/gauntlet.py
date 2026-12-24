@@ -22,12 +22,20 @@ flake, named in KNOWN_FLAKES below. If it is the ONLY failure of the full
 suite, its file is re-run solo and both results are reported; the step
 passes only when the solo run is green. Any other failure, or the flake
 failing again solo, fails the gate. Standard library only.
+
+Visibility: every run also writes a phase log to ``gauntlet.log`` in the
+repository root — one timestamped line when each step starts and ends,
+plus the run's start and verdict lines — so a long run is never a black
+box: a fresh last line means it is alive, a stopped clock means it is
+hung. CI uploads the file as an artifact on every run, pass or fail.
+The checks, their order and the verdict are unchanged by the log.
 """
 
 import os
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,6 +46,8 @@ KNOWN_FLAKES = {
     "tests/test_burn_in_concurrency.py::test_burn_in_worker_destination_collision",
 }
 _FLAKE_FILE = "tests/test_burn_in_concurrency.py"
+
+LOG_PATH = ROOT / "gauntlet.log"
 
 _PYTEST_BASE = [sys.executable, "-m", "pytest", "-q", "-m", "not network"]
 _COVERAGE = ["--cov=application", "--cov-report=term-missing", "--cov-fail-under=62"]
@@ -51,8 +61,29 @@ def _run(argv, capture=False):
     return subprocess.run(argv, cwd=ROOT, env=env)
 
 
+# The running step's number, title and start, so main() can close its
+# phase-log line with the outcome and the elapsed time.
+_CURRENT_STEP = {"number": -1, "title": "", "started": 0.0}
+
+
+def _phase_log(message):
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    with LOG_PATH.open("a", encoding="utf-8") as fh:
+        fh.write(f"[{stamp}] {message}\n")
+
+
 def _step(number, title):
+    _CURRENT_STEP.update(number=number, title=title, started=time.monotonic())
+    _phase_log(f"step {number} START: {title}")
     print(f"\n=== Gauntlet step {number}: {title} ===", flush=True)
+
+
+def _step_end(outcome):
+    number = _CURRENT_STEP["number"]
+    title = _CURRENT_STEP["title"]
+    elapsed = time.monotonic() - _CURRENT_STEP["started"]
+    verdict = "OK" if outcome == 0 else "FAILED"
+    _phase_log(f"step {number} {verdict}: {title} ({elapsed:.0f}s)")
 
 
 def _fail(number, title, detail=""):
@@ -141,6 +172,8 @@ def _guardrails():
 
 
 def main():
+    LOG_PATH.write_text("", encoding="utf-8")
+    _phase_log("gauntlet run started")
     started = time.monotonic()
     steps = [
         _fixture_guard,
@@ -152,9 +185,15 @@ def main():
     ]
     for step in steps:
         outcome = step()
+        _step_end(outcome)
         if outcome != 0:
+            _phase_log(
+                f"GAUNTLET FAILED at step {_CURRENT_STEP['number']} "
+                f"({_CURRENT_STEP['title']})"
+            )
             return outcome
     elapsed = time.monotonic() - started
+    _phase_log(f"GAUNTLET PASSED (all steps green in {elapsed:.0f}s)")
     print(f"\nGAUNTLET PASSED (all steps green in {elapsed:.0f}s).")
     return 0
 

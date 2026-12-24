@@ -57,6 +57,9 @@ release_backup/
 .opencode/
 HANDOFF.md
 
+# Gauntlet phase log (local run artifact; CI uploads its own copy)
+gauntlet.log
+
 # Caches
 .ruff_cache/
 # Internal working documents (kept locally, not published)
