@@ -107,6 +107,10 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 
 - All steps green before a task is reported done; GUI tests run headless
   (`QT_QPA_PLATFORM=offscreen`, set by the script when unset).
+- Every run writes a timestamped phase log to `gauntlet.log` in the repo
+  root (one line at each step's start and end, plus the verdict); CI
+  uploads it as an artifact on every run, pass or fail. The log is
+  visibility only — the command, its checks and its order do not change.
 - Known-flake protocol (step 4): the only known flake is
   `tests/test_burn_in_concurrency.py::test_burn_in_worker_destination_collision`
   (timing-sensitive, named in `tools/gauntlet.py`). If it is the ONLY
