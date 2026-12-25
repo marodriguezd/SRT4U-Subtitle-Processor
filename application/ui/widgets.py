@@ -680,14 +680,6 @@ class SubtitleCard(QFrame):
         self.lbl_orig_tag.setText(t("preview.tag_orig"))
         self.lbl_edit_tag.setText(t("preview.tag_edit"))
 
-    def matches_query(self, query: str) -> bool:
-        if not query:
-            return True
-        q = query.lower()
-        orig = self.original_item.text.lower() if self.original_item else ""
-        edit = self.edited_item.text.lower()
-        return q in orig or q in edit
-
 
 class _CardSequence(Sequence):
     """Sequence view over diff cards that materializes a card when accessed.
