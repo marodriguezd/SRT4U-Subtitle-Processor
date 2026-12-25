@@ -42,6 +42,13 @@ optional FastAPI layer (`app.py:create_app()`, `API_PREFIX = "/api/v1"`,
 `application/ui/` is the PyQt6 front-end (no business logic); `tests/` is
 the suite, with fixtures under `tests/fixtures/`.
 
+`analysis/` is a supported offline tool, not part of the shipped app:
+nothing in `application/` or `main.py` imports it. It analyzes
+TranslationBenchmark exports (stdlib core; pandas/matplotlib are
+optional bridges for the `plot_*` helpers) and is covered by
+`tests/test_benchmark_analysis.py`. Keep it working when the benchmark
+export format changes.
+
 Two things deliberately do **not** live in this repository: temporal agent
 work (`.agents/`, git-ignored) and the known-accepted tech-debt register
 (an internal document kept locally, git-ignored, never committed).
