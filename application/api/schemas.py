@@ -26,10 +26,6 @@ class HealthResponse(BaseModel):
     version: str = Field(examples=[APP_VERSION])
 
 
-class ErrorResponse(BaseModel):
-    detail: str
-
-
 class QAFindingModel(BaseModel):
     severity: str
     rule: str
