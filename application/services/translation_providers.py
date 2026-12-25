@@ -260,14 +260,6 @@ class ProviderRegistry:
     def names(cls) -> Tuple[str, ...]:
         return tuple(sorted(cls._factories))
 
-    @classmethod
-    def supports(cls, name: str) -> bool:
-        """True when ``name`` (or an alias) resolves to a registered provider."""
-        try:
-            return cls._normalize(name) in cls._factories
-        except ProviderConfigurationError:
-            return False
-
     @staticmethod
     def _normalize(name: str) -> str:
         if not isinstance(name, str) or not name.strip():
