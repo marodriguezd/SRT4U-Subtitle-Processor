@@ -137,11 +137,6 @@ class WhisperProvider(TranscriptionProvider):
     def supported_models(self) -> List[str]:
         return list(WHISPER_MODELS)
 
-    @staticmethod
-    def model_info(model: str) -> str:
-        size, description = WHISPER_MODELS.get(model, ("unknown size", "model"))
-        return f"'{model}' ({size}, {description})"
-
     def transcribe(
         self,
         media_path: str,
