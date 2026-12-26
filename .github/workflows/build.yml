@@ -128,7 +128,7 @@ jobs:
           # `uv pip install` resolve pyproject.toml's ranges with PyQt6
           # pinned to ==MIN, which the next step verifies.
           uv venv
-          uv pip install ".[api]" pytest "PyQt6==${{ steps.min.outputs.version }}" "PyQt6-Qt6>=${{ steps.min.outputs.minor }},<${{ steps.min.outputs.next_minor }}"
+          uv pip install ".[api]" pytest pytest-qt "PyQt6==${{ steps.min.outputs.version }}" "PyQt6-Qt6>=${{ steps.min.outputs.minor }},<${{ steps.min.outputs.next_minor }}"
 
       - name: Verify that the pinned minimum is really installed
         env:
@@ -199,7 +199,7 @@ jobs:
           # installer; PyQt6 stays inside the cap through the version
           # range, which the next step verifies.
           uv venv
-          uv pip install ".[api]" pytest "PyQt6>=${{ steps.max.outputs.minor }},<${{ steps.max.outputs.cap }}" "PyQt6-Qt6>=${{ steps.max.outputs.minor }},<${{ steps.max.outputs.cap }}"
+          uv pip install ".[api]" pytest pytest-qt "PyQt6>=${{ steps.max.outputs.minor }},<${{ steps.max.outputs.cap }}" "PyQt6-Qt6>=${{ steps.max.outputs.minor }},<${{ steps.max.outputs.cap }}"
 
       - name: Verify that the installed version is under the cap
         env:
