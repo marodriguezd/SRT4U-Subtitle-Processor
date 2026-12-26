@@ -200,4 +200,6 @@ SRT4U runs locally. Subtitle text leaves the machine only when a translation run
 
 ## License
 
+Copyright (C) 2026 Miguel Ángel Rodríguez Dalí (@marodriguezd)
+
 SRT4U is free software under the GNU General Public License v3.0 only. See [LICENSE](LICENSE) for the full text.
