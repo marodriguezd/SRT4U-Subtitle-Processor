@@ -102,14 +102,17 @@ uv run python tools/gauntlet.py     # or: .venv/bin/python tools/gauntlet.py
 
 One command, six steps, stop at first failure. CI runs exactly this:
 build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
-Before the Gauntlet, the test job and the three platform build jobs build
+Before the Gauntlet, the test job and the Linux and macOS build jobs build
 the bundled Blood engine (sources in `engine/`, Blood 0.0.25) through the
-steps in build.yml, which run the engine's
-own test suite and `tools/build_engine.py`; the binary lands in
-`assets/engine/` and ships via the existing PyInstaller data list. The
-application never requires the binary: without it, the Python
-implementation computes the same results (byte-for-byte parity is the
-engine's admission gate).
+steps in build.yml, which run the engine's own test suite and
+`tools/build_engine.py`; the binary lands in `assets/engine/` and ships
+via the existing PyInstaller data list. The Linux AppImage job first
+installs Clang 18 (its ubuntu-22.04 base ships Clang 15; Blood requires
+16+). The Windows build ships without the engine: Blood 0.0.25 publishes
+no Windows toolchain (macOS arm64 and Linux only), so the Windows package
+relies on the Python implementation until that changes. The application
+never requires the binary: without it, the Python implementation computes
+the same results (byte-for-byte parity is the engine's admission gate).
 
 | Step | Gate |
 |---|---|

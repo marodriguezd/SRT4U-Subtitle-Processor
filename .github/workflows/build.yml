@@ -297,16 +297,6 @@ jobs:
           # hash-locked in uv.lock (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
-      - name: Install Blood 0.0.25
-        shell: bash
-        run: |
-          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-
-      - name: Build the Blood engine
-        shell: bash
-        run: python3 tools/build_engine.py
-
       - name: Download Static FFmpeg (Windows)
         run: |
           Invoke-WebRequest -Uri "https://github.com/eugeneware/ffmpeg-static/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-win32-x64" -OutFile "ffmpeg.exe"
@@ -403,6 +393,12 @@ jobs:
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Install Clang 18 for the Blood engine
+        shell: bash
+        run: |
+          # ubuntu-22.04 ships Clang 15; Blood requires Clang 16+.
+          curl -fsSL https://apt.llvm.org/llvm.sh | sudo bash -s -- 18
+
       - name: Install Blood 0.0.25
         shell: bash
         run: |
@@ -411,6 +407,8 @@ jobs:
 
       - name: Build the Blood engine
         shell: bash
+        env:
+          BLOOD_CC: clang-18
         run: python3 tools/build_engine.py
 
       - name: Build with PyInstaller
