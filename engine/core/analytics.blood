@@ -1,0 +1,214 @@
+namespace core.analytics
+
+/// Content metrics (Python `ContentMetrics`).
+pub struct Content {
+    pub subtitle_count: u64 = 0
+    pub total_words: u64 = 0
+    pub total_characters: u64 = 0
+    pub average_characters_per_subtitle: f64 = 0.0
+    pub max_characters_per_subtitle: u64 = 0
+    pub average_words_per_subtitle: f64 = 0.0
+    pub line_count: u64 = 0
+    pub average_lines_per_subtitle: f64 = 0.0
+    pub empty_subtitles: u64 = 0
+    pub duplicate_subtitles: u64 = 0
+}
+
+/// Timing metrics (Python `TimingMetrics`).
+@derive(Copy)
+pub struct Timing {
+    pub total_duration_ms: i64 = 0
+    pub average_cps: f64 = 0.0
+    pub max_cps: f64 = 0.0
+    pub min_cps: f64 = 0.0
+    pub overlapping_subtitles: u64 = 0
+    pub too_short_subtitles: u64 = 0
+    pub too_long_subtitles: u64 = 0
+    pub cps_violations: u64 = 0
+}
+
+/// Quality metrics (Python `QualityMetrics`).
+pub struct Quality {
+    pub line_length_violations: u64 = 0
+    pub errors: u64 = 0
+    pub warnings: u64 = 0
+    pub infos: u64 = 0
+    pub rule_counts: Map<str, u64>
+}
+
+/// Processing metrics (Python `ProcessingMetrics`).
+@derive(Copy)
+pub struct Processing {
+    pub processing_time_seconds: f64 = 0.0
+    pub lines_removed: u64 = 0
+    pub translation_failures: u64 = 0
+}
+
+/// The full analytics bundle (Python `SubtitleAnalytics`).
+pub struct Analytics {
+    pub content: Content
+    pub timing: Timing
+    pub quality: Quality
+    pub processing: Processing
+}
+
+priv fn average3(total: u64, count: u64) -> f64 {
+    if count == 0 {
+        0.0
+    } else {
+        core.qa.round3(total.to_f64() / count.to_f64())
+    }
+}
+
+priv fn duplicate_count(normalized_texts: Vec<str>) -> u64 {
+    let seen: Set<str> = Set.new()
+    let duplicates: u64 = 0
+    for text in normalized_texts {
+        if text.is_empty() {
+            continue
+        }
+        if seen.contains(text) {
+            duplicates += 1
+        } else {
+            seen.insert(text.clone())
+        }
+    }
+    duplicates
+}
+
+/// Compute analytics over cues with an already-produced QA report, like the
+/// Python `SubtitleAnalyticsService.analyze` when `qa_report` is passed.
+pub fn analyze_with_report(e: core.qa.Engine, items: Vec<core.Cue>, report: core.qa.Report, processing_time_seconds: f64, lines_removed: u64, translation_failures: u64) -> Analytics {
+    let character_counts: Vec<u64> = []
+    let word_counts: Vec<u64> = []
+    let line_counts: Vec<u64> = []
+    let normalized_texts: Vec<str> = []
+    let empty_subtitles: u64 = 0
+    let have_span = false
+    let min_start: i64 = 0
+    let max_end: i64 = 0
+    let cps_values: Vec<f64> = []
+    for item in items {
+        if item.text.trim().is_empty() {
+            empty_subtitles += 1
+        }
+        line_counts.push(if item.text.is_empty() { 0 } else { item.text.lines().len() })
+        let visible = e.visible_text(item.text)
+        let chars: u64 = 0
+        for line in visible.lines() {
+            chars += core.textx.char_len(line)
+        }
+        character_counts.push(chars)
+        let words = core.textx.words(visible)
+        word_counts.push(words.len())
+        normalized_texts.push(core.textx.casefold(core.textx.collapse_whitespace(visible)))
+        if item.start_ms >= 0 && item.end_ms > item.start_ms {
+            if !have_span || item.start_ms < min_start {
+                min_start = item.start_ms
+            }
+            if !have_span || item.end_ms > max_end {
+                max_end = item.end_ms
+            }
+            have_span = true
+            if chars > 0 {
+                let duration = item.end_ms - item.start_ms
+                cps_values.push(chars.to_f64() / (duration.to_f64() / 1000.0))
+            }
+        }
+    }
+    let cue_count = items.len()
+    let total_characters: u64 = 0
+    for value in character_counts {
+        total_characters += value
+    }
+    let total_words: u64 = 0
+    for value in word_counts {
+        total_words += value
+    }
+    let total_lines: u64 = 0
+    for value in line_counts {
+        total_lines += value
+    }
+    let max_characters: u64 = 0
+    for value in character_counts {
+        if value > max_characters {
+            max_characters = value
+        }
+    }
+    let content = Content {
+        subtitle_count: cue_count,
+        total_words,
+        total_characters,
+        average_characters_per_subtitle: average3(total_characters, cue_count),
+        max_characters_per_subtitle: max_characters,
+        average_words_per_subtitle: average3(total_words, cue_count),
+        line_count: total_lines,
+        average_lines_per_subtitle: average3(total_lines, cue_count),
+        empty_subtitles,
+        duplicate_subtitles: duplicate_count(normalized_texts),
+    }
+    let duration_span = if have_span { max_end - min_start } else { 0 }
+    let rule_counts: Map<str, u64> = Map.new()
+    let overlap_indices: Set<i64> = Set.new()
+    let short_indices: Set<i64> = Set.new()
+    let long_indices: Set<i64> = Set.new()
+    let cps_indices: Set<i64> = Set.new()
+    let line_indices: Set<i64> = Set.new()
+    for f in report.findings {
+        rule_counts.insert(f.rule.clone(), (rule_counts.lookup(f.rule) ?? 0) + 1)
+        if f.subtitle_index is .Some(index) {
+            if f.rule == "overlap" {
+                overlap_indices.insert(index)
+            } else if f.rule == "duration_too_short" {
+                short_indices.insert(index)
+            } else if f.rule == "duration_too_long" {
+                long_indices.insert(index)
+            } else if f.rule == "cps_exceeded" {
+                cps_indices.insert(index)
+            } else if f.rule == "line_too_long" {
+                line_indices.insert(index)
+            }
+        }
+    }
+    let cps_total: f64 = 0.0
+    let cps_max: f64 = 0.0
+    let cps_min: f64 = 0.0
+    for value in cps_values {
+        cps_total += value
+        if value > cps_max {
+            cps_max = value
+        }
+        if cps_min == 0.0 || value < cps_min {
+            cps_min = value
+        }
+    }
+    let timing = Timing {
+        total_duration_ms: if duration_span > 0 { duration_span } else { 0 },
+        average_cps: if cps_values.is_empty() { 0.0 } else { core.qa.round3(cps_total / cps_values.len().to_f64()) },
+        max_cps: if cps_values.is_empty() { 0.0 } else { core.qa.round3(cps_max) },
+        min_cps: if cps_values.is_empty() { 0.0 } else { core.qa.round3(cps_min) },
+        overlapping_subtitles: overlap_indices.len(),
+        too_short_subtitles: short_indices.len(),
+        too_long_subtitles: long_indices.len(),
+        cps_violations: cps_indices.len(),
+    }
+    let quality = Quality {
+        line_length_violations: line_indices.len(),
+        errors: report.error_count(),
+        warnings: report.warning_count(),
+        infos: report.info_count(),
+        rule_counts,
+    }
+    let processing = Processing {
+        processing_time_seconds: core.qa.round3(if processing_time_seconds > 0.0 { processing_time_seconds } else { 0.0 }),
+        lines_removed,
+        translation_failures,
+    }
+    Analytics { content, timing, quality, processing }
+}
+
+/// Compute analytics, running QA first when no report is supplied.
+pub fn analyze(e: core.qa.Engine, items: Vec<core.Cue>, rules: core.qa.Rules, file_format: str, source_content: Option<str>, processing_time_seconds: f64, lines_removed: u64, translation_failures: u64) -> Analytics {
+    let report = e.validate(items, rules, file_format, source_content, .None)
+    analyze_with_report(e, items, report, processing_time_seconds, lines_removed, translation_failures)
+}

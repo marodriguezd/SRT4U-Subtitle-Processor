@@ -1,0 +1,11 @@
+namespace core
+
+test "textx helpers" {
+    assert core.textx.char_len("♪ música") == 8
+    assert core.textx.char_len("") == 0
+    assert core.textx.casefold("STRASSE ß") == "strasse ss"
+    assert core.textx.casefold("ÁRBOL") == "árbol"
+    assert core.textx.lower("ÁRBOL") == "árbol"
+    assert core.textx.collapse_whitespace("  a  b\tc\nd ") == "a b c d"
+    assert core.textx.words("uno  dos").len() == 2
+}

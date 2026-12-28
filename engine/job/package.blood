@@ -1,0 +1,8 @@
+Package {
+    name: "job"
+    version: "0.1.0"
+    entry: "job.main"
+    deps: [
+        Dep { name: "core", source: .Path { path: "../core" } }
+    ]
+}

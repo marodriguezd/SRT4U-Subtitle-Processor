@@ -64,6 +64,9 @@ jobs:
           # level, so without it collection fails and no build or release runs.
           uv sync --locked --extra api --extra dev
 
+      - name: Build the Blood engine
+        uses: ./.github/actions/build-engine
+
       - name: Run the Gauntlet (fixture guard, format, lint, full suite, guardrails)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -287,6 +290,9 @@ jobs:
           # hash-locked in uv.lock (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Build the Blood engine
+        uses: ./.github/actions/build-engine
+
       - name: Download Static FFmpeg (Windows)
         run: |
           Invoke-WebRequest -Uri "https://github.com/eugeneware/ffmpeg-static/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-win32-x64" -OutFile "ffmpeg.exe"
@@ -382,6 +388,9 @@ jobs:
           # Base stack from uv.lock; PyInstaller + Pillow from the build
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
+
+      - name: Build the Blood engine
+        uses: ./.github/actions/build-engine
 
       - name: Build with PyInstaller
         run: |
@@ -495,6 +504,9 @@ jobs:
           # Base stack from uv.lock; PyInstaller + Pillow from the build
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
+
+      - name: Build the Blood engine
+        uses: ./.github/actions/build-engine
 
       - name: Download Static FFmpeg (macOS)
         run: |

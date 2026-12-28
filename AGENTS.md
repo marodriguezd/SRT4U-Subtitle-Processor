@@ -102,6 +102,14 @@ uv run python tools/gauntlet.py     # or: .venv/bin/python tools/gauntlet.py
 
 One command, six steps, stop at first failure. CI runs exactly this:
 build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
+Before the Gauntlet, the test job and the three platform build jobs build
+the bundled Blood engine (sources in `engine/`, Blood 0.0.25) through the
+composite action `.github/actions/build-engine`, which runs the engine's
+own test suite and `tools/build_engine.py`; the binary lands in
+`assets/engine/` and ships via the existing PyInstaller data list. The
+application never requires the binary: without it, the Python
+implementation computes the same results (byte-for-byte parity is the
+engine's admission gate).
 
 | Step | Gate |
 |---|---|

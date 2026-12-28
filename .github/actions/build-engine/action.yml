@@ -1,0 +1,16 @@
+name: Build the Blood engine
+description: >-
+  Installs the pinned Blood toolchain (0.0.25, SHA-256-verified by the
+  official installer), runs the engine test suite and builds the
+  engine binary into assets/engine/ for the PyInstaller data list.
+runs:
+  using: composite
+  steps:
+    - name: Install Blood 0.0.25
+      shell: bash
+      run: |
+        curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+    - name: Build the engine
+      shell: bash
+      run: python3 tools/build_engine.py

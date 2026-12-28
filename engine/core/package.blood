@@ -1,0 +1,5 @@
+Package {
+    name: "core"
+    version: "0.1.0"
+    deps: [Dep { name: "regex", source: .Blood }]
+}

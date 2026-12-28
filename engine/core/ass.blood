@@ -1,0 +1,179 @@
+namespace core.ass
+
+pub const STYLE_FORMAT: str = "Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding"
+pub const FALLBACK_STYLE_BODY: str = "Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1"
+pub const DEFAULT_STYLE_NAME: str = "Default"
+
+/// Render one cue text as an ASS event body (the canonical transformation).
+pub fn to_ass_text(text: str) -> str {
+    let rendered = text.replace("{", "\\{").replace("}", "\\}")
+    let tagged = rendered
+        .replace("<i>", "{\\i1}")
+        .replace("</i>", "{\\i0}")
+        .replace("<b>", "{\\b1}")
+        .replace("</b>", "{\\b0}")
+        .replace("<u>", "{\\u1}")
+        .replace("</u>", "{\\u0}")
+    tagged.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\N")
+}
+
+/// A style name must be usable as a bare field inside a Dialogue line.
+pub fn is_safe_style_name(name: str) -> bool {
+    !name.is_empty() && !name.contains(",") && !name.contains("\n") && !name.contains("\r")
+}
+
+priv fn canonical_fields() -> Vec<str> {
+    let out: Vec<str> = []
+    for field in STYLE_FORMAT.split(",") {
+        out.push(field.trim().clone())
+    }
+    out
+}
+
+priv fn lowered_all(fields: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for field in fields {
+        out.push(core.textx.lower(field))
+    }
+    out
+}
+
+priv fn remap_style_body(body: str, source_fields: Vec<str>) -> str {
+    let canonical = canonical_fields()
+    if lowered_all(source_fields) == lowered_all(canonical) {
+        return body.clone()
+    }
+    let fallback_values = FALLBACK_STYLE_BODY.split(",")
+    let body_values = body.split(",")
+    let out: Vec<str> = []
+    let ci: u64 = 1
+    while ci < canonical.len() {
+        let wanted = core.textx.lower(canonical.get_cloned(ci) ?? "")
+        let value: str = ""
+        let found = false
+        let si: u64 = 1
+        while si < source_fields.len() {
+            if core.textx.lower((source_fields.get_cloned(si) ?? "").trim()) == wanted {
+                if si - 1 < body_values.len() {
+                    value = (body_values.get_cloned(si - 1) ?? "").trim().clone()
+                    found = true
+                }
+                break
+            }
+            si += 1
+        }
+        if !found {
+            if ci - 1 < fallback_values.len() {
+                value = (fallback_values.get_cloned(ci - 1) ?? "").trim().clone()
+            }
+        }
+        out.push(value)
+        ci += 1
+    }
+    std.text.join(out, ",")
+}
+
+/// Recover {style name: definition body} from an ASS/SSA document, in the
+/// canonical field order regardless of the source's own `Format:` line.
+pub fn parse_style_definitions(content: str) -> Map<str, str> {
+    let definitions: Map<str, str> = Map.new()
+    let in_styles = false
+    let source_fields = canonical_fields()
+    for raw_line in content.lines() {
+        let line = raw_line.trim()
+        if line.is_empty() {
+            continue
+        }
+        if line.starts_with("[") {
+            let lowered = core.textx.lower(line)
+            in_styles = lowered == "[v4+ styles]" || lowered == "[v4 styles]" || lowered == "[styles]"
+            source_fields = canonical_fields()
+            continue
+        }
+        if !in_styles {
+            continue
+        }
+        let colon = line.find(":") catch { NotFound { .. } => continue }
+        let key = core.textx.lower(line[0..colon].trim())
+        let value = line[colon + 1..line.len()].trim()
+        if key == "format" {
+            let fields: Vec<str> = []
+            for field in value.split(",") {
+                fields.push(field.trim().clone())
+            }
+            if !fields.is_empty() && core.textx.lower(fields.get_cloned(0) ?? "") == "name" {
+                source_fields = fields
+            }
+            continue
+        }
+        if key != "style" && key != "styleext" {
+            continue
+        }
+        let comma = value.find(",") catch { NotFound { .. } => continue }
+        let name = value[0..comma].trim()
+        let body = value[comma + 1..value.len()]
+        if !is_safe_style_name(name) || body.trim().is_empty() {
+            continue
+        }
+        definitions.insert(name.clone(), remap_style_body(body.trim().clone(), source_fields))
+    }
+    definitions
+}
+
+/// Return definitions for every referenced style, never omitting one.
+pub fn collect_style_definitions(styles: Vec<str>, known: Map<str, str>) -> Map<str, str> {
+    let resolved: Map<str, str> = Map.new()
+    for raw_name in styles {
+        let name = if raw_name.is_empty() { DEFAULT_STYLE_NAME } else { raw_name }
+        let safe = if is_safe_style_name(name) { name } else { DEFAULT_STYLE_NAME }
+        if resolved.contains(safe) {
+            continue
+        }
+        let body = known.lookup(safe) ?? ""
+        resolved.insert(safe.clone(), if body.is_empty() { FALLBACK_STYLE_BODY.clone() } else { body.clone() })
+    }
+    if !resolved.contains(DEFAULT_STYLE_NAME) {
+        resolved.insert(DEFAULT_STYLE_NAME.clone(), FALLBACK_STYLE_BODY.clone())
+    }
+    resolved
+}
+
+/// Assemble a complete ASS document from (start_ms, end_ms, body) events.
+pub fn build_ass_document(events: Vec<(i64, i64, str)>, style_definitions: Map<str, str>, title: str, event_styles: Vec<str>) -> str {
+    let definitions: Map<str, str> = Map.new()
+    for name in style_definitions.keys_view() {
+        let body = style_definitions.lookup(name) ?? ""
+        if is_safe_style_name(name) && !body.trim().is_empty() {
+            definitions.insert(name.clone(), body.trim().clone())
+        }
+    }
+    if !definitions.contains(DEFAULT_STYLE_NAME) {
+        definitions.insert(DEFAULT_STYLE_NAME.clone(), FALLBACK_STYLE_BODY.clone())
+    }
+    let styles: Vec<str> = []
+    for raw_name in event_styles {
+        let name = if raw_name.is_empty() { DEFAULT_STYLE_NAME } else { raw_name }
+        let safe = if !is_safe_style_name(name) || !definitions.contains(name) { DEFAULT_STYLE_NAME } else { name }
+        styles.push(safe.clone())
+    }
+    while styles.len() < events.len() {
+        styles.push(DEFAULT_STYLE_NAME.clone())
+    }
+    let names: Vec<str> = []
+    for name in definitions.keys_view() {
+        names.push(name.clone())
+    }
+    names.sort()
+    let style_lines: Vec<str> = []
+    for name in names {
+        style_lines.push("Style: ${name},${definitions.lookup(name) ?? ""}")
+    }
+    let out: str = "[Script Info]\nTitle: ${title}\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\nYCbCr Matrix: TV.601\n\n[V4+ Styles]\nFormat: ${STYLE_FORMAT}\n${std.text.join(style_lines, "\n")}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    let i: u64 = 0
+    for (start_ms, end_ms, body) in events {
+        let style = styles.get_cloned(i) ?? DEFAULT_STYLE_NAME
+        out.push("Dialogue: 0,${core.timestamps.ms_to_ass(start_ms)},${core.timestamps.ms_to_ass(end_ms)},${style},,0,0,0,,${body}\n")
+        i += 1
+    }
+    out
+}

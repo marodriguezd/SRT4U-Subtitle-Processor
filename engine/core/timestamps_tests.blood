@@ -1,0 +1,54 @@
+namespace core
+
+test "timestamps parse_to_ms valid" {
+    assert core.timestamps.parse_to_ms("00:00:01,500")? == 1500
+    assert core.timestamps.parse_to_ms("01:02:03.250")? == 3723250
+    assert core.timestamps.parse_to_ms("02:03.5")? == 123500
+    assert core.timestamps.parse_to_ms("00:00:12.")? == 12000
+    assert core.timestamps.parse_to_ms("100:00:00,000")? == 360000000
+    assert core.timestamps.parse_to_ms(" 00:00:02,000 ")? == 2000
+}
+
+test "timestamps parse_to_ms rejects" {
+    let bad = ["", "abc", "00:61:00.000", "00:00:61.000", "00:00:01,2345", "1:2:3:4", "00:00:0a.000"]
+    for text in bad {
+        let verdict = core.timestamps.parse_to_ms(text) catch { core.timestamps.BadTimestamp { .. } => -1 }
+        assert verdict == -1
+    }
+}
+
+test "timestamps srt_to_ms" {
+    assert core.timestamps.srt_to_ms("00:00:01,500") == .Some(1500)
+    assert core.timestamps.srt_to_ms("00:00:01") == .Some(1000)
+    assert core.timestamps.srt_to_ms("00:00:01.5") == .Some(1500)
+    assert core.timestamps.srt_to_ms("00:00:61,000") == .None
+    assert core.timestamps.srt_to_ms("00:00:01,2345") == .None
+    assert core.timestamps.srt_to_ms("garbage") == .None
+}
+
+test "timestamps vtt_to_ms" {
+    assert core.timestamps.vtt_to_ms("00:01.500") == .Some(1500)
+    assert core.timestamps.vtt_to_ms("00:00:01.500") == .Some(1500)
+    assert core.timestamps.vtt_to_ms("1:02:03.250") == .Some(3723250)
+    assert core.timestamps.vtt_to_ms("00:01") == .None
+    assert core.timestamps.vtt_to_ms("00:00:01,500") == .None
+}
+
+test "timestamps ass_to_ms" {
+    assert core.timestamps.ass_to_ms("0:00:01.50") == .Some(1500)
+    assert core.timestamps.ass_to_ms("0:00:01.5") == .Some(1500)
+    assert core.timestamps.ass_to_ms("0:00:01.05") == .Some(1050)
+    assert core.timestamps.ass_to_ms("0:00:01.500") == .None
+    assert core.timestamps.ass_to_ms("0:00:01") == .None
+}
+
+test "timestamps formatters" {
+    assert core.timestamps.ms_to_srt(1500) == "00:00:01,500"
+    assert core.timestamps.ms_to_srt(360000000) == "100:00:00,000"
+    assert core.timestamps.ms_to_srt(-5) == "00:00:00,000"
+    assert core.timestamps.ms_to_vtt(1500) == "00:00:01.500"
+    assert core.timestamps.ms_to_ass(999) == "0:00:01.00"
+    assert core.timestamps.ms_to_ass(59999) == "0:01:00.00"
+    assert core.timestamps.ms_to_ass(1500) == "0:00:01.50"
+    assert core.timestamps.ms_to_ass(0) == "0:00:00.00"
+}

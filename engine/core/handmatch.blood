@@ -1,0 +1,839 @@
+namespace core.handmatch
+
+// Hand-written matchers for the cleaner's 32 patterns, replacing the regex
+// engine on the hot path. Every pattern in patterns.blood is a prefix or
+// token grammar, so each one is re-implemented with direct code-point scans
+// over the line (and its Latin-1 lowering for the `(?i)` groups). Verdicts
+// are byte-identical to the regex cleaner on the pilot corpora; the known
+// approximation is the same one as textx.lower (Latin-1 case coverage).
+
+priv fn cps_of(s: str) -> Vec<u32> {
+    // Manual UTF-8 decode: `str.chars()` yields the refined Char type, and
+    // the matchers want plain code points.
+    let out: Vec<u32> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let b0 = s.byte(i).to_u32()
+        if b0 < 0x80 {
+            out.push(b0)
+            i += 1
+        } else if b0 < 0xE0 {
+            let b1 = s.byte(i + 1).to_u32()
+            out.push(((b0 & 0x1F) << 6) | (b1 & 0x3F))
+            i += 2
+        } else if b0 < 0xF0 {
+            let b1 = s.byte(i + 1).to_u32()
+            let b2 = s.byte(i + 2).to_u32()
+            out.push(((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F))
+            i += 3
+        } else {
+            let b1 = s.byte(i + 1).to_u32()
+            let b2 = s.byte(i + 2).to_u32()
+            let b3 = s.byte(i + 3).to_u32()
+            out.push(((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F))
+            i += 4
+        }
+    }
+    out
+}
+
+priv fn lower_cps(cps: Vec<u32>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in cps {
+        if c >= 65 && c <= 90 {
+            out.push(c + 32)
+        } else if c >= 0xC0 && c <= 0xDE && c != 0xD7 {
+            out.push(c + 32)
+        } else {
+            out.push(c)
+        }
+    }
+    out
+}
+
+priv fn is_ws(c: u32) -> bool {
+    c == 32 || c == 9 || c == 10 || c == 13 || c == 0x0B || c == 0x0C || c == 0x85 || c == 0xA0 || (c >= 0x1C && c <= 0x1F)
+}
+
+priv fn is_word(c: u32) -> bool {
+    if c < 128 {
+        (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95
+    } else {
+        !(c == 0xA1 || c == 0xAB || c == 0xBB || c == 0xBF || c == 0xA9 || c == 0xAE || c == 0xB7 || c == 0xD7 || c == 0xF7 || c == 0x2026 || (c >= 0x2018 && c <= 0x201F))
+    }
+}
+
+priv fn skip_ws(v: Vec<u32>, pos: u64) -> u64 {
+    let p = pos
+    while p < v.len() && is_ws(v[p]) {
+        p += 1
+    }
+    p
+}
+
+priv fn skip_ws_plus(v: Vec<u32>, pos: u64) -> Option<u64> {
+    if pos < v.len() && is_ws(v[pos]) {
+        .Some(skip_ws(v, pos))
+    } else {
+        .None
+    }
+}
+
+priv fn eat(v: Vec<u32>, pos: u64, lit: str) -> Option<u64> {
+    let lit_cps = cps_of(lit)
+    let p = pos
+    for c in lit_cps {
+        if p >= v.len() || v[p] != c {
+            return .None
+        }
+        p += 1
+    }
+    .Some(p)
+}
+
+priv fn eat_any(v: Vec<u32>, pos: u64, lits: Vec<str>) -> Option<u64> {
+    for lit in lits {
+        let next = eat(v, pos, lit)
+        if next is .Some(p) {
+            return .Some(p)
+        }
+    }
+    .None
+}
+
+priv fn boundary(v: Vec<u32>, pos: u64) -> bool {
+    pos >= v.len() || !is_word(v[pos])
+}
+
+priv fn starts(v: Vec<u32>, lit: str) -> bool {
+    eat(v, 0, lit) is .Some(_)
+}
+
+priv fn contains_lit(v: Vec<u32>, from: u64, lit: str) -> Option<u64> {
+    let lit_cps = cps_of(lit)
+    if lit_cps.is_empty() || v.len() < lit_cps.len() {
+        return .None
+    }
+    let i = from
+    while i + lit_cps.len() <= v.len() {
+        let ok = true
+        let k: u64 = 0
+        while k < lit_cps.len() {
+            if v[i + k] != lit_cps[k] {
+                ok = false
+                break
+            }
+            k += 1
+        }
+        if ok {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn find_word(v: Vec<u32>, from: u64, word: str) -> bool {
+    find_word_range(v, from, v.len(), word)
+}
+
+priv fn find_word_range(v: Vec<u32>, lo: u64, hi: u64, word: str) -> bool {
+    // Word occurrence fully inside [lo, hi); the edges count as boundaries
+    // (callers guarantee a non-word char or a line edge just outside).
+    let word_cps = cps_of(word)
+    let at = contains_lit(v, lo, word)
+    while at is .Some(i) {
+        if i + word_cps.len() > hi {
+            return false
+        }
+        let before_ok = i == lo || !is_word(v[i - 1])
+        let after = i + word_cps.len()
+        let after_ok = after == hi || !is_word(v[after])
+        if before_ok && after_ok {
+            return true
+        }
+        at = contains_lit(v, i + 1, word)
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Whole-line group (patterns 1-24 of patterns.blood)
+
+priv fn credit_prefix(v: Vec<u32>) -> u64 {
+    let p: u64 = 0
+    if p < v.len() && (v[p] == 91 || v[p] == 40) {
+        p += 1
+    }
+    skip_ws(v, p)
+}
+
+priv fn after_by(v: Vec<u32>, pos: u64) -> bool {
+    let p = skip_ws_plus(v, pos) ?? 0
+    if p == 0 && pos >= v.len() {
+        return false
+    }
+    if p == 0 {
+        return false
+    }
+    let q = eat(v, p, "by") ?? 0
+    if q == 0 {
+        return false
+    }
+    boundary(v, q)
+}
+
+priv fn whole_credits(l: Vec<u32>) -> bool {
+    let base = credit_prefix(l)
+    // 1/12: subtitled? by
+    if eat(l, base, "subtitle") is .Some(p0) {
+        let p = p0
+        if p < l.len() && l[p] == 100 {
+            p += 1
+        }
+        if after_by(l, p) {
+            return true
+        }
+    }
+    // 2: subtitulad[oa]s? (por|de)
+    if eat(l, base, "subtitulad") is .Some(p0) {
+        let p = eat_any(l, p0, ["o", "a"]) ?? 0
+        if p != 0 {
+            let q = p
+            if q < l.len() && l[q] == 115 {
+                q += 1
+            }
+            if skip_ws_plus(l, q) is .Some(r) {
+                if eat_any(l, r, ["por", "de"]) is .Some(s) && boundary(l, s) {
+                    return true
+                }
+            }
+        }
+    }
+    // 3: subt[ií]tulos (por|de|sincronizad[oa]s? por)
+    if eat(l, base, "subt") is .Some(p0) {
+        let p = eat_any(l, p0, ["i", "í"]) ?? 0
+        if p != 0 {
+            if eat(l, p, "tulos") is .Some(q) {
+                if skip_ws_plus(l, q) is .Some(r) {
+                    if eat_any(l, r, ["por", "de"]) is .Some(s) && boundary(l, s) {
+                        return true
+                    }
+                    if eat(l, r, "sincronizad") is .Some(s0) {
+                        let s = eat_any(l, s0, ["o", "a"]) ?? 0
+                        if s != 0 {
+                            let t = s
+                            if t < l.len() && l[t] == 115 {
+                                t += 1
+                            }
+                            if skip_ws_plus(l, t) is .Some(u) {
+                                if eat(l, u, "por") is .Some(w) && boundary(l, w) {
+                                    return true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 4: traducción (de|por)
+    if eat(l, base, "traducci") is .Some(p0) {
+        let p = eat_any(l, p0, ["o", "ó"]) ?? 0
+        if p != 0 {
+            if eat(l, p, "n") is .Some(q) {
+                if skip_ws_plus(l, q) is .Some(r) {
+                    if eat_any(l, r, ["de", "por"]) is .Some(s) && boundary(l, s) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    // 5/6: ripped by / encoded by
+    if eat_any(l, base, ["ripped", "encoded"]) is .Some(p) {
+        if after_by(l, p) {
+            return true
+        }
+    }
+    // 7: sync(ed|hronized|hronizado|hronizada|hronizados|hronizadas) by
+    if eat(l, base, "sync") is .Some(p0) {
+        let p = eat_any(l, p0, ["hronizados", "hronizadas", "hronizado", "hronizada", "hronized", "ed"]) ?? 0
+        if p != 0 && after_by(l, p) {
+            return true
+        }
+    }
+    // 8: (downloaded|descargad[oa]o?) from
+    if eat_any(l, base, ["downloaded", "descargadoo", "descargadao", "descargado", "descargada"]) is .Some(p) {
+        if skip_ws_plus(l, p) is .Some(r) {
+            if eat(l, r, "from") is .Some(s) && boundary(l, s) {
+                return true
+            }
+        }
+    }
+    // 9: descargad[oa]s? de
+    if eat(l, base, "descargad") is .Some(p0) {
+        let p = eat_any(l, p0, ["o", "a"]) ?? 0
+        if p != 0 {
+            let q = p
+            if q < l.len() && l[q] == 115 {
+                q += 1
+            }
+            if skip_ws_plus(l, q) is .Some(r) {
+                if eat(l, r, "de") is .Some(s) && boundary(l, s) {
+                    return true
+                }
+            }
+        }
+    }
+    // 10: release\s*:\s*\S+
+    if eat(l, base, "release") is .Some(p0) {
+        let p = skip_ws(l, p0)
+        if p < l.len() && l[p] == 58 {
+            let q = skip_ws(l, p + 1)
+            if q < l.len() && !is_ws(l[q]) {
+                return true
+            }
+        }
+    }
+    // 11: uploads? (by|from)
+    if eat(l, base, "upload") is .Some(p0) {
+        let p = p0
+        if p < l.len() && l[p] == 115 {
+            p += 1
+        }
+        if skip_ws_plus(l, p) is .Some(r) {
+            if eat_any(l, r, ["by", "from"]) is .Some(s) && boundary(l, s) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn domain_tail_ok(l: Vec<u32>, pos: u64) -> bool {
+    // [a-z0-9-]+(.[a-z0-9-]+)*.[a-z]{2,} consuming exactly to the end.
+    let labels: u64 = 0
+    let last_start: u64 = 0
+    let last_len: u64 = 0
+    let p = pos
+    while p < l.len() {
+        let start = p
+        let n: u64 = 0
+        while p < l.len() && ((l[p] >= 97 && l[p] <= 122) || (l[p] >= 48 && l[p] <= 57) || l[p] == 45) {
+            p += 1
+            n += 1
+        }
+        if n == 0 {
+            return false
+        }
+        labels += 1
+        last_start = start
+        last_len = n
+        if p < l.len() {
+            if l[p] != 46 {
+                return false
+            }
+            p += 1
+            if p >= l.len() {
+                return false
+            }
+        }
+    }
+    if labels < 2 || last_len < 2 {
+        return false
+    }
+    let i = last_start
+    while i < last_start + last_len {
+        if !(l[i] >= 97 && l[i] <= 122) {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+priv fn whole_urls(l: Vec<u32>) -> bool {
+    // 13: https?://\S+$
+    if eat(l, 0, "http") is .Some(p0) {
+        let p = p0
+        if p < l.len() && l[p] == 115 {
+            p += 1
+        }
+        if eat(l, p, "://") is .Some(q) && q < l.len() {
+            let ok = true
+            let i = q
+            while i < l.len() {
+                if is_ws(l[i]) {
+                    ok = false
+                    break
+                }
+                i += 1
+            }
+            if ok {
+                return true
+            }
+        }
+    }
+    // 14: www.domain
+    if eat(l, 0, "www.") is .Some(p) {
+        if domain_tail_ok(l, p) {
+            return true
+        }
+    }
+    // 15/16: t.me/<token> / joinchat/<token>
+    let token_prefix = eat(l, 0, "t.me/") ?? eat(l, 0, "joinchat/") ?? 0
+    if token_prefix != 0 && token_prefix < l.len() {
+        let ok = true
+        let i = token_prefix
+        while i < l.len() {
+            let c = l[i]
+            if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 45) {
+                ok = false
+                break
+            }
+            i += 1
+        }
+        if ok {
+            return true
+        }
+    }
+    // 17: telegram:?\s*@\w+$
+    if eat(l, 0, "telegram") is .Some(p0) {
+        let p = p0
+        if p < l.len() && l[p] == 58 {
+            p += 1
+        }
+        let q = skip_ws(l, p)
+        if q < l.len() && l[q] == 64 {
+            let r = q + 1
+            if r < l.len() {
+                let ok = true
+                let i = r
+                while i < l.len() {
+                    if !is_word(l[i]) {
+                        ok = false
+                        break
+                    }
+                    i += 1
+                }
+                if ok {
+                    return true
+                }
+            }
+        }
+    }
+    // 18: brand[\w.-]* (the optional .tld tail is subsumed by the class)
+    let brands = ["opensubtitles", "addic7ed", "subscene", "rarbg", "yify", "yts"]
+    for brand in brands {
+        if eat(l, 0, brand) is .Some(p) {
+            let ok = true
+            let i = p
+            while i < l.len() {
+                let c = l[i]
+                if !(is_word(c) || c == 46 || c == 45) {
+                    ok = false
+                    break
+                }
+                i += 1
+            }
+            if ok {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn whole_music_marks(o: Vec<u32>) -> bool {
+    // 20/21: ^♪+$ / ^♫+$
+    if !o.is_empty() && (o[0] == 0x266A || o[0] == 0x266B) {
+        let mark = o[0]
+        let ok = true
+        for c in o {
+            if c != mark {
+                ok = false
+                break
+            }
+        }
+        if ok {
+            return true
+        }
+    }
+    // 19: [-~]?♪\s*(middle without ♪/♫, keyword as a word)?♪[-~]?
+    let p: u64 = 0
+    if p < o.len() && (o[p] == 45 || o[p] == 126) {
+        p += 1
+    }
+    if p >= o.len() || o[p] != 0x266A {
+        return false
+    }
+    let q = skip_ws(o, p + 1)
+    let end = o.len()
+    if end > q && (o[end - 1] == 45 || o[end - 1] == 126) {
+        end -= 1
+    }
+    if end <= q || o[end - 1] != 0x266A {
+        return false
+    }
+    let mid_end = end - 1
+    let i = q
+    while i < mid_end {
+        if o[i] == 0x266A || o[i] == 0x266B {
+            return false
+        }
+        i += 1
+    }
+    // The middle may be only whitespace (the optional group stays empty).
+    let only_ws = true
+    let j = q
+    while j < mid_end {
+        if !is_ws(o[j]) {
+            only_ws = false
+            break
+        }
+        j += 1
+    }
+    if only_ws {
+        return true
+    }
+    let keywords = ["music", "música", "soundtrack", "theme", "song"]
+    for word in keywords {
+        if find_word_range(o, q, mid_end, word) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn bracket_music(l: Vec<u32>, open: u32, close: u32) -> bool {
+    let i: u64 = 0
+    while i < l.len() {
+        if l[i] == open {
+            let j = i + 1
+            while j < l.len() && l[j] != close {
+                j += 1
+            }
+            if j < l.len() {
+                if contains_lit(l, i + 1, "music") is .Some(at) && at + 5 <= j {
+                    return true
+                }
+            }
+            i = if j < l.len() { j + 1 } else { l.len() }
+        } else {
+            i += 1
+        }
+    }
+    false
+}
+
+priv fn whole_we_compress(l: Vec<u32>) -> bool {
+    let p = eat(l, 0, "we") ?? 0
+    if p == 0 {
+        return false
+    }
+    let words = ["compress", "knowledge", "for", "you"]
+    let q = p
+    for word in words {
+        let r = skip_ws_plus(l, q) ?? 0
+        if r == 0 {
+            return false
+        }
+        let s = eat(l, r, word) ?? 0
+        if s == 0 {
+            return false
+        }
+        q = s
+    }
+    if q < l.len() && l[q] == 33 {
+        q += 1
+    }
+    q == l.len()
+}
+
+// ---------------------------------------------------------------------------
+// Promotional and advertisement groups (search semantics, ^-anchored)
+
+priv fn has_source_token(l: Vec<u32>, from: u64) -> bool {
+    // https?://\S+
+    let schemes = ["http://", "https://"]
+    for scheme in schemes {
+        if contains_lit(l, from, scheme) is .Some(i) {
+            let after = i + scheme.len()
+            if after < l.len() && !is_ws(l[after]) {
+                return true
+            }
+        }
+    }
+    // www.<domain>
+    if contains_lit(l, from, "www.") is .Some(i) {
+        if domain_tail_loose(l, i + 4) {
+            return true
+        }
+    }
+    // t.me/\S+
+    if contains_lit(l, from, "t.me/") is .Some(i) {
+        if i + 5 < l.len() && !is_ws(l[i + 5]) {
+            return true
+        }
+    }
+    // telegram (bare alternative in the pattern: plain substring)
+    if contains_lit(l, from, "telegram") is .Some(_) {
+        return true
+    }
+    // \b(brand)\b
+    let brands = ["yts", "rarbg", "yify", "opensubtitles", "addic7ed", "subscene"]
+    for brand in brands {
+        if find_word(l, from, brand) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn domain_tail_loose(l: Vec<u32>, pos: u64) -> bool {
+    // A www. token inside a line: labels of [a-z0-9-] joined by dots with a
+    // final [a-z]{2,} label; the token may end before whitespace/punct.
+    let p = pos
+    let labels: u64 = 0
+    let last_len: u64 = 0
+    let last_all_alpha = true
+    while p < l.len() {
+        let n: u64 = 0
+        let alpha = true
+        while p < l.len() && ((l[p] >= 97 && l[p] <= 122) || (l[p] >= 48 && l[p] <= 57) || l[p] == 45) {
+            if !(l[p] >= 97 && l[p] <= 122) {
+                alpha = false
+            }
+            p += 1
+            n += 1
+        }
+        if n == 0 {
+            break
+        }
+        labels += 1
+        last_len = n
+        last_all_alpha = alpha
+        if p < l.len() && l[p] == 46 {
+            p += 1
+        } else {
+            break
+        }
+    }
+    labels >= 2 && last_len >= 2 && last_all_alpha
+}
+
+priv fn promo_hand(l: Vec<u32>) -> bool {
+    // P1: (please | por favor)? VERB\b .* TOKEN
+    // P2: (please)? OPENER\b .* TOKEN  -- "por favor" is P1-only.
+    let verbs = ["visit", "download", "watch", "stream", "get", "grab", "click", "support", "rate", "join", "order", "follow", "subscribe", "suscrib"]
+    let openers = ["available", "descargar", "descargalo", "descarga", "disponible"]
+    let starts_p1: Vec<u64> = [0]
+    let starts_p2: Vec<u64> = [0]
+    if eat(l, 0, "please") is .Some(p) {
+        if skip_ws_plus(l, p) is .Some(q) {
+            starts_p1.push(q)
+            starts_p2.push(q)
+        }
+    }
+    if eat(l, 0, "por") is .Some(p) {
+        if skip_ws_plus(l, p) is .Some(q) {
+            if eat(l, q, "favor") is .Some(r) {
+                if skip_ws_plus(l, r) is .Some(s) {
+                    starts_p1.push(s)
+                }
+            }
+        }
+    }
+    for start in starts_p1 {
+        for verb in verbs {
+            if eat(l, start, verb) is .Some(p) && boundary(l, p) {
+                if has_source_token(l, p) {
+                    return true
+                }
+            }
+        }
+    }
+    for start in starts_p2 {
+        for opener in openers {
+            if eat(l, start, opener) is .Some(p) && boundary(l, p) {
+                if has_source_token(l, p) {
+                    return true
+                }
+            }
+        }
+    }
+    // P3: (watch|stream)\s+(this|online|now|free)\b .*\b(free|online|hd|movie|film|episode|season)\b
+    if eat_any(l, 0, ["watch", "stream"]) is .Some(p0) {
+        if skip_ws_plus(l, p0) is .Some(q) {
+            if eat_any(l, q, ["this", "online", "now", "free"]) is .Some(r) && boundary(l, r) {
+                let seconds = ["free", "online", "hd", "movie", "film", "episode", "season"]
+                for word in seconds {
+                    if find_word(l, r, word) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    // P4: full\s+(movie|episode|season)\s+(available|watch|download|here|at|stream)\b
+    if eat(l, 0, "full") is .Some(p0) {
+        if skip_ws_plus(l, p0) is .Some(q) {
+            if eat_any(l, q, ["movie", "episode", "season"]) is .Some(r) {
+                if skip_ws_plus(l, r) is .Some(s) {
+                    if eat_any(l, s, ["available", "watch", "download", "here", "at", "stream"]) is .Some(t) && boundary(l, t) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn ads_hand(l: Vec<u32>) -> bool {
+    // A1: (your|our)\s+(free\s+)?(subtitle|subtitles|subs)\s+(are\s+)?(available|provided|offered)\b
+    if eat_any(l, 0, ["your", "our"]) is .Some(p0) {
+        if skip_ws_plus(l, p0) is .Some(q0) {
+            let q = q0
+            if eat(l, q, "free") is .Some(f) {
+                if skip_ws_plus(l, f) is .Some(g) {
+                    q = g
+                }
+            }
+            if eat_any(l, q, ["subtitles", "subtitle", "subs"]) is .Some(r) {
+                if skip_ws_plus(l, r) is .Some(s0) {
+                    let s = s0
+                    if eat(l, s, "are") is .Some(a) {
+                        if skip_ws_plus(l, a) is .Some(b) {
+                            s = b
+                        }
+                    }
+                    if eat_any(l, s, ["available", "provided", "offered"]) is .Some(t) && boundary(l, t) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    // A2: donate\s+(to\s+)?(our|this)\s+project\b
+    if eat(l, 0, "donate") is .Some(p0) {
+        if skip_ws_plus(l, p0) is .Some(q0) {
+            let q = q0
+            if eat(l, q, "to") is .Some(t0) {
+                if skip_ws_plus(l, t0) is .Some(t1) {
+                    q = t1
+                }
+            }
+            if eat_any(l, q, ["our", "this"]) is .Some(r) {
+                if skip_ws_plus(l, r) is .Some(s) {
+                    if eat(l, s, "project") is .Some(t) && boundary(l, t) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    // A3: support\s+(our|this)\s+(channel|project|subs)\b
+    if eat(l, 0, "support") is .Some(p0) {
+        if skip_ws_plus(l, p0) is .Some(q) {
+            if eat_any(l, q, ["our", "this"]) is .Some(r) {
+                if skip_ws_plus(l, r) is .Some(s) {
+                    if eat_any(l, s, ["channel", "project", "subs"]) is .Some(t) && boundary(l, t) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    // A4: rate\s+(this|our)\s+(movie|film|episode|video)\b
+    if eat(l, 0, "rate") is .Some(p0) {
+        if skip_ws_plus(l, p0) is .Some(q) {
+            if eat_any(l, q, ["this", "our"]) is .Some(r) {
+                if skip_ws_plus(l, r) is .Some(s) {
+                    if eat_any(l, s, ["movie", "film", "episode", "video"]) is .Some(t) && boundary(l, t) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+
+/// Classify one subtitle line as spam with hand-written matchers only.
+/// Same verdicts and short-circuit order as the regex `Cleaner`.
+pub fn is_spam_line_hand(line: str) -> bool {
+    let stripped = line.trim()
+    if stripped.is_empty() {
+        return false
+    }
+    let original = cps_of(stripped)
+    let lowered = lower_cps(original)
+    if whole_credits(lowered) || whole_urls(lowered) || whole_music_marks(original) || bracket_music(lowered, 91, 93) || bracket_music(lowered, 40, 41) || whole_we_compress(lowered) {
+        return true
+    }
+    if promo_hand(lowered) {
+        return true
+    }
+    ads_hand(lowered)
+}
+
+/// Clean one cue: (kept cue with a placeholder index, lines seen, deleted).
+/// The caller assigns the final index; used by `clean_hand` and by the
+/// parallel bench, so both paths share one implementation.
+pub fn clean_one_hand(item: core.Cue) -> (Option<core.Cue>, u64, u64) {
+    let kept: Vec<str> = []
+    let total: u64 = 0
+    let deleted: u64 = 0
+    for line in item.text.split("\n") {
+        total += 1
+        let trimmed = line.trim()
+        if trimmed.is_empty() {
+            continue
+        }
+        if is_spam_line_hand(line) {
+            deleted += 1
+            continue
+        }
+        kept.push(trimmed.clone())
+    }
+    if kept.is_empty() {
+        (.None, total, deleted)
+    } else {
+        (.Some(core.Cue {
+            index: 0,
+            start_ms: item.start_ms,
+            end_ms: item.end_ms,
+            text: std.text.join(kept, "\n"),
+            style: item.style.clone(),
+            extra: item.extra.clone(),
+        }), total, deleted)
+    }
+}
+
+/// `Cleaner.clean` with the hand matchers: identical outputs, no regex.
+pub fn clean_hand(items: Vec<core.Cue>) -> (Vec<core.Cue>, u64, u64) {
+    let out: Vec<core.Cue> = []
+    let total: u64 = 0
+    let deleted: u64 = 0
+    for item in items {
+        let (kept, t, d) = clean_one_hand(item)
+        total += t
+        deleted += d
+        if kept is .Some(cue) {
+            out.push(core.Cue {
+                index: out.len() + 1,
+                start_ms: cue.start_ms,
+                end_ms: cue.end_ms,
+                text: cue.text.clone(),
+                style: cue.style.clone(),
+                extra: cue.extra.clone(),
+            })
+        }
+    }
+    (out, total, deleted)
+}

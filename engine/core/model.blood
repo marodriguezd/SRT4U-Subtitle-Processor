@@ -1,0 +1,11 @@
+namespace core
+
+/// One subtitle cue: the Blood mirror of Python's `SubtitleItem`.
+pub struct Cue {
+    pub index: u64
+    pub start_ms: i64
+    pub end_ms: i64
+    pub text: str
+    pub style: str = "Default"
+    pub extra: str = ""
+}

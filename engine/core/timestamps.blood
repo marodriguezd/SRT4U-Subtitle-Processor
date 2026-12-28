@@ -1,0 +1,262 @@
+namespace core.timestamps
+
+/// A timestamp string that does not fit the shared clock grammar.
+pub struct BadTimestamp {
+    pub text: str
+}
+
+priv fn all_digits(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+priv fn digits_value(s: str) -> u64 {
+    let v: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        v = v * 10 + (s.byte(i) - '0').to_u64()
+        i += 1
+    }
+    v
+}
+
+/// One clock component: digits only, at most `max_len` of them (0 = no cap).
+priv fn component(s: str, max_len: u64, original: str) -> u64 fails { BadTimestamp } {
+    if !all_digits(s) {
+        fail BadTimestamp { text: original.clone() }
+    }
+    if max_len > 0 && s.len() > max_len {
+        fail BadTimestamp { text: original.clone() }
+    }
+    digits_value(s)
+}
+
+priv fn clock_to_ms(hours: u64, minutes: u64, seconds: u64, original: str) -> i64 fails { BadTimestamp } {
+    if minutes > 59 || seconds > 59 {
+        fail BadTimestamp { text: original.clone() }
+    }
+    ((hours * 3600 + minutes * 60 + seconds) * 1000).to_i64()
+}
+
+/// Fraction digits scaled to milliseconds: "5" -> 500, "05" -> 50.
+priv fn fraction_ms(fraction: str, original: str) -> i64 fails { BadTimestamp } {
+    if fraction.is_empty() {
+        return 0
+    }
+    if fraction.len() > 3 || !all_digits(fraction) {
+        fail BadTimestamp { text: original.clone() }
+    }
+    let scaled = fraction.clone()
+    let padded: str = if scaled.len() == 1 {
+        "${scaled}00"
+    } else if scaled.len() == 2 {
+        "${scaled}0"
+    } else {
+        scaled
+    }
+    digits_value(padded).to_i64()
+}
+
+/// The strict shared grammar: `HH:MM:SS,mmm` or `MM:SS.mmm`, raising on bad input.
+pub fn parse_to_ms(text: str) -> i64 fails { BadTimestamp } {
+    let normalized = text.trim().replace(",", ".")
+    if normalized.is_empty() {
+        fail BadTimestamp { text: text.clone() }
+    }
+    let parts = normalized.split(":")
+    if parts.len() != 2 && parts.len() != 3 {
+        fail BadTimestamp { text: text.clone() }
+    }
+    let hours_raw = if parts.len() == 3 { parts.get_cloned(0) ?? "" } else { "0" }
+    let minutes_raw = parts.get_cloned(if parts.len() == 3 { 1 } else { 0 }) ?? ""
+    let seconds_raw = parts.get_cloned(if parts.len() == 3 { 2 } else { 1 }) ?? ""
+    let hours = component(hours_raw, 0, text)?
+    let minutes = component(minutes_raw, 2, text)?
+    let dot = seconds_raw.find(".") catch { NotFound { .. } => seconds_raw.len() }
+    let whole = if dot < seconds_raw.len() { seconds_raw[0..dot] } else { seconds_raw }
+    let fraction = if dot < seconds_raw.len() { seconds_raw[dot + 1..seconds_raw.len()] } else { "" }
+    let seconds = component(whole, 2, text)?
+    clock_to_ms(hours, minutes, seconds, text)? + fraction_ms(fraction, text)?
+}
+
+/// Byte index of the fraction dot in `SS[.frac]`, or the length when absent.
+priv fn fraction_dot(seconds_raw: str) -> u64 {
+    seconds_raw.find(".") catch { NotFound { .. } => seconds_raw.len() }
+}
+
+/// Split `SS[.frac]` into whole seconds and fraction text.
+priv fn split_fraction(seconds_raw: str) -> (str, str) {
+    let dot = fraction_dot(seconds_raw)
+    if dot < seconds_raw.len() {
+        (seconds_raw[0..dot].clone(), seconds_raw[dot + 1..seconds_raw.len()].clone())
+    } else {
+        (seconds_raw.clone(), "")
+    }
+}
+
+/// SRT clock with optional fraction; `.None` when invalid.
+pub fn srt_to_ms(text: str) -> Option<i64> {
+    let trimmed = text.trim()
+    let parts = trimmed.split(":")
+    if parts.len() != 3 {
+        return .None
+    }
+    let hours_raw = parts.get_cloned(0) ?? ""
+    let minutes_raw = parts.get_cloned(1) ?? ""
+    let seconds_part = parts.get_cloned(2) ?? ""
+    // The SRT separator may be "," or "."; normalise before splitting.
+    let (whole, fraction) = split_fraction(seconds_part.replace(",", "."))
+    if !all_digits(hours_raw) || !all_digits(minutes_raw) || minutes_raw.len() > 2 {
+        return .None
+    }
+    if !all_digits(whole) || whole.len() > 2 {
+        return .None
+    }
+    if !fraction.is_empty() && (fraction.len() > 3 || !all_digits(fraction)) {
+        return .None
+    }
+    let minutes = digits_value(minutes_raw)
+    let seconds = digits_value(whole)
+    if minutes > 59 || seconds > 59 {
+        return .None
+    }
+    let base = (digits_value(hours_raw) * 3600 + minutes * 60 + seconds) * 1000
+    let extra = if fraction.is_empty() {
+        0
+    } else if fraction.len() == 1 {
+        digits_value(fraction) * 100
+    } else if fraction.len() == 2 {
+        digits_value(fraction) * 10
+    } else {
+        digits_value(fraction)
+    }
+    .Some((base + extra).to_i64())
+}
+
+/// WebVTT clock with mandatory `.` fraction and optional hours; `.None` when invalid.
+pub fn vtt_to_ms(text: str) -> Option<i64> {
+    let trimmed = text.trim()
+    let parts = trimmed.split(":")
+    if parts.len() != 2 && parts.len() != 3 {
+        return .None
+    }
+    let hours_raw = if parts.len() == 3 { parts.get_cloned(0) ?? "" } else { "0" }
+    let minutes_raw = parts.get_cloned(if parts.len() == 3 { 1 } else { 0 }) ?? ""
+    let seconds_part = parts.get_cloned(if parts.len() == 3 { 2 } else { 1 }) ?? ""
+    let (whole, fraction) = split_fraction(seconds_part)
+    if fraction.is_empty() {
+        return .None
+    }
+    if !all_digits(hours_raw) || !all_digits(minutes_raw) || minutes_raw.len() > 2 {
+        return .None
+    }
+    if !all_digits(whole) || whole.len() > 2 || fraction.len() > 3 || !all_digits(fraction) {
+        return .None
+    }
+    let minutes = digits_value(minutes_raw)
+    let seconds = digits_value(whole)
+    if minutes > 59 || seconds > 59 {
+        return .None
+    }
+    let base = (digits_value(hours_raw) * 3600 + minutes * 60 + seconds) * 1000
+    let extra = if fraction.len() == 1 {
+        digits_value(fraction) * 100
+    } else if fraction.len() == 2 {
+        digits_value(fraction) * 10
+    } else {
+        digits_value(fraction)
+    }
+    .Some((base + extra).to_i64())
+}
+
+/// ASS clock `H:MM:SS.cc` (centiseconds, 1-2 digits); `.None` when invalid.
+pub fn ass_to_ms(text: str) -> Option<i64> {
+    let trimmed = text.trim()
+    let parts = trimmed.split(":")
+    if parts.len() != 3 {
+        return .None
+    }
+    let hours_raw = parts.get_cloned(0) ?? ""
+    let minutes_raw = parts.get_cloned(1) ?? ""
+    let seconds_part = parts.get_cloned(2) ?? ""
+    let (whole, fraction) = split_fraction(seconds_part)
+    if fraction.is_empty() || fraction.len() > 2 || !all_digits(fraction) {
+        return .None
+    }
+    if !all_digits(hours_raw) || !all_digits(minutes_raw) || minutes_raw.len() > 2 {
+        return .None
+    }
+    if !all_digits(whole) || whole.len() > 2 {
+        return .None
+    }
+    let minutes = digits_value(minutes_raw)
+    let seconds = digits_value(whole)
+    if minutes > 59 || seconds > 59 {
+        return .None
+    }
+    let base = (digits_value(hours_raw) * 3600 + minutes * 60 + seconds) * 1000
+    let cs = if fraction.len() == 1 { digits_value(fraction) * 10 } else { digits_value(fraction) }
+    .Some((base + cs * 10).to_i64())
+}
+
+priv fn pad(value: u64, width: u64) -> str {
+    let digits = std.text.show(value)
+    if digits.len() >= width {
+        return digits
+    }
+    let out: str = ""
+    let missing = width - digits.len()
+    let i: u64 = 0
+    while i < missing {
+        out.push("0")
+        i += 1
+    }
+    out.push(digits)
+    out
+}
+
+priv fn clamp_ms(ms: i64) -> u64 {
+    if ms < 0 { 0 } else { ms.to_u64() }
+}
+
+/// Format milliseconds as an SRT clock `HH:MM:SS,mmm`.
+pub fn ms_to_srt(ms: i64) -> str {
+    let rest = clamp_ms(ms)
+    let hours = rest / 3600000
+    let minutes = (rest % 3600000) / 60000
+    let seconds = (rest % 60000) / 1000
+    let millis = rest % 1000
+    "${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)},${pad(millis, 3)}"
+}
+
+/// Format milliseconds as a WebVTT clock `HH:MM:SS.mmm`.
+pub fn ms_to_vtt(ms: i64) -> str {
+    let rest = clamp_ms(ms)
+    let hours = rest / 3600000
+    let minutes = (rest % 3600000) / 60000
+    let seconds = (rest % 60000) / 1000
+    let millis = rest % 1000
+    "${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(millis, 3)}"
+}
+
+/// Format milliseconds as an ASS clock `H:MM:SS.cc`, rounding to centiseconds.
+pub fn ms_to_ass(ms: i64) -> str {
+    let clamped = clamp_ms(ms)
+    let total_cs = (clamped + 5) / 10
+    let centiseconds = total_cs % 100
+    let total_seconds = total_cs / 100
+    let seconds = total_seconds % 60
+    let minutes = (total_seconds / 60) % 60
+    let hours = total_seconds / 3600
+    "${hours}:${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(centiseconds, 2)}"
+}
