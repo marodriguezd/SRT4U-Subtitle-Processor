@@ -502,7 +502,7 @@ def test_transcribe_page_wired(qtbot, qapp):
     win._switch_page(9)
     assert win.stack.currentIndex() == 9
     assert win.cb_transcribe_model.currentText() == "small"
-    assert win.le_transcribe_lang.text() == "auto"
+    assert win.cb_transcribe_lang.currentData() == "auto"
     try:
         import faster_whisper  # noqa: F401
 

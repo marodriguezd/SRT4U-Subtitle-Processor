@@ -14,7 +14,7 @@ import threading
 
 import pytest
 from _waits import _wait_for_batch
-from PyQt6.QtWidgets import QTableWidgetItem
+from PyQt6.QtWidgets import QLabel, QTableWidgetItem
 
 from application.services.atomic_write import atomic_write_text
 from application.services.subtitle_service import (
@@ -26,6 +26,13 @@ from application.services.subtitle_service import (
     parse_timestamp_to_ms,
 )
 from application.ui.main_window import MainWindow, ProcessWorker
+
+
+def _batch_status_text(win, row):
+    """Status text of a batch row: the pill label in the status cell."""
+    widget = win.batch_table.cellWidget(row, 3)
+    label = widget.findChild(QLabel) if widget is not None else None
+    return label.text() if label is not None else ""
 
 
 @pytest.fixture
@@ -199,7 +206,7 @@ def test_batch_processing_isolates_failures_and_missing_files(qtbot, qapp, tmp_p
 
     from application.services.i18n_service import t
 
-    assert win.batch_table.item(0, 3).text() == t("batch.status_completed")
+    assert _batch_status_text(win, 0) == t("batch.status_completed")
     out_path = str(tmp_path / "valid_processed.srt")
     assert os.path.exists(out_path)
 
@@ -207,10 +214,10 @@ def test_batch_processing_isolates_failures_and_missing_files(qtbot, qapp, tmp_p
     expected_err_prefix = (
         t("batch.status_error", err="").split("{")[0].split(":")[0].strip()
     )
-    assert expected_err_prefix.lower() in win.batch_table.item(1, 3).text().lower()
+    assert expected_err_prefix.lower() in _batch_status_text(win, 1).lower()
 
     # Row 2 (empty file) must complete safely (0 cues processed)
-    assert win.batch_table.item(2, 3).text() == t("batch.status_completed")
+    assert _batch_status_text(win, 2) == t("batch.status_completed")
 
 
 def test_batch_processing_cooperative_cancellation(qtbot, qapp, tmp_path):
@@ -332,7 +339,7 @@ def test_batch_processing_resets_cancellation_for_subsequent_runs(
 
     from application.services.i18n_service import t
 
-    assert win.batch_table.item(0, 3).text() == t("batch.status_completed")
+    assert _batch_status_text(win, 0) == t("batch.status_completed")
     out_file = tmp_path / "subsequent_processed.srt"
     assert out_file.exists()
 

@@ -24,7 +24,7 @@ import time
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
 from PyQt6.QtGui import QImage
-from PyQt6.QtWidgets import QTableWidgetItem
+from PyQt6.QtWidgets import QLabel, QTableWidgetItem
 
 try:
     from PyQt6.QtMultimedia import QMediaPlayer
@@ -140,6 +140,13 @@ def _frame(video: str, second: float, dest: str) -> QImage:
 
 
 # Reading the real SRT
+def _batch_status_text(win, row):
+    """Status text of a batch row: the pill label in the status cell."""
+    widget = win.batch_table.cellWidget(row, 3)
+    label = widget.findChild(QLabel) if widget is not None else None
+    return label.text() if label is not None else ""
+
+
 def test_01_reads_every_cue_of_the_real_srt():
     service = SubtitleService()
     with open(SRT_PATH, encoding="utf-8") as handle:
@@ -706,7 +713,7 @@ def test_17_batch_processing_with_real_files(qapp, tmp_path):
 
     # Column 3 is the status: all three rows must end completed
     statuses = [
-        win.batch_table.item(row, 3).text() for row in range(win.batch_table.rowCount())
+        _batch_status_text(win, row) for row in range(win.batch_table.rowCount())
     ]
     assert statuses == [t("batch.status_completed")] * 3, statuses
 
