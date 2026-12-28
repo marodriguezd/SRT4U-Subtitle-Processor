@@ -64,8 +64,15 @@ jobs:
           # level, so without it collection fails and no build or release runs.
           uv sync --locked --extra api --extra dev
 
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
       - name: Build the Blood engine
-        uses: ./.github/actions/build-engine
+        shell: bash
+        run: python3 tools/build_engine.py
 
       - name: Run the Gauntlet (fixture guard, format, lint, full suite, guardrails)
         env:
@@ -290,8 +297,15 @@ jobs:
           # hash-locked in uv.lock (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
       - name: Build the Blood engine
-        uses: ./.github/actions/build-engine
+        shell: bash
+        run: python3 tools/build_engine.py
 
       - name: Download Static FFmpeg (Windows)
         run: |
@@ -389,8 +403,15 @@ jobs:
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
       - name: Build the Blood engine
-        uses: ./.github/actions/build-engine
+        shell: bash
+        run: python3 tools/build_engine.py
 
       - name: Build with PyInstaller
         run: |
@@ -505,8 +526,15 @@ jobs:
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
       - name: Build the Blood engine
-        uses: ./.github/actions/build-engine
+        shell: bash
+        run: python3 tools/build_engine.py
 
       - name: Download Static FFmpeg (macOS)
         run: |
