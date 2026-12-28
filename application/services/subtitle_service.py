@@ -8,8 +8,16 @@ from typing import Callable, List, Optional, Tuple
 
 from ..logging_setup import get_logger
 from . import ass_utils, timestamps
-from .subtitle_analytics import SubtitleAnalytics, SubtitleAnalyticsService
-from .subtitle_qa import QAReport, QARules, SubtitleQA
+from .engine_client import WIRED_FORMATS, run_engine_job
+from .subtitle_analytics import (
+    ContentMetrics,
+    ProcessingMetrics,
+    QualityMetrics,
+    SubtitleAnalytics,
+    SubtitleAnalyticsService,
+    TimingMetrics,
+)
+from .subtitle_qa import QAFinding, QAReport, QARules, SubtitleQA
 from .translation_models import TranslationMetrics
 from .translation_service import TranslationService
 
@@ -309,6 +317,7 @@ class SubtitleService:
         self.batch_size = batch_size
         self.qa_service = SubtitleQA(qa_rules)
         self.analytics_service = SubtitleAnalyticsService(qa_rules)
+        self.last_engine_used: bool = False
         self.last_translation_metrics: Optional[TranslationMetrics] = None
         self._last_translation_started_at: Optional[float] = None
         self.last_translation_failures = 0
@@ -1181,6 +1190,21 @@ class SubtitleService:
         deleted_lines_count = 0
         check_cancelled()
 
+        self.last_engine_used = False
+        if not do_translate and not parse_issues and source_format in WIRED_FORMATS:
+            engine_result = self._try_engine_path(
+                file_path=file_path,
+                source_format=source_format,
+                out_format=out_format,
+                do_clean=do_clean,
+                original_items=original_items,
+                start_time=start_time,
+                progress_callback=progress_callback,
+                check_cancelled=check_cancelled,
+            )
+            if engine_result is not None:
+                return engine_result
+
         if do_clean:
             if progress_callback:
                 progress_callback("step_cleaning", True)
@@ -1243,6 +1267,127 @@ class SubtitleService:
             translation_metrics=self.last_translation_metrics if do_translate else None,
             success=bool(current_items) or (not original_items and not parse_issues),
             parse_issues=parse_issues,
+        )
+
+    def _try_engine_path(
+        self,
+        *,
+        file_path: str,
+        source_format: str,
+        out_format: str,
+        do_clean: bool,
+        original_items: List[SubtitleItem],
+        start_time: float,
+        progress_callback: Optional[Callable[[str, object], None]],
+        check_cancelled: Callable[[], None],
+    ) -> Optional[ProcessingResult]:
+        """Compute one no-translation job with the native engine.
+
+        Returns None on any mismatch or failure, leaving the caller on
+        the Python path, which is the reference implementation and the
+        parity oracle. Findings arrive without their Python metadata
+        dicts (contract v1 carries the message only); counts, rules
+        and severities are identical.
+        """
+        if progress_callback and do_clean:
+            progress_callback("step_cleaning", True)
+        job = run_engine_job(
+            input_path=file_path,
+            input_format=source_format,
+            clean=do_clean,
+            target_format=out_format,
+            qa=True,
+            analytics=True,
+        )
+        check_cancelled()
+        if job is None:
+            return None
+        processed_items = self.parse_subtitles(job.output_content, out_format)
+        if self.last_parse_issues:
+            return None
+        if progress_callback:
+            progress_callback("step_formatting", True)
+            progress_callback("step_saving", True)
+        report = job.report
+        findings = [
+            QAFinding(
+                severity=str(finding["severity"]),
+                rule=str(finding["rule"]),
+                subtitle_index=finding["subtitle_index"],
+                message=str(finding["message"]),
+                metadata={},
+            )
+            for finding in report["qa"]["findings"]
+        ]
+        qa_report = QAReport(findings=findings)
+        raw = report["analytics"]
+        rule_counts: dict = {}
+        for finding in findings:
+            rule_counts[finding.rule] = rule_counts.get(finding.rule, 0) + 1
+        elapsed = time.time() - start_time
+        analytics = SubtitleAnalytics(
+            content=ContentMetrics(
+                subtitle_count=int(raw["content"]["subtitle_count"]),
+                total_words=int(raw["content"]["total_words"]),
+                total_characters=int(raw["content"]["total_characters"]),
+                average_characters_per_subtitle=float(
+                    raw["content"]["average_characters_per_subtitle"]
+                ),
+                max_characters_per_subtitle=int(
+                    raw["content"]["max_characters_per_subtitle"]
+                ),
+                average_words_per_subtitle=float(
+                    raw["content"]["average_words_per_subtitle"]
+                ),
+                line_count=int(raw["content"]["line_count"]),
+                average_lines_per_subtitle=float(
+                    raw["content"]["average_lines_per_subtitle"]
+                ),
+                empty_subtitles=int(raw["content"]["empty_subtitles"]),
+                duplicate_subtitles=int(raw["content"]["duplicate_subtitles"]),
+            ),
+            timing=TimingMetrics(
+                total_duration_ms=int(raw["timing"]["total_duration_ms"]),
+                average_cps=float(raw["timing"]["average_cps"]),
+                max_cps=float(raw["timing"]["maximum_cps"]),
+                min_cps=float(raw["timing"]["min_cps"]),
+                overlapping_subtitles=int(raw["timing"]["overlapping_subtitles"]),
+                too_short_subtitles=int(raw["timing"]["too_short_subtitles"]),
+                too_long_subtitles=int(raw["timing"]["too_long_subtitles"]),
+                cps_violations=int(raw["timing"]["cps_violations"]),
+            ),
+            quality=QualityMetrics(
+                line_length_violations=int(raw["quality"]["line_length_violations"]),
+                errors=int(raw["quality"]["errors"]),
+                warnings=int(raw["quality"]["warnings"]),
+                infos=int(raw["quality"]["infos"]),
+                rule_counts=rule_counts,
+            ),
+            processing=ProcessingMetrics(
+                processing_time_seconds=round(elapsed, 3),
+                lines_removed=int(report["deleted_lines"]),
+                translation_failures=0,
+            ),
+        )
+        stats = ProcessingStats(
+            total_lines=int(report["total_lines"]),
+            deleted_lines=int(report["deleted_lines"]),
+            processed_items_count=len(processed_items),
+            elapsed_time=round(elapsed, 2),
+            translation_failures=0,
+            parse_issues=0,
+        )
+        self.last_engine_used = True
+        return ProcessingResult(
+            stats=stats,
+            original_items=original_items,
+            processed_items=processed_items,
+            output_content=job.output_content,
+            analytics=analytics,
+            qa_report=qa_report,
+            translation_metrics=None,
+            success=bool(processed_items) or not original_items,
+            parse_issues=[],
         )
 
     def write_output_file(self, path: str, content: str) -> None:

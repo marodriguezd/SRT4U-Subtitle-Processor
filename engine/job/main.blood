@@ -85,21 +85,17 @@ priv fn line_count(items: Vec<core.Cue>) -> u64 {
 }
 
 priv fn findings_json(report: core.qa.Report) -> str {
-    let out = ""
-    let first = true
+    // Parts joined once at the end: repeated concatenation of a
+    // growing string is quadratic and dominated the whole job.
+    let parts: Vec<str> = []
     for f in report.findings {
-        if first {
-            first = false
-        } else {
-            out = "${out},"
-        }
         let idx = match f.subtitle_index {
             .Some(v) => "${v}",
             .None => "null",
         }
-        out = "${out}{\"severity\":\"${json_escape(f.severity)}\",\"rule\":\"${json_escape(f.rule)}\",\"subtitle_index\":${idx},\"message\":\"${json_escape(f.message)}\",\"meta\":\"${json_escape(f.meta)}\"}"
+        parts.push("{\"severity\":\"${json_escape(f.severity)}\",\"rule\":\"${json_escape(f.rule)}\",\"subtitle_index\":${idx},\"message\":\"${json_escape(f.message)}\",\"meta\":\"${json_escape(f.meta)}\"}")
     }
-    out
+    std.text.join(parts, ",")
 }
 
 priv fn work() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, regex.Refused } {
@@ -219,8 +215,9 @@ priv fn work() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.T
     if !analytics_json.is_empty() {
         extras = "${extras}, ${analytics_json}"
     }
-    let report = "{\"cues_in\": ${cues_in}, \"cues_out\": ${out_items.len()}, \"total_lines\": ${total_lines}, \"deleted_lines\": ${deleted_lines}, \"elapsed_ms\": ${elapsed_ms}${extras}}"
+    let total_ms = (std.perf.now_ns() - t_start) / 1000000
+    let report = "{\"cues_in\": ${cues_in}, \"cues_out\": ${out_items.len()}, \"total_lines\": ${total_lines}, \"deleted_lines\": ${deleted_lines}, \"elapsed_ms\": ${total_ms}${extras}}"
     std.sys.write_text(spec.report_path.clone(), report)?
-    out_line("cues_in=${cues_in} cues_out=${out_items.len()} deleted=${deleted_lines} total_ms=${elapsed_ms}\n")
+    out_line("cues_in=${cues_in} cues_out=${out_items.len()} deleted=${deleted_lines} total_ms=${total_ms}\n")
     0
 }
