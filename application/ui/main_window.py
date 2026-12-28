@@ -443,6 +443,7 @@ class PipelineWorker(QThread):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
+        Styles.load_bundled_fonts()
         # Window title is set by retranslate_ui() according to the active language
         self.setMinimumSize(980, 640)
         self._apply_initial_geometry()
@@ -564,7 +565,7 @@ class MainWindow(QMainWindow):
         title_box.setSpacing(2)
         app_title = QLabel("SRT4U")
         app_title.setStyleSheet(
-            f"font-size: 18px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 18px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_app_sub = QLabel(t("app.subtitle"))
         self.lbl_app_sub.setStyleSheet(
@@ -798,7 +799,7 @@ class MainWindow(QMainWindow):
         header_text.setSpacing(4)
         self.lbl_home_title = QLabel(t("home.title"))
         self.lbl_home_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_home_sub = QLabel(t("home.subtitle"))
         self.lbl_home_sub.setStyleSheet(f"font-size: 13px; color: {Styles.TEXT_MUTED};")
@@ -1160,7 +1161,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_clean_title = QLabel(t("clean.title"))
         self.lbl_clean_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_clean_sub = QLabel(t("clean.subtitle"))
         self.lbl_clean_sub.setStyleSheet(
@@ -1222,7 +1223,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_convert_title = QLabel(t("convert.title"))
         self.lbl_convert_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_convert_sub = QLabel(t("convert.subtitle"))
         self.lbl_convert_sub.setStyleSheet(
@@ -1283,7 +1284,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_transcribe_title = QLabel(t("transcribe.title"))
         self.lbl_transcribe_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_transcribe_sub = QLabel(t("transcribe.subtitle"))
         self.lbl_transcribe_sub.setStyleSheet(
@@ -1600,7 +1601,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_pipeline_title = QLabel(t("pipeline.title"))
         self.lbl_pipeline_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_pipeline_sub = QLabel(t("pipeline.subtitle"))
         self.lbl_pipeline_sub.setStyleSheet(
@@ -2039,7 +2040,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_batch_title = QLabel(t("batch.title"))
         self.lbl_batch_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_batch_sub = QLabel(t("batch.subtitle"))
         self.lbl_batch_sub.setStyleSheet(
@@ -2181,7 +2182,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_settings_title = QLabel(t("settings.title"))
         self.lbl_settings_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         layout.addWidget(self.lbl_settings_title)
 
@@ -2373,7 +2374,7 @@ class MainWindow(QMainWindow):
         text_layout = QVBoxLayout()
         self.lbl_completed_title = QLabel(t("completed.title"))
         self.lbl_completed_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_completed_sub = QLabel(t("completed.subtitle"))
         self.lbl_completed_sub.setStyleSheet(
@@ -3289,7 +3290,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_history_title = QLabel(t("history.title"))
         self.lbl_history_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         self.lbl_history_title.setWordWrap(True)
         self.lbl_history_sub = QLabel(t("history.subtitle"))
@@ -3458,7 +3459,7 @@ class MainWindow(QMainWindow):
         h_info.setSpacing(6)
         self.lbl_about_title = QLabel(t("about.title"))
         self.lbl_about_title.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 22px; font-weight: 800; color: {Styles.TEXT};"
         )
         app_title = self.lbl_about_title
 

@@ -120,7 +120,7 @@ class LogoBadge(QWidget):
         p.drawRoundedRect(rect, 10, 10)
 
         p.setPen(QColor("#C4EEB2"))
-        p.setFont(Styles.ui_font(12, QFont.Weight.Bold))
+        p.setFont(Styles.display_font(12, QFont.Weight.Bold))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "SRT")
         p.end()
 
