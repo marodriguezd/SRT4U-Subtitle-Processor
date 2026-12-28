@@ -109,13 +109,16 @@ steps in build.yml, which run the engine's own test suite and
 via the existing PyInstaller data list. The Linux AppImage job first
 installs Clang 18 (its ubuntu-22.04 base ships Clang 15; Blood requires
 16+). The Windows build provisionally ships without the engine: Blood
-0.0.25 publishes no Windows toolchain (macOS arm64 and Linux only). That
-is a stopgap, not the destination (Miguel, 2026-12-28): the engine is
-being ported to Rust for Windows — same job contract, same byte-for-byte
-parity gate — so the speed gains reach Windows too, and Windows moves to
-the Blood engine when Blood supports it. The application never requires
-the binary: without it, the Python implementation computes the same
-results (byte-for-byte parity is the engine's admission gate).
+0.0.25 publishes no Windows toolchain (macOS arm64 and Linux only). The
+architecture (Miguel, 2026-12-29): Python for the interface, Blood for
+everything else it can cover, and whatever Blood cannot do yet goes to
+Rust where Rust can. Blood is fully functional on Linux and macOS; for
+Windows the engine gets a Rust twin — a parallel port with the same job
+contract and the same byte-for-byte parity gate, not a stopgap — so the
+engine is fully functional on all three platforms until Blood reaches
+Windows and relieves it. The application never requires the binary:
+without it, the Python implementation computes the same results
+(byte-for-byte parity is the engine's admission gate).
 
 | Step | Gate |
 |---|---|
