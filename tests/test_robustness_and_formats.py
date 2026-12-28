@@ -729,7 +729,7 @@ def test_batch_processing_immediate_cancellation_mid_process(
 
     from application.services.i18n_service import t
 
-    assert win.batch_table.item(0, 3).text() == t("batch.status_error", err="cancelled")
+    assert _batch_status_text(win, 0) == t("batch.status_error", err="cancelled")
     assert win.batch_table.item(1, 3).text() == "Queued"
     assert win._batch_running is False
     assert win._batch_cancelled is False
