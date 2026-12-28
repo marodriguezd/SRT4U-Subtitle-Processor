@@ -112,11 +112,13 @@ installs Clang 18 (its ubuntu-22.04 base ships Clang 15; Blood requires
 0.0.25 publishes no Windows toolchain (macOS arm64 and Linux only). The
 architecture (Miguel, 2026-12-29): Python for the interface, Blood for
 everything else it can cover, and whatever Blood cannot do yet goes to
-Rust where Rust can. Blood is fully functional on Linux and macOS; for
-Windows the engine gets a Rust twin — a parallel port with the same job
-contract and the same byte-for-byte parity gate, not a stopgap — so the
-engine is fully functional on all three platforms until Blood reaches
-Windows and relieves it. The application never requires the binary:
+Rust where Rust can. Blood is fully functional on Linux and macOS; the
+Rust layer is written once and shared by all three platforms — on
+Windows it covers the whole engine as Blood's twin (same job contract,
+same byte-for-byte parity gate, not a stopgap), and on Linux and macOS
+it covers the pieces designated portable to Rust — so the engine is
+fully functional on all three platforms until Blood reaches Windows
+and relieves the twin. The application never requires the binary:
 without it, the Python implementation computes the same results
 (byte-for-byte parity is the engine's admission gate).
 
