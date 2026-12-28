@@ -340,12 +340,12 @@ class VideoBurnerService:
 
 
 class BurnInWorker(QThread):
-    progress_updated = pyqtSignal(  # type: ignore[call-arg]
+    progress_updated = pyqtSignal(
         float, str, str
     )  # (percent 0-100, speed_str, eta_str)
-    finished_success = pyqtSignal(str)  # type: ignore[call-arg]  # output_path
-    failed = pyqtSignal(str)  # type: ignore[call-arg]  # error_message
-    cancelled = pyqtSignal()  # type: ignore[call-arg]
+    finished_success = pyqtSignal(str)  # output_path
+    failed = pyqtSignal(str)  # error_message
+    cancelled = pyqtSignal()
 
     def __init__(
         self,

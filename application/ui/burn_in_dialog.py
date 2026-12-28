@@ -45,7 +45,7 @@ class BurnInDialog(QDialog):
     Modal dialog for burn-in option configuration and path selection.
     """
 
-    burn_requested = pyqtSignal(str, str, list, BurnInOptions)  # type: ignore[call-arg]
+    burn_requested = pyqtSignal(str, str, list, BurnInOptions)
 
     def __init__(
         self,
