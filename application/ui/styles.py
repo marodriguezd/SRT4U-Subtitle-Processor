@@ -26,7 +26,7 @@ def sync_minimum_size(dialog: QDialog, floor: QSize) -> None:
 class Styles:
     # Verdigris dark tint palette, sampled from Project Mountain's real render;
     # secondary tones are M3 derivations from that seed scheme.
-    BG_DARK_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.85, fx:0.5, fy:0.2, stop:0 #1C1E28, stop:0.45 #11131A, stop:1 #0A0B10)"
+    BG_DARK_GRADIENT = "#11131A"
     SIDEBAR_DARK = "rgba(36, 40, 43, 0.85)"
     CARD_DARK = "rgba(26, 27, 35, 0.97)"
     CARD_BORDER_DARK = "rgba(84, 85, 96, 0.45)"
@@ -35,7 +35,7 @@ class Styles:
     TEXT_MUTED_DARK = "#C4C5D6"
     PRIMARY = "#A5D48B"
     PRIMARY_HOVER = "#93CB78"
-    PRIMARY_LIGHT = "#295017"
+    PRIMARY_LIGHT = "#224434"
     ACCENT = "#85D7AE"
     ACCENT_HOVER = "#6BC496"
     ACCENT_LIGHT = "#C0F0A5"
@@ -58,7 +58,7 @@ class Styles:
 
     # Light tint palette; primary tones are the M3 light derivation of the
     # Verdigris seed (no sampled light render exists yet).
-    BG_LIGHT_GRADIENT = "qradialgradient(cx:0.5, cy:0.2, radius:0.9, fx:0.5, fy:0.2, stop:0 #FFFFFF, stop:0.5 #F2F4F7, stop:1 #E9EDF2)"
+    BG_LIGHT_GRADIENT = "#F2F5F0"
     SIDEBAR_LIGHT = "rgba(255, 255, 255, 0.85)"
     CARD_LIGHT = "rgba(255, 255, 255, 0.88)"
     CARD_BORDER_LIGHT = "rgba(213, 220, 228, 0.95)"
@@ -67,7 +67,7 @@ class Styles:
     TEXT_MUTED_LIGHT = "#64748B"
     LIGHT_PRIMARY = "#43652F"
     LIGHT_PRIMARY_HOVER = "#37571F"
-    NAV_ACTIVE_BG_LIGHT = "#CFEABD"
+    NAV_ACTIVE_BG_LIGHT = "#D7ECDF"
 
     # Text colors used by inline view styles (dark theme)
     INLINE_TEXT_DARK = "#FFFFFF"
@@ -79,12 +79,12 @@ class Styles:
     INLINE_SUCCESS_LIGHT = "#047857"
 
     # Active sidebar tab text color. Tinted against sidebar background
-    NAV_ACTIVE_TEXT_DARK = "#C0F0A5"
-    NAV_ACTIVE_TEXT_LIGHT = "#274E13"
+    NAV_ACTIVE_TEXT_DARK = "#C4EEB2"
+    NAV_ACTIVE_TEXT_LIGHT = "#153827"
 
     # Sidebar icons calibrated for WCAG contrast in both themes
-    NAV_ACTIVE_ICON_DARK = "#C0F0A5"
-    NAV_ACTIVE_ICON_LIGHT = "#43652F"
+    NAV_ACTIVE_ICON_DARK = "#C4EEB2"
+    NAV_ACTIVE_ICON_LIGHT = "#153827"
     NAV_IDLE_ICON_DARK = "#A6A7BC"
     NAV_IDLE_ICON_LIGHT = "#64748B"
 
@@ -478,6 +478,9 @@ class Styles:
         drop_bg = "rgba(26, 27, 35, 0.55)" if dark else "rgba(255, 255, 255, 0.6)"
         drop_border = "rgba(165, 212, 139, 0.5)" if dark else "#79A95C"
         nav_active_bg = cls.PRIMARY_LIGHT if dark else cls.NAV_ACTIVE_BG_LIGHT
+        nav_active_border = (
+            "rgba(165, 212, 139, 0.40)" if dark else "rgba(38, 89, 60, 0.32)"
+        )
 
         return f"""
         QMainWindow, QWidget#CentralWidget {{
@@ -489,6 +492,74 @@ class Styles:
         QLabel {{
             color: {text};
         }}
+
+        QPushButton {{
+            background-color: {card_bg};
+            color: {text};
+            border: 1px solid {border};
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 600;
+        }}
+        QPushButton:hover {{
+            border-color: {cls.PRIMARY};
+        }}
+        QPushButton:pressed {{
+            background-color: {sidebar_bg};
+        }}
+        QPushButton:disabled {{
+            color: {muted};
+            border-color: {border};
+        }}
+        QPushButton.seg-btn {{
+            background-color: transparent;
+            border-radius: 8px;
+            padding: 6px 14px;
+            font-weight: 600;
+        }}
+        QPushButton.seg-btn:checked {{
+            background-color: rgba(165, 212, 139, 0.16);
+            color: {cls.PRIMARY};
+            border-color: {cls.PRIMARY};
+        }}
+
+        QScrollBar:vertical {{
+            background: transparent;
+            width: 10px;
+            margin: 0;
+        }}
+        QScrollBar::handle:vertical {{
+            background: {border};
+            border-radius: 5px;
+            min-height: 32px;
+        }}
+        QScrollBar::handle:vertical:hover {{ background: {muted}; }}
+        QScrollBar:horizontal {{
+            background: transparent;
+            height: 10px;
+            margin: 0;
+        }}
+        QScrollBar::handle:horizontal {{
+            background: {border};
+            border-radius: 5px;
+            min-width: 32px;
+        }}
+        QScrollBar::handle:horizontal:hover {{ background: {muted}; }}
+        QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+        QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+
+        QLabel.pill-ok, QLabel.pill-warn, QLabel.pill-err, QLabel.pill-info, QLabel.pill-neutral {{
+            border-radius: 8px;
+            padding: 3px 10px;
+            font-size: 11px;
+            font-weight: 700;
+        }}
+        QLabel.pill-ok {{ background-color: rgba(165, 212, 139, 0.16); color: {cls.PRIMARY}; }}
+        QLabel.pill-warn {{ background-color: rgba(255, 184, 106, 0.16); color: #FFB86A; }}
+        QLabel.pill-err {{ background-color: rgba(248, 113, 113, 0.16); color: #F87171; }}
+        QLabel.pill-info {{ background-color: rgba(133, 215, 174, 0.16); color: {cls.ACCENT}; }}
+        QLabel.pill-neutral {{ background-color: rgba(148, 163, 184, 0.16); color: {muted}; }}
 
         QWidget#Sidebar {{
             background-color: {sidebar_bg};
@@ -514,7 +585,7 @@ class Styles:
             background-color: {nav_active_bg};
             color: {nav_active_text};
             font-weight: 600;
-            border: 1px solid {cls.PRIMARY};
+            border: 1px solid {nav_active_border};
         }}
 
         QFrame#CardContainer, QFrame.ModernCard {{
@@ -566,9 +637,9 @@ class Styles:
         }}
 
         QPushButton#PrimaryBtn {{
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {cls.PRIMARY}, stop:1 {cls.ACCENT});
-            color: #123802;
-            border: 1px solid rgba(255, 255, 255, 0.15);
+            background-color: #224434;
+            color: {"#C4EEB2" if dark else "#E6F8DE"};
+            border: 1px solid {"rgba(165, 212, 139, 0.42)" if dark else "rgba(38, 89, 60, 0.35)"};
             border-radius: 12px;
             padding: 12px 24px;
             font-size: 15px;
@@ -576,12 +647,14 @@ class Styles:
             min-height: 24px;
         }}
         QPushButton#PrimaryBtn:hover {{
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {cls.PRIMARY_HOVER}, stop:1 {cls.ACCENT_HOVER});
-            border-color: rgba(255, 255, 255, 0.3);
+            background-color: #2A5440;
         }}
         QPushButton#PrimaryBtn:pressed {{
-            background-color: #295017;
-            color: #C0F0A5;
+            background-color: {"#1A3629" if dark else "#14291E"};
+        }}
+        QPushButton#PrimaryBtn:disabled {{
+            background-color: {"#1E2D27" if dark else "#D7E1DA"};
+            color: {"#6D8779" if dark else "#60726A"};
         }}
 
         QPushButton.secondary-btn {{

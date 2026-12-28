@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from _waits import _pump_until, _wait_for_batch
+from PyQt6.QtWidgets import QLabel
 
 from application.services.history_store import HistoryStore
 from application.services.subtitle_service import SubtitleCancelledError, SubtitleItem
@@ -31,6 +32,15 @@ SAMPLE_SRT = (
     "2\n00:00:03,000 --> 00:00:04,000\nSecond line here.\n"
 )
 PAGE_COUNT = 10
+
+
+def _batch_status_text(win, row):
+    """Status text of a batch row: the pill label in the status cell."""
+    widget = win.batch_table.cellWidget(row, 3)
+    label = widget.findChild(QLabel) if widget is not None else None
+    return label.text() if label is not None else ""
+
+
 RESULT_PAGE = 6
 FAKE_ENGINE = "guitestfake"
 
@@ -158,7 +168,7 @@ def test_batch_processes_every_file_and_marks_each_completed(
     for row, source in enumerate(sources):
         processed = tmp_path / f"{Path(source).stem}_processed.srt"
         assert processed.exists()
-        assert window.batch_table.item(row, 3).text() == completed
+        assert _batch_status_text(window, row) == completed
     assert len(infos) == 1
 
 
@@ -194,7 +204,7 @@ def test_batch_worker_stops_after_a_cooperative_cancel(
     _wait_for_batch(window, qapp)
 
     assert started == [sources[0]]
-    assert window.batch_table.item(0, 3).text() == main_window_module.t(
+    assert _batch_status_text(window, 0) == main_window_module.t(
         "batch.status_completed"
     )
     # A cancelled batch is not reported as a completed one.

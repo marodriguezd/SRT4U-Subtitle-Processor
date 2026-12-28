@@ -104,7 +104,7 @@ class ModernToggle(QAbstractButton):
 
 
 class LogoBadge(QWidget):
-    """Violet logo badge with document icon and SRT label."""
+    """Deep-green logo tile with the SRT label."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -114,12 +114,12 @@ class LogoBadge(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        rect = QRectF(0, 0, self.width(), self.height())
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QBrush(QColor(Styles.PRIMARY)))
+        rect = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
+        p.setPen(QPen(QColor(165, 212, 139, 112), 1))
+        p.setBrush(QBrush(QColor("#224434")))
         p.drawRoundedRect(rect, 10, 10)
 
-        p.setPen(QColor("#FFFFFF"))
+        p.setPen(QColor("#C4EEB2"))
         p.setFont(Styles.ui_font(12, QFont.Weight.Bold))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "SRT")
         p.end()
@@ -275,7 +275,6 @@ class DropZone(QFrame):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.setSpacing(6)
 
         self.icon_badge = QLabel()
@@ -303,10 +302,12 @@ class DropZone(QFrame):
             f"font-size: 11px; color: {Styles.TEXT_FAINT}; margin-top: 4px; background: transparent;"
         )
 
+        layout.addStretch(1)
         layout.addWidget(self.icon_badge)
         layout.addWidget(self.title_label)
         layout.addWidget(self.sub_label)
         layout.addWidget(self.formats_label)
+        layout.addStretch(1)
         self.retranslate()
 
     def retranslate(self) -> None:
