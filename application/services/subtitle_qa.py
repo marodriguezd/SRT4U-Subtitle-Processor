@@ -70,16 +70,6 @@ class QARules:
         if self.min_duration_ms > self.max_duration_ms:
             raise ValueError("min_duration_ms cannot exceed max_duration_ms")
 
-    @property
-    def min_duration(self) -> float:
-        """Minimum cue duration in seconds, for display/configuration clients."""
-        return self.min_duration_ms / 1000
-
-    @property
-    def max_duration(self) -> float:
-        """Maximum cue duration in seconds, for display/configuration clients."""
-        return self.max_duration_ms / 1000
-
 
 @dataclass
 class QAFinding:

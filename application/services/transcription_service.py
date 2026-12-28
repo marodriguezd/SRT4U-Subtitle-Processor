@@ -75,9 +75,6 @@ class TranscriptionService:
             )
         return suffix
 
-    def provider_names(self) -> tuple:
-        return tuple(TranscriptionRegistry.names())
-
     def check_available(self, provider_name: Optional[str] = None) -> str:
         """Resolve the provider and fail clearly when its backend is missing."""
         name = (provider_name or self.default_provider()).strip() or DEFAULT_PROVIDER

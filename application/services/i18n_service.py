@@ -15,7 +15,7 @@ logger = get_logger("i18n")
 class I18nService(QObject):
     """Reactive language manager and UI translation catalogue."""
 
-    language_changed = pyqtSignal(str)  # type: ignore[call-arg]
+    language_changed = pyqtSignal(str)
 
     SUPPORTED_LANGUAGES = {
         "en": {"name": "English", "native": "English"},
@@ -1950,7 +1950,7 @@ class I18nService(QObject):
         config_service: Optional[ConfigService] = None,
         parent: Optional[QObject] = None,
     ) -> None:
-        super().__init__(parent)  # type: ignore[arg-type]
+        super().__init__(parent)
         self.config_service = config_service or ConfigService()
         self._current_lang = "es"
         self._load_initial_language()

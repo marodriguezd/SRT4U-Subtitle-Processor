@@ -42,6 +42,13 @@ optional FastAPI layer (`app.py:create_app()`, `API_PREFIX = "/api/v1"`,
 `application/ui/` is the PyQt6 front-end (no business logic); `tests/` is
 the suite, with fixtures under `tests/fixtures/`.
 
+`analysis/` is a supported offline tool, not part of the shipped app:
+nothing in `application/` or `main.py` imports it. It analyzes
+TranslationBenchmark exports (stdlib core; pandas/matplotlib are
+optional bridges for the `plot_*` helpers) and is covered by
+`tests/test_benchmark_analysis.py`. Keep it working when the benchmark
+export format changes.
+
 Two things deliberately do **not** live in this repository: temporal agent
 work (`.agents/`, git-ignored) and the known-accepted tech-debt register
 (an internal document kept locally, git-ignored, never committed).
@@ -190,6 +197,13 @@ build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
   Python)" in build.yml runs the pyproject-reading guards on 3.14, and
   `tests/test_coherence.py::test_lockfile_exists_and_pins_match_pyproject_ranges`
   pins the lockfile's `requires-python` to the declared floor.
+- Deliberate idiom on that floor: multi-exception clauses are written
+  bare, `except A, B:` (PEP 758), never parenthesized. `ruff format`
+  with `target-version = "py314"` (`ruff.toml`) canonicalizes the bare
+  form and rewrites parentheses away, so the formatter enforces the
+  idiom mechanically. Do not "fix" these clauses for readability, and
+  do not lower the floor without revisiting this: the bare form is a
+  syntax error below 3.14. (Verdict of the 2026-12-25 sweep, D1.)
 - The base install is exactly the desktop stack (`PyQt6>=6.6.1,<6.13`),
   declared only in `pyproject.toml` (there is no `requirements.txt`;
   uv is the only Python toolchain) and the `desktop` extra is an exact

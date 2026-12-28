@@ -116,10 +116,10 @@ class ProcessWorker(QThread):
     cleanly and no zombie thread can write into the next job.
     """
 
-    step_updated = pyqtSignal(str, object)  # type: ignore[call-arg]
-    completed = pyqtSignal(object)  # type: ignore[call-arg]
-    failed = pyqtSignal(str)  # type: ignore[call-arg]
-    cancelled = pyqtSignal()  # type: ignore[call-arg]
+    step_updated = pyqtSignal(str, object)
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(str)
+    cancelled = pyqtSignal()
 
     def __init__(
         self,
@@ -187,8 +187,8 @@ class SubtitleLoadWorker(QThread):
     message) from an unreadable one (generic message).
     """
 
-    completed = pyqtSignal(object)  # type: ignore[call-arg]
-    failed = pyqtSignal(object)  # type: ignore[call-arg]
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
 
     def __init__(self, service: SubtitleService, file_path: str, fmt: str) -> None:
         super().__init__()
@@ -212,8 +212,8 @@ class SubtitleLoadWorker(QThread):
 class FormatConversionWorker(QThread):
     """Format conversion read + parse + format + write off the UI thread (audit A1)."""
 
-    completed = pyqtSignal(object)  # type: ignore[call-arg]
-    failed = pyqtSignal(object)  # type: ignore[call-arg]
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
 
     def __init__(
         self,
@@ -247,9 +247,9 @@ class FormatConversionWorker(QThread):
 class TranscribeWorker(QThread):
     """Whisper transcription off the UI thread with graceful cancellation."""
 
-    step_updated = pyqtSignal(str, object)  # type: ignore[call-arg]
-    completed = pyqtSignal(object)  # type: ignore[call-arg]
-    failed = pyqtSignal(str)  # type: ignore[call-arg]
+    step_updated = pyqtSignal(str, object)
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(str)
 
     def __init__(
         self,
@@ -305,7 +305,7 @@ class WhisperAvailabilityWorker(QThread):
     second; the transcribe page must never pay that on the GUI thread.
     """
 
-    availability = pyqtSignal(bool)  # type: ignore[call-arg]
+    availability = pyqtSignal(bool)
 
     def __init__(self, service: TranscriptionService) -> None:
         super().__init__()
@@ -332,10 +332,10 @@ class BatchWorker(QThread):
     ``ProcessWorker``.
     """
 
-    row_started = pyqtSignal(int)  # type: ignore[call-arg]
+    row_started = pyqtSignal(int)
     #: (row, ProcessingResult | None, error label | None)
-    row_finished = pyqtSignal(int, object, object)  # type: ignore[call-arg]
-    completed = pyqtSignal(bool)  # cancelled  # type: ignore[call-arg]
+    row_finished = pyqtSignal(int, object, object)
+    completed = pyqtSignal(bool)  # cancelled
 
     def __init__(
         self,
@@ -406,9 +406,9 @@ class BatchWorker(QThread):
 class PipelineWorker(QThread):
     """Full media pipeline off the UI thread; cooperative cancellation."""
 
-    step_updated = pyqtSignal(str, object)  # type: ignore[call-arg]
-    completed = pyqtSignal(object)  # type: ignore[call-arg]
-    failed = pyqtSignal(str)  # type: ignore[call-arg]
+    step_updated = pyqtSignal(str, object)
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(str)
 
     def __init__(self, config: PipelineConfig) -> None:
         super().__init__()
@@ -744,7 +744,9 @@ class MainWindow(QMainWindow):
             self.btn_theme.setIconSize(QSize(18, 18))
         # The main sheet lives on the application (audit D2, 2026-12-23), so
         # top-level dialogs inherit the cascade instead of re-declaring it.
-        app: Optional[QApplication] = QApplication.instance()
+        app: Optional[QApplication] = cast(
+            Optional[QApplication], QApplication.instance()
+        )
         if app is not None:
             app.setStyleSheet(
                 Styles.get_main_style(self.dark_mode)

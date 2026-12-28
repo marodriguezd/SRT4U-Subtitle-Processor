@@ -34,14 +34,14 @@ _TAG_MAP = (
 )
 
 
-def escape_ass_braces(text: str) -> str:
+def _escape_ass_braces(text: str) -> str:
     """Escape user braces so they cannot open arbitrary ASS override blocks."""
     if not text or ("{" not in text and "}" not in text):
         return text
     return text.replace("{", r"\{").replace("}", r"\}")
 
 
-def apply_markup_tags(text: str) -> str:
+def _apply_markup_tags(text: str) -> str:
     """Translate the supported ``<i>/<b>/<u>`` markup into override tags."""
     for source, target in _TAG_MAP:
         text = text.replace(source, target)
@@ -53,8 +53,8 @@ def to_ass_text(text: str) -> str:
 
     This is *the* canonical transformation; every ASS producer must use it.
     """
-    rendered = escape_ass_braces(text or "")
-    rendered = apply_markup_tags(rendered)
+    rendered = _escape_ass_braces(text or "")
+    rendered = _apply_markup_tags(rendered)
     return rendered.replace("\r\n", "\n").replace("\r", "\n").replace("\n", r"\N")
 
 
