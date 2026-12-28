@@ -6,7 +6,7 @@ import time
 from typing import List, Optional, Tuple, TypeGuard, Union, cast
 
 from PyQt6.QtCore import QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QCloseEvent, QDesktopServices
+from PyQt6.QtGui import QCloseEvent, QDesktopServices, QGuiApplication
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -738,12 +738,8 @@ class MainWindow(QMainWindow):
         elif mode == "light":
             self.dark_mode = False
         else:
-            app = QApplication.instance()
-            scheme = (
-                app.styleHints().colorScheme()
-                if app is not None
-                else Qt.ColorScheme.Dark
-            )
+            hints = QGuiApplication.styleHints()
+            scheme = hints.colorScheme() if hints is not None else Qt.ColorScheme.Dark
             self.dark_mode = scheme != Qt.ColorScheme.Light
         self._sync_theme_segmented()
         self._apply_theme()
