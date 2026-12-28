@@ -107,7 +107,7 @@ class LogoBadge(QWidget):
     """Violet logo badge with document icon and SRT label."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)  # type: ignore[arg-type]
+        super().__init__(parent)
         self.setFixedSize(42, 42)
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
@@ -129,7 +129,7 @@ class CircularProgress(QWidget):
     """Circular progress indicator with central percentage and estimated time."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)  # type: ignore[arg-type]
+        super().__init__(parent)
         self.setFixedSize(130, 130)
         self.progress = 0.0
 
@@ -167,7 +167,7 @@ class CircularProgress(QWidget):
 class ProgressModal(QDialog):
     """In-progress modal dialog with circular progress chart and stage checklist."""
 
-    cancelled = pyqtSignal()  # type: ignore[call-arg]
+    cancelled = pyqtSignal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -260,7 +260,7 @@ class ProgressModal(QDialog):
 class DropZone(QFrame):
     """Interactive drag-and-drop area for subtitles and media with visual feedback."""
 
-    file_dropped = pyqtSignal(str, str)  # type: ignore[call-arg]
+    file_dropped = pyqtSignal(str, str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -495,8 +495,8 @@ _METRIC_ICONS = {
 
 
 class SubtitleCard(QFrame):
-    jump_clicked = pyqtSignal(int)  # type: ignore[call-arg]
-    text_changed = pyqtSignal()  # type: ignore[call-arg]
+    jump_clicked = pyqtSignal(int)
+    text_changed = pyqtSignal()
 
     def __init__(
         self,
@@ -680,14 +680,6 @@ class SubtitleCard(QFrame):
         self.lbl_orig_tag.setText(t("preview.tag_orig"))
         self.lbl_edit_tag.setText(t("preview.tag_edit"))
 
-    def matches_query(self, query: str) -> bool:
-        if not query:
-            return True
-        q = query.lower()
-        orig = self.original_item.text.lower() if self.original_item else ""
-        edit = self.edited_item.text.lower()
-        return q in orig or q in edit
-
 
 class _CardSequence(Sequence):
     """Sequence view over diff cards that materializes a card when accessed.
@@ -739,12 +731,12 @@ def _placeholder_height(text: str) -> int:
 
 
 class SubtitleDiffViewer(QWidget):
-    cue_selected = pyqtSignal(int)  # type: ignore[call-arg]
-    subtitles_edited = pyqtSignal(list)  # type: ignore[call-arg]
-    count_changed = pyqtSignal(int, int)  # type: ignore[call-arg]
+    cue_selected = pyqtSignal(int)
+    subtitles_edited = pyqtSignal(list)
+    count_changed = pyqtSignal(int, int)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)  # type: ignore[arg-type]
+        super().__init__(parent)
         self.original_items: List[SubtitleItem] = []
         self.processed_items: List[SubtitleItem] = []
         #: Lazy sequence: ``len()`` is free, indexing materializes that card.
@@ -853,7 +845,7 @@ class SubtitleDiffViewer(QWidget):
             if widget is not None:
                 # Reparent before deleteLater: the layout owns nothing and the
                 # widget would stay visible until the event loop runs.
-                widget.setParent(None)  # type: ignore[call-overload]
+                widget.setParent(None)
                 widget.deleteLater()
         self._rows = []
         self._heights = []
@@ -905,7 +897,7 @@ class SubtitleDiffViewer(QWidget):
         if self.active_card is old:
             self.active_card = None
         self.cards_layout.removeWidget(old)
-        old.setParent(None)  # type: ignore[call-overload]
+        old.setParent(None)
         old.deleteLater()
         self.cards_layout.insertWidget(position, widget)
         self._rows[position] = widget
@@ -1168,7 +1160,7 @@ class VideoPreviewPlayer(QFrame):
 
         self.video_container.installEventFilter(self)
         if self.video_widget is not None:
-            self.video_widget.installEventFilter(self)  # type: ignore[arg-type]
+            self.video_widget.installEventFilter(self)
         layout.addWidget(self.video_container)
 
         ctrl_layout = QHBoxLayout()
@@ -1380,7 +1372,7 @@ class VideoPreviewPlayer(QFrame):
             and event.type() == QEvent.Type.Resize
         ):
             self._reposition_overlay()
-        return super().eventFilter(watched, event)  # type: ignore[arg-type]
+        return super().eventFilter(watched, event)
 
     def _reposition_overlay(self) -> None:
         w = self.video_container.width()
