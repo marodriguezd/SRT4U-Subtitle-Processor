@@ -59,7 +59,7 @@ class BurnInDialog(QDialog):
             QDialog {{
                 background-color: {Styles.SURFACE_DEEP};
                 color: {Styles.TEXT};
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             }}
             QLabel {{
                 color: {Styles.TEXT_SUBTLE};

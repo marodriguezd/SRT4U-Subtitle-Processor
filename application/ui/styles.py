@@ -2,6 +2,7 @@
 Glassmorphism styles with RGBA transparencies, ambient lighting, and high contrast.
 """
 
+import os
 import sys
 from typing import Dict, Optional
 
@@ -94,18 +95,70 @@ class Styles:
     # Application active theme; tracked for dialog theme matching
     _CURRENT_DARK = True
 
+    DISPLAY_FAMILY = "Syne"
+    TEXT_FAMILY = "Inter"
+    _BUNDLED_FONT_FILES = ("Syne.ttf", "Inter.ttf")
+    _bundled_fonts_loaded = False
+
+    @classmethod
+    def load_bundled_fonts(cls) -> None:
+        """Register the bundled Syne and Inter fonts with Qt (idempotent).
+
+        The font files live in ``assets/fonts`` next to their OFL license
+        texts and ship inside every package via the PyInstaller data list.
+        """
+        if cls._bundled_fonts_loaded:
+            return
+        cls._bundled_fonts_loaded = True
+        roots = []
+        bundle_root = getattr(sys, "_MEIPASS", None)
+        if bundle_root:
+            roots.append(bundle_root)
+        repo_root = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        )
+        roots.append(repo_root)
+        roots.append(os.path.abspath("."))
+        for name in cls._BUNDLED_FONT_FILES:
+            for root in roots:
+                candidate = os.path.join(root, "assets", "fonts", name)
+                if os.path.exists(candidate):
+                    QFontDatabase.addApplicationFont(candidate)
+                    break
+
+    @classmethod
+    def _bundled_family(cls, wanted: str) -> Optional[str]:
+        cls.load_bundled_fonts()
+        families = QFontDatabase.families()
+        return wanted if wanted in families else None
+
     @staticmethod
     def ui_font(size: int, weight: "QFont.Weight" = QFont.Weight.Normal) -> QFont:
-        """Application font without external installation dependencies.
+        """Body font: the bundled Inter when available, else the system family.
 
-        Windows uses 'Segoe UI'; Linux/macOS resolve Qt's GeneralFont system family.
+        Windows falls back to 'Segoe UI'; Linux/macOS resolve Qt's
+        GeneralFont system family.
         """
-        if sys.platform == "win32":
-            family = "Segoe UI"
-        else:
-            family = QFontDatabase.systemFont(
-                QFontDatabase.SystemFont.GeneralFont
-            ).family()
+        family = Styles._bundled_family(Styles.TEXT_FAMILY)
+        if family is None:
+            if sys.platform == "win32":
+                family = "Segoe UI"
+            else:
+                family = QFontDatabase.systemFont(
+                    QFontDatabase.SystemFont.GeneralFont
+                ).family()
+        font = QFont(family, size, weight)
+        font.setStyleHint(QFont.StyleHint.SansSerif)
+        return font
+
+    @staticmethod
+    def display_font(
+        size: int, weight: "QFont.Weight" = QFont.Weight.ExtraBold
+    ) -> QFont:
+        """Display font for headlines: the bundled Syne when available."""
+        family = Styles._bundled_family(Styles.DISPLAY_FAMILY)
+        if family is None:
+            return Styles.ui_font(size, weight)
         font = QFont(family, size, weight)
         font.setStyleHint(QFont.StyleHint.SansSerif)
         return font
@@ -281,7 +334,7 @@ class Styles:
             QFileDialog {{
                 background-color: {c["bg"]};
                 color: {c["text"]};
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                 font-size: 13px;
             }}
             QFileDialog QLabel {{
@@ -485,7 +538,7 @@ class Styles:
         return f"""
         QMainWindow, QWidget#CentralWidget {{
             background: {bg};
-            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
             color: {text};
         }}
 
