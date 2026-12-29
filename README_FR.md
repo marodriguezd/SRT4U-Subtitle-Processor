@@ -21,6 +21,67 @@ Release actuelle : **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Pro
 
 ![Page Pipeline](assets/pipeline_en_light.png)
 
+## Deux façons d'exécuter SRT4U
+
+SRT4U est une seule application avec deux façons prises en
+charge de l'exécuter. Elles diffèrent par ce que vous installez
+et par la manière dont le noyau de sous-titres (analyse,
+nettoyage, QA, analytique) est exécuté — jamais par les
+résultats.
+
+### Voie A — Python pur
+
+Clonez le dépôt et exécutez tout via Python. Rien n'est
+compilé : `uv sync`, et c'est tout.
+
+- **Ce que vous obtenez :** l'application complète — GUI, CLI,
+  API REST, traduction, transcription, pipeline — avec le noyau
+  de sous-titres calculé par l'implémentation Python.
+- **Ce qu'il vous faut :** Python 3.14+ et `uv`. Rien d'autre.
+- **Bon à savoir :** FFmpeg n'est requis que pour le burn-in
+  vidéo (et les utilitaires vidéo) ; tout le reste fonctionne
+  sans lui. Les extras facultatifs (`api`, `transcription`)
+  ne s'installent que si vous avez besoin de ces fonctions.
+- **Idéal pour :** essayer SRT4U, contribuer, lire le code ou
+  apprendre à partir de lui, et tout environnement où compiler
+  n'est pas une option.
+
+### Voie B — Compilée (le « sandwich »)
+
+La même interface Python, avec le noyau de sous-titres exécuté
+par un moteur natif compilé, pour la vitesse. La condition
+d'admission du moteur est la parité octet par octet avec
+l'implémentation Python, et si le binaire du moteur est
+absent, l'implémentation Python calcule le même résultat — le
+moteur est une optimisation, jamais une obligation.
+
+- **Linux et macOS :** le moteur est écrit en
+  [Blood](https://blood-lang.org) et se construit depuis les
+  sources de `engine/` avec une seule commande (voir la
+  recette). Il sert aujourd'hui les traitements sans
+  traduction pour les fichiers `.srt`, `.vtt` et `.txt` ; les
+  traitements avec traduction et les fichiers `.ass` passent
+  encore par le chemin Python.
+- **Windows :** le moteur natif est **en développement** — un
+  jumeau en Rust du moteur Blood, soumis au même contrat et à
+  la même exigence de parité. En attendant, Windows exécute la
+  Voie A avec des résultats identiques.
+- **Ce qu'il vous faut :** tout ce qu'exige la Voie A, plus la
+  chaîne d'outils Blood (version épinglée ; une seule commande
+  d'installation dans la recette).
+- **Idéal pour :** les gros fichiers et le traitement par lots
+  sous Linux et macOS, dès aujourd'hui.
+
+### La recette de construction
+
+Une seule recette construit l'une ou l'autre voie sur
+n'importe quel système d'exploitation :
+**[BUILDING.md](BUILDING.md)** — prérequis par voie, les étapes
+numérotées, comment construire le moteur et comment vérifier
+le résultat. La section
+[Installation & Exécution](#installation--exécution)
+ci-dessous détaille la Voie A.
+
 ## Fonctionnalités
 
 - Interface multilingue (i18n) :

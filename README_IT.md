@@ -21,6 +21,64 @@ Release corrente: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Proc
 
 ![Pagina Pipeline](assets/pipeline_en_light.png)
 
+## Due modi per eseguire SRT4U
+
+SRT4U è un'unica applicazione con due modi supportati per
+eseguirla. Differiscono per ciò che installi e per come viene
+eseguito il nucleo dei sottotitoli (parsing, pulizia, QA,
+analitica) — mai per i risultati.
+
+### Percorso A — Python puro
+
+Clona il repository ed esegui tutto tramite Python. Non si
+compila nulla: `uv sync` e hai finito.
+
+- **Cosa ottieni:** l'applicazione completa — GUI, CLI, API
+  REST, traduzione, trascrizione, pipeline — con il nucleo dei
+  sottotitoli calcolato dall'implementazione Python.
+- **Cosa ti serve:** Python 3.14+ e `uv`. Nient'altro.
+- **Da sapere:** FFmpeg serve solo per il burn-in video (e le
+  utilità video); tutto il resto funziona anche senza. Gli
+  extra opzionali (`api`, `transcription`) si installano
+  solo se ti servono quelle funzioni.
+- **Ideale per:** provare SRT4U, contribuire, leggere il
+  codice o imparare da esso, e qualsiasi ambiente in cui
+  compilare non sia un'opzione.
+
+### Percorso B — Compilato (il «sandwich»)
+
+La stessa interfaccia Python, con il nucleo dei sottotitoli
+eseguito da un motore nativo compilato, per la velocità. La
+condizione di ammissione del motore è la parità byte per byte
+con l'implementazione Python, e se il binario del motore
+manca, l'implementazione Python calcola lo stesso risultato —
+il motore è un'ottimizzazione, mai un requisito.
+
+- **Linux e macOS:** il motore è scritto in
+  [Blood](https://blood-lang.org) e si compila dai sorgenti in
+  `engine/` con un solo comando (vedi la ricetta). Oggi serve
+  le elaborazioni senza traduzione per i file `.srt`, `.vtt` e
+  `.txt`; le elaborazioni con traduzione e i file `.ass`
+  passano ancora dal percorso Python.
+- **Windows:** il motore nativo è **in sviluppo** — un gemello
+  in Rust del motore Blood, vincolato allo stesso contratto e
+  alla stessa soglia di parità. Finché non arriva, Windows
+  esegue il Percorso A con risultati identici.
+- **Cosa ti serve:** tutto ciò che serve al Percorso A, più la
+  toolchain Blood (versione fissata; un solo comando di
+  installazione nella ricetta).
+- **Ideale per:** file grandi ed elaborazioni in batch su Linux
+  e macOS, già oggi.
+
+### La ricetta di compilazione
+
+Una sola ricetta compila entrambi i percorsi su qualsiasi
+sistema operativo: **[BUILDING.md](BUILDING.md)** — requisiti
+per percorso, i passi numerati, come compilare il motore e
+come verificare il risultato. La sezione
+[Installazione & Esecuzione](#installazione--esecuzione) più
+sotto descrive il Percorso A in dettaglio.
+
 ## Funzionalità
 
 - Interfaccia multilingua (i18n):

@@ -19,7 +19,7 @@ GPL-3.0-only (`LICENSE`); public description: `ABOUT.md`.
 
 | What | Exact path |
 |---|---|
-| This manual / public description | `AGENTS.md` · `ABOUT.md` · `README.md` (+ 5 translations) |
+| This manual / public description | `AGENTS.md` · `ABOUT.md` · `README.md` (+ 5 translations) · `BUILDING.md` (the one build recipe) |
 | Changelog / release body | `CHANGELOG.md` · `RELEASE_NOTES.md` |
 | Licence / third-party notices | `LICENSE` · `THIRD_PARTY_NOTICES.md` |
 | Version + dependency source of truth | `pyproject.toml` |
