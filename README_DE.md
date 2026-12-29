@@ -21,6 +21,61 @@ Aktuelles Release: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Pro
 
 ![Pipeline-Seite](assets/pipeline_en_light.png)
 
+## Zwei Wege, SRT4U auszuführen
+
+SRT4U ist eine Anwendung mit zwei unterstützten Ausführungswegen.
+Sie unterscheiden sich darin, was du installierst und wie der
+Untertitel-Kern (Parsing, Bereinigung, QA, Analytik) ausgeführt
+wird — niemals im Ergebnis.
+
+### Weg A — Reines Python
+
+Klone das Repository und führe alles über Python aus. Es wird
+nichts kompiliert: `uv sync`, fertig.
+
+- **Was du bekommst:** die komplette Anwendung — GUI, CLI,
+  REST-API, Übersetzung, Transkription, Pipeline — wobei der
+  Untertitel-Kern von der Python-Implementierung berechnet wird.
+- **Was du brauchst:** Python 3.14+ und `uv`. Sonst nichts.
+- **Ideal für:** SRT4U ausprobieren, Beitragen, den Code lesen
+  oder von ihm lernen, und jede Umgebung, in der Kompilieren
+  keine Option ist.
+
+### Weg B — Kompiliert (das „Sandwich")
+
+Dieselbe Python-Oberfläche, aber der Untertitel-Kern läuft auf
+einer kompilierten nativen Engine — der Geschwindigkeit wegen.
+Die Zulassungshürde der Engine ist Byte-für-Byte-Parität mit
+der Python-Implementierung, und fehlt die Engine-Datei,
+berechnet die Python-Implementierung dasselbe Ergebnis — die
+Engine ist eine Optimierung, niemals eine Voraussetzung.
+
+- **Linux und macOS:** Die Engine ist in
+  [Blood](https://blood-lang.org) geschrieben und wird aus den
+  Quellen in `engine/` mit einem einzigen Befehl gebaut (siehe
+  Rezept). Sie bedient derzeit Verarbeitungsläufe ohne
+  Übersetzung für `.srt`-, `.vtt`- und `.txt`-Dateien;
+  Übersetzungsläufe und `.ass`-Dateien laufen weiterhin über
+  den Python-Weg.
+- **Windows:** Die native Engine ist **in Entwicklung** — ein
+  Rust-Zwilling der Blood-Engine, gebunden an denselben Vertrag
+  und dieselbe Paritätshürde. Bis er landet, läuft unter Windows
+  Weg A mit identischen Ergebnissen.
+- **Was du brauchst:** alles aus Weg A, plus die
+  Blood-Toolchain (fixierte Version; ein Installationsbefehl im
+  Rezept).
+- **Ideal für:** große Dateien und Stapelverarbeitung unter
+  Linux und macOS, schon heute.
+
+### Das Build-Rezept
+
+Ein einziges Rezept baut beide Wege auf jedem Betriebssystem:
+**[BUILDING.md](BUILDING.md)** — Voraussetzungen pro Weg, die
+nummerierten Schritte, wie die Engine gebaut wird und wie das
+Ergebnis verifiziert wird. Der Abschnitt
+[Installation & Ausführung](#installation--ausführung) weiter
+unten führt Weg A im Detail aus.
+
 ## Funktionen
 
 - Mehrsprachige Oberfläche (i18n):

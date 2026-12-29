@@ -21,6 +21,60 @@ Release actual: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Proces
 
 ![Página de Pipeline](assets/pipeline_en_light.png)
 
+## Dos maneras de ejecutar SRT4U
+
+SRT4U es una sola aplicación con dos maneras soportadas de
+ejecutarla. Difieren en lo que instalas y en cómo se ejecuta el
+núcleo de subtítulos (parseo, limpieza, QA, analítica) — nunca
+en los resultados.
+
+### Ruta A — Python puro
+
+Clona el repositorio y ejecútalo todo a través de Python. No se
+compila nada: `uv sync` y listo.
+
+- **Qué obtienes:** la aplicación completa — GUI, CLI, API REST,
+  traducción, transcripción, pipeline — con el núcleo de
+  subtítulos calculado por la implementación en Python.
+- **Qué necesitas:** Python 3.14+ y `uv`. Nada más.
+- **Ideal para:** probar SRT4U, contribuir, leer el código o
+  aprender de él, y cualquier entorno donde compilar no sea una
+  opción.
+
+### Ruta B — Compilada (el «sándwich»)
+
+La misma interfaz en Python, con el núcleo de subtítulos
+ejecutado por un motor nativo compilado, por velocidad. La
+puerta de admisión del motor es la paridad byte a byte con la
+implementación en Python, y si el binario del motor no está, la
+implementación en Python calcula el mismo resultado — el motor
+es una optimización, nunca un requisito.
+
+- **Linux y macOS:** el motor está escrito en
+  [Blood](https://blood-lang.org) y se compila desde las
+  fuentes de `engine/` con un solo comando (ver la receta). Hoy
+  sirve los procesos sin traducción para archivos `.srt`,
+  `.vtt` y `.txt`; los procesos con traducción y los archivos
+  `.ass` siguen yendo por el camino de Python.
+- **Windows:** el motor nativo está **en desarrollo** — un
+  gemelo en Rust del motor Blood, sujeto al mismo contrato y a
+  la misma puerta de paridad. Hasta que aterrice, Windows
+  ejecuta la Ruta A con resultados idénticos.
+- **Qué necesitas:** todo lo de la Ruta A, más el toolchain de
+  Blood (versión fijada; un solo comando de instalación en la
+  receta).
+- **Ideal para:** archivos grandes y trabajo por lotes en Linux
+  y macOS hoy.
+
+### La receta de construcción
+
+Una sola receta construye cualquiera de las dos rutas en
+cualquier sistema operativo: **[BUILDING.md](BUILDING.md)** —
+requisitos por ruta, los pasos numerados, cómo compilar el
+motor y cómo verificar el resultado. La sección
+[Instalación y uso](#instalación-y-uso) de más abajo recorre la
+Ruta A en detalle.
+
 ## Funcionalidades principales
 
 - Interfaz multi-idioma (i18n):

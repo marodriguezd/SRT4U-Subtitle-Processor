@@ -21,6 +21,56 @@ Current release: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Proce
 
 ![Pipeline page](assets/pipeline_en_light.png)
 
+## Two Ways to Run SRT4U
+
+SRT4U is one application with two supported ways to run it. They
+differ in what you install and in how the subtitle core (parsing,
+cleaning, QA, analytics) is executed — never in the results.
+
+### Route A — Pure Python
+
+Clone the repository and run everything through Python. Nothing
+is compiled: `uv sync` and you are done.
+
+- **You get:** the complete application — GUI, CLI, REST API,
+  translation, transcription, pipeline — with the subtitle core
+  computed by the Python implementation.
+- **You need:** Python 3.14+ and `uv`. Nothing else.
+- **Best for:** trying SRT4U out, contributing, reading or
+  learning from the code, and any setup where compiling is not
+  an option.
+
+### Route B — Compiled (the "sandwich")
+
+The same Python interface, with the subtitle core executed by a
+compiled native engine for speed. The engine's admission gate is
+byte-for-byte parity with the Python implementation, and if the
+engine binary is missing the Python implementation computes the
+same output — the engine is an optimization, never a requirement.
+
+- **Linux and macOS:** the engine is written in
+  [Blood](https://blood-lang.org) and built from the sources in
+  `engine/` with a single command (see the recipe). It currently
+  serves processing runs without translation for `.srt`, `.vtt`
+  and `.txt` files; translation runs and `.ass` files still go
+  through the Python path.
+- **Windows:** the native engine is **under development** — a
+  Rust twin of the Blood engine, held to the same contract and
+  parity gate. Until it lands, Windows runs Route A with
+  identical results.
+- **You need:** everything Route A needs, plus the Blood
+  toolchain (pinned version; one install command in the recipe).
+- **Best for:** large files and batch work on Linux and macOS
+  today.
+
+### The build recipe
+
+One recipe builds either route on any operating system:
+**[BUILDING.md](BUILDING.md)** — prerequisites per route, the
+numbered steps, how to build the engine, and how to verify the
+result. The [Installation & Running](#installation--running)
+section below walks through Route A in detail.
+
 ## Features
 
 - Multi-language Interface (i18n):
