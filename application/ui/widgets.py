@@ -21,7 +21,6 @@ from PyQt6.QtCore import (
     pyqtSignal,
 )
 from PyQt6.QtGui import (
-    QBrush,
     QColor,
     QDragEnterEvent,
     QDropEvent,
@@ -65,38 +64,57 @@ from .styles import Styles, sync_minimum_size
 
 
 class ModernToggle(QAbstractButton):
-    """Modern rounded toggle switch with the house primary accent and high contrast."""
+    """Lamé switch per the design: 44x24 track, squircle thumb."""
 
     def __init__(self, parent: Optional[QWidget] = None, checked: bool = False) -> None:
         super().__init__(parent)
         self.setCheckable(True)
         self.setChecked(checked)
-        self.setFixedSize(48, 26)
+        self.setFixedSize(44, 24)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def paintEvent(self, e: Optional[QPaintEvent]) -> None:
+        from .lame import LameSpec, paint_lame
+
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        w = self.width()
-        h = self.height()
-        radius = h / 2
-
+        dark = Styles.is_dark()
         if self.isChecked():
-            bg_color = QColor(Styles.PRIMARY)
+            track = LameSpec(
+                12,
+                3.6,
+                "#224434",
+                (
+                    "rgba(165,212,139,0.40)",
+                    "rgba(133,215,174,0.16)",
+                    "rgba(133,215,174,0.16)",
+                ),
+            )
+            thumb_fill = "#C4EEB2" if dark else "#E6F8DE"
+        elif dark:
+            track = LameSpec(
+                12,
+                3.6,
+                "#13191D",
+                ("#6E827B", "#6E827B", "#6E827B"),
+                stroke_width=1.3,
+            )
+            thumb_fill = "#6E827B"
         else:
-            bg_color = QColor(Styles.BORDER)
+            track = LameSpec(
+                12,
+                3.6,
+                "#D7E1DA",
+                ("#687A72", "#687A72", "#687A72"),
+                stroke_width=1.3,
+            )
+            thumb_fill = "#687A72"
+        paint_lame(p, QRectF(self.rect()), track)
 
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QBrush(bg_color))
-        p.drawRoundedRect(0, 0, w, h, radius, radius)
-
-        knob_size = h - 6
-        knob_x = (w - knob_size - 3) if self.isChecked() else 3
-        knob_y = 3
-
-        p.setBrush(QBrush(QColor("#FFFFFF")))
-        p.drawEllipse(int(knob_x), int(knob_y), int(knob_size), int(knob_size))
+        knob = 18.0
+        knob_x = (self.width() - knob - 3) if self.isChecked() else 3.0
+        thumb = LameSpec(7, 3.6, thumb_fill, None)
+        paint_lame(p, QRectF(knob_x, 3.0, knob, knob), thumb)
         p.end()
 
     def hitButton(self, pos: QPoint) -> bool:
@@ -104,20 +122,28 @@ class ModernToggle(QAbstractButton):
 
 
 class LogoBadge(QWidget):
-    """Deep-green logo tile with the SRT label."""
+    """Deep-green Lamé logo tile with the SRT label."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(42, 42)
+        self.setFixedSize(38, 38)
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        from .lame import LameSpec, paint_lame
+
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        rect = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
-        p.setPen(QPen(QColor(165, 212, 139, 112), 1))
-        p.setBrush(QBrush(QColor("#224434")))
-        p.drawRoundedRect(rect, 10, 10)
+        spec = LameSpec(
+            11,
+            3.7,
+            "#224434",
+            (
+                "rgba(165,212,139,0.44)",
+                "rgba(133,215,174,0.16)",
+                "rgba(133,215,174,0.16)",
+            ),
+        )
+        paint_lame(p, QRectF(self.rect()), spec)
 
         p.setPen(QColor("#C4EEB2"))
         p.setFont(Styles.display_font(12, QFont.Weight.Bold))
