@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+### Added
+- **Native engine on every platform**: the Blood engine serves Linux
+  and macOS; its Rust twin, ported from Blood under the same job
+  contract and byte-for-byte parity battery, serves Windows — the
+  Windows build compiles it into the executable, so the `.msi`
+  installer is the complete sandwich.
+- **ASS in the engine**: ASS parsing completed in the engine
+  (escaped braces, style remapping, empty documents) and wired like
+  the other formats; 88-case parity battery across the Python,
+  Blood and Rust implementations.
+- **Linux packages**: `.deb` and `.rpm` join the AppImage and the
+  tarball, built from the same binary in the same job.
+- **Two run routes documented**: the README opens with the pure
+  Python and compiled routes; `BUILDING.md` is the one general
+  build recipe for both.
+
+### Changed
+- **Cleaner**: a bracketed music token (`[music]`, `(music)`) now
+  counts as spam anywhere in the line in the Python path too,
+  matching the engine's standard.
+
 ## [1.1.2] - 2026-12-17
 
 ### Changed
