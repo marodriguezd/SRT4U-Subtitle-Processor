@@ -9,7 +9,7 @@ here instead of repeating the literal. Update it together with
 ``pyproject.toml`` when releasing — never separately.
 """
 
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"
 
 #: Public project identity shown on the About page, centralized so the GUI,
 #: docs and coherence tests share one source.
