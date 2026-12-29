@@ -69,10 +69,11 @@ moteur est une optimisation, jamais une obligation.
   Windows l'embarque dans l'exécutable, si bien que
   l'installateur `.msi` est le sandwich complet.
 - **Ce qu'il vous faut :** tout ce qu'exige la Voie A, plus la
-  chaîne d'outils Blood (version épinglée ; une seule commande
+  chaîne d'outils du moteur — Blood sous Linux et macOS, Rust
+  sous Windows (version épinglée ; une seule commande
   d'installation dans la recette).
 - **Idéal pour :** les gros fichiers et le traitement par lots
-  sous Linux et macOS, dès aujourd'hui.
+  sous Linux, macOS et Windows, dès aujourd'hui.
 
 ### La recette de construction
 

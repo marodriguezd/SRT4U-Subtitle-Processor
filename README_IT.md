@@ -67,10 +67,11 @@ il motore è un'ottimizzazione, mai un requisito.
   include dentro l'eseguibile, così l'installer `.msi` è il
   sandwich completo.
 - **Cosa ti serve:** tutto ciò che serve al Percorso A, più la
-  toolchain Blood (versione fissata; un solo comando di
-  installazione nella ricetta).
-- **Ideale per:** file grandi ed elaborazioni in batch su Linux
-  e macOS, già oggi.
+  toolchain del motore: Blood su Linux e macOS, Rust su Windows
+  (versione fissata; un solo comando di installazione nella
+  ricetta).
+- **Ideale per:** file grandi ed elaborazioni in batch su Linux,
+  macOS e Windows, già oggi.
 
 ### La ricetta di compilazione
 

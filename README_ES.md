@@ -66,11 +66,11 @@ es una optimización, nunca un requisito.
   comando (ver la receta). La compilación de Windows lo incluye
   dentro del ejecutable, así que el instalador `.msi` es el
   sándwich completo.
-- **Qué necesitas:** todo lo de la Ruta A, más el toolchain de
-  Blood (versión fijada; un solo comando de instalación en la
-  receta).
-- **Ideal para:** archivos grandes y trabajo por lotes en Linux
-  y macOS hoy.
+- **Qué necesitas:** todo lo de la Ruta A, más el toolchain del
+  motor: Blood en Linux y macOS, Rust en Windows (versión
+  fijada; un solo comando de instalación en la receta).
+- **Ideal para:** archivos grandes y trabajo por lotes en Linux,
+  macOS y Windows hoy.
 
 ### La receta de construcción
 
