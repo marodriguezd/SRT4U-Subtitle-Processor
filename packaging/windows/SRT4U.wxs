@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WiX v3 source for the SRT4U Windows installer (.msi), built by the
+  Windows CI job with the WiX Toolset 3.14 shipped in the runner image.
+  The installer wraps the PyInstaller one-file executable; the build
+  passes its path and the pyproject.toml version as preprocessor
+  variables:
+    candle -dVersion=1.1.2 -dSourceExe=dist/SRT4U-Windows-x64.exe SRT4U.wxs
+    light -out dist/SRT4U-Windows-x64.msi SRT4U.wixobj
+
+  Per-user by design (no elevation): everything lands under the user
+  profile (%LocalAppData%\Programs\SRT4U, HKCU, user Start Menu),
+  matching where the app itself keeps its per-user configuration.
+  UpgradeCode is SRT4U's permanent installer identity: never change it,
+  or Windows stops recognising new packages as upgrades of the old ones.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="SRT4U"
+           Language="1033"
+           Version="$(var.Version)"
+           Manufacturer="Miguel Ángel Rodríguez Dalí"
+           UpgradeCode="967C0EFB-F302-4372-84E4-D9A9D3BC36FF">
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             Platform="x64"
+             Description="SRT4U Subtitle Processor"
+             Comments="Local-first subtitle translator, cleaner, converter and burn-in tool." />
+
+    <!-- Dual-scope package steered per-user: no per-machine resource is
+         installed, so no step ever needs elevation. -->
+    <Property Id="ALLUSERS" Value="2" />
+    <Property Id="MSIINSTALLPERUSER" Value="1" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of SRT4U is already installed." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Add/Remove Programs shows the product icon from the executable. -->
+    <Icon Id="SRT4UProductIcon" SourceFile="$(var.SourceExe)" />
+    <Property Id="ARPPRODUCTICON" Value="SRT4UProductIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/marodriguezd/SRT4U-Subtitle-Processor" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsLocalDir" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="SRT4U" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="StartMenuFolder" Name="SRT4U" />
+      </Directory>
+    </Directory>
+
+    <Feature Id="MainFeature" Title="SRT4U" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentRef Id="StartMenuShortcutComponent" />
+    </Feature>
+  </Product>
+
+  <Fragment>
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutableComponent" Guid="*">
+        <File Id="SRT4UExe"
+              Name="SRT4U.exe"
+              Source="$(var.SourceExe)"
+              KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <DirectoryRef Id="StartMenuFolder">
+      <Component Id="StartMenuShortcutComponent" Guid="*">
+        <!-- A non-advertised shortcut needs a registry KeyPath in its
+             own component; the value doubles as the per-user install
+             marker and is removed on uninstall. -->
+        <Shortcut Id="StartMenuShortcut"
+                  Name="SRT4U"
+                  Description="SRT4U Subtitle Processor"
+                  Target="[INSTALLFOLDER]SRT4U.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\SRT4U"
+                       Name="installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>
