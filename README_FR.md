@@ -38,6 +38,10 @@ compilé : `uv sync`, et c'est tout.
   API REST, traduction, transcription, pipeline — avec le noyau
   de sous-titres calculé par l'implémentation Python.
 - **Ce qu'il vous faut :** Python 3.14+ et `uv`. Rien d'autre.
+- **Bon à savoir :** FFmpeg n'est requis que pour le burn-in
+  vidéo (et les utilitaires vidéo) ; tout le reste fonctionne
+  sans lui. Les extras facultatifs (`api`, `transcription`)
+  ne s'installent que si vous avez besoin de ces fonctions.
 - **Idéal pour :** essayer SRT4U, contribuer, lire le code ou
   apprendre à partir de lui, et tout environnement où compiler
   n'est pas une option.

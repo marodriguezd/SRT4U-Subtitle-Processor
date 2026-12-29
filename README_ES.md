@@ -37,6 +37,10 @@ compila nada: `uv sync` y listo.
   traducción, transcripción, pipeline — con el núcleo de
   subtítulos calculado por la implementación en Python.
 - **Qué necesitas:** Python 3.14+ y `uv`. Nada más.
+- **Ten en cuenta:** FFmpeg solo hace falta para la incrustación
+  en vídeo (y las utilidades de vídeo); todo lo demás funciona
+  sin él. Los extras opcionales (`api`, `transcription`) solo
+  se instalan si necesitas esas funciones.
 - **Ideal para:** probar SRT4U, contribuir, leer el código o
   aprender de él, y cualquier entorno donde compilar no sea una
   opción.

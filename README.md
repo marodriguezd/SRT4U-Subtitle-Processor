@@ -36,6 +36,10 @@ is compiled: `uv sync` and you are done.
   translation, transcription, pipeline — with the subtitle core
   computed by the Python implementation.
 - **You need:** Python 3.14+ and `uv`. Nothing else.
+- **Good to know:** FFmpeg is only needed for video burn-in
+  (and the video utilities); everything else works without it.
+  The optional extras (`api`, `transcription`) are only
+  installed if you need those features.
 - **Best for:** trying SRT4U out, contributing, reading or
   learning from the code, and any setup where compiling is not
   an option.
