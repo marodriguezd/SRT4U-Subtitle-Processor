@@ -70,3 +70,6 @@ docs/tech-debt.md
 engine/job/job
 engine/job/job.exe
 engine/core/pkg/
+
+# Rust engine build outputs (built by tools/build_engine_rs.py)
+engine-rs/target/
