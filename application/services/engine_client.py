@@ -18,9 +18,9 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 ENGINE_FORMATS = frozenset({"srt", "vtt", "ass", "txt"})
-# ASS is excluded from the wired path for now: the legacy ASS parser
-# does not unescape \{ on reparse, so rebuilt items would differ.
-WIRED_FORMATS = frozenset({"srt", "vtt", "txt"})
+# Every engine format is wired: the ASS parser unescapes \{ and \},
+# so items rebuilt from engine output match the Python reference.
+WIRED_FORMATS = frozenset({"srt", "vtt", "ass", "txt"})
 JOB_TIMEOUT_SECONDS = 600
 
 

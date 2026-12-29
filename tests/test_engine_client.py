@@ -78,8 +78,23 @@ def test_wired_engine_matches_python_reference():
 @pytest.mark.skipif(
     engine_client.find_engine() is None, reason="engine binary not built"
 )
-def test_ass_stays_on_python_until_parser_roundtrip_is_fixed():
-    service = SubtitleService()
-    result = service.process_subtitles("tests/fixtures/sample.ass", do_clean=True)
-    assert service.last_engine_used is False
-    assert result.success
+def test_wired_engine_matches_python_reference_on_ass():
+    fixture = "tests/fixtures/sample.ass"
+    service_engine = SubtitleService()
+    via_engine = service_engine.process_subtitles(fixture, do_clean=True)
+    assert service_engine.last_engine_used is True
+
+    os.environ["SRT4U_ENGINE"] = "/nonexistent/srt4u-engine"
+    try:
+        service_python = SubtitleService()
+        via_python = service_python.process_subtitles(fixture, do_clean=True)
+    finally:
+        del os.environ["SRT4U_ENGINE"]
+    assert service_python.last_engine_used is False
+
+    assert via_engine.output_content == via_python.output_content
+    assert [
+        (i.start_ms, i.end_ms, i.text, i.style) for i in via_engine.processed_items
+    ] == [(i.start_ms, i.end_ms, i.text, i.style) for i in via_python.processed_items]
+    assert via_engine.stats.total_lines == via_python.stats.total_lines
+    assert via_engine.stats.deleted_lines == via_python.stats.deleted_lines

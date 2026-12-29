@@ -82,6 +82,37 @@ def test_parse_ass_fixture(service):
     assert "reach the camp" in items[2].text
 
 
+def test_parse_ass_unescapes_braces(service):
+    content = (
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
+        "MarginV, Effect, Text\n"
+        r"Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,"
+        r"A literal \{brace\} here"
+        "\n"
+        r"Dialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,"
+        r"Backslash then brace \\{ here"
+        "\n"
+    )
+    items = service.parse_subtitles(content, "ass")
+    assert [item.text for item in items] == [
+        "A literal {brace} here",
+        r"Backslash then brace \{ here",
+    ]
+
+
+def test_parse_ass_round_trip_is_stable(service):
+    path = os.path.join(FIXTURES_DIR, "sample.ass")
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    first = service.parse_subtitles(content, "ass")
+    rendered = service.format_output(first, "ass")
+    second = service.parse_subtitles(rendered, "ass")
+    signature = [(i.start_ms, i.end_ms, i.text, i.style) for i in first]
+    assert [(i.start_ms, i.end_ms, i.text, i.style) for i in second] == signature
+
+
 def test_parse_txt_fixture(service):
     path = os.path.join(FIXTURES_DIR, "sample.txt")
     with open(path, "r", encoding="utf-8") as f:

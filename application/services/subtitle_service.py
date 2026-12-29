@@ -647,7 +647,14 @@ class SubtitleService:
                     line_str,
                 )
                 style = ass_utils.DEFAULT_STYLE_NAME
-            text = raw_text.replace(r"\N", "\n").replace(r"\n", "\n")
+            # \{ and \} are the format's own escapes (to_ass_text emits
+            # them), so parse must undo them or a round trip drifts.
+            text = (
+                raw_text.replace(r"\N", "\n")
+                .replace(r"\n", "\n")
+                .replace(r"\{", "{")
+                .replace(r"\}", "}")
+            )
             if not text.strip():
                 self._add_issue(
                     "empty_cue", "the event contains no text", number, line_str

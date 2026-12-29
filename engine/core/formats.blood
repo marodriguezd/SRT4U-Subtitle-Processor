@@ -248,7 +248,7 @@ pub fn Timing.parse_ass(t: Timing, content: str) -> (Vec<core.Cue>, u64, Map<str
             issues += 1
             style = core.ass.DEFAULT_STYLE_NAME
         }
-        let text = raw_text.replace("\\N", "\n").replace("\\n", "\n")
+        let text = raw_text.replace("\\N", "\n").replace("\\n", "\n").replace("\\{", "{").replace("\\}", "}")
         if text.trim().is_empty() {
             issues += 1
             continue

@@ -250,7 +250,11 @@ pub fn parse_ass(_t: &Timing, content: &str) -> (Vec<Cue>, u64, HashMap<String, 
             issues += 1;
             style = ass::DEFAULT_STYLE_NAME.to_string();
         }
-        let text = raw_text.replace("\\N", "\n").replace("\\n", "\n");
+        let text = raw_text
+            .replace("\\N", "\n")
+            .replace("\\n", "\n")
+            .replace("\\{", "{")
+            .replace("\\}", "}");
         if text.trim().is_empty() {
             issues += 1;
             continue;

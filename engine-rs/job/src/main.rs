@@ -200,7 +200,7 @@ fn run() -> Result<u8, Box<dyn std::error::Error>> {
         "ass" => formats::format_ass(&out_items, &known),
         _ => formats::format_txt(&out_items),
     };
-    std::fs::write(&output_path, text)?;
+    std::fs::write(&output_path, &text)?;
     let elapsed_ms = t_start.elapsed().as_millis() as u64;
     let elapsed_s = elapsed_ms as f64 / 1000.0;
     // QA and analytics share one engine instance when either is on.
@@ -210,7 +210,16 @@ fn run() -> Result<u8, Box<dyn std::error::Error>> {
         let engine = qa::Engine::new();
         let rules = qa::Rules::default();
         if want_qa {
-            let report = qa::validate(&engine, &out_items, &rules, &target, None, None);
+            // The Python path validates with the rendered output as the
+            // source content; the job does the same or empty_file drifts.
+            let report = qa::validate(
+                &engine,
+                &out_items,
+                &rules,
+                &target,
+                Some(&text),
+                None,
+            );
             let errors = report.error_count();
             let warnings = report.warning_count();
             qa_json = format!(
@@ -226,7 +235,7 @@ fn run() -> Result<u8, Box<dyn std::error::Error>> {
                 &out_items,
                 &rules,
                 &target,
-                None,
+                Some(&text),
                 elapsed_s,
                 deleted_lines,
                 0,

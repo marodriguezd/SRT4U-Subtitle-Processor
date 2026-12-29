@@ -197,3 +197,14 @@ fn formats_sample_txt_parity() {
         "Hello and welcome to the show.\nToday we have a very special guest.\nPlease give a warm round of applause!\nThank you all for being here tonight.\n"
     );
 }
+
+#[test]
+fn formats_ass_parse_unescapes_braces() {
+    let timing = formats::Timing::new();
+    let content = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,A literal \\{brace\\} here\nDialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,Backslash then brace \\\\{ here\n";
+    let (items, issues, _) = formats::parse_ass(&timing, content);
+    assert_eq!(issues, 0);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0], cue(1, 1000, 3000, "A literal {brace} here"));
+    assert_eq!(items[1], cue(2, 4000, 6000, "Backslash then brace \\{ here"));
+}

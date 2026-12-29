@@ -70,6 +70,16 @@ test "formats sample.ass parity" {
     assert core.formats.format_ass(cleaned, styles) == "[Script Info]\nTitle: SRT4U Exported Subtitles\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\nYCbCr Matrix: TV.601\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,2,2,20,20,20,1\nStyle: TopStyle,Arial,42,&H0000FFFF,&H000000FF,&H00000000,&H80000000,0,-1,0,0,100,100,0,0,1,2,2,8,20,20,20,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:04.20,0:00:07.80,Default,,0,0,0,,Look at the mountains in the distance!\\NThey are completely covered in snow.\nDialogue: 0,0:00:08.50,0:00:11.20,TopStyle,,0,0,0,,\\{\\an8\\}We should reach the camp before sunset.\nDialogue: 0,0:00:12.00,0:00:14.30,Default,,0,0,0,,Check your equipment one last time.\n"
 }
 
+test "formats ass parse unescapes braces" {
+    let timing = core.formats.Timing.new()?
+    let content = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,A literal \\{brace\\} here\nDialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,Backslash then brace \\\\{ here\n"
+    let (items, issues, _) = timing.parse_ass(content)
+    assert issues == 0
+    assert items.len() == 2
+    assert items.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 1000, end_ms: 3000, text: "A literal {brace} here", style: "Default", extra: "" })
+    assert items.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 4000, end_ms: 6000, text: "Backslash then brace \\{ here", style: "Default", extra: "" })
+}
+
 test "formats sample.txt parity" {
     let content = "Hello and welcome to the show.\nToday we have a very special guest.\nPlease give a warm round of applause!\nThank you all for being here tonight.\n"
     let items = core.formats.parse_txt(content)

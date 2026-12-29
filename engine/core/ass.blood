@@ -51,6 +51,8 @@ priv fn remap_style_body(body: str, source_fields: Vec<str>) -> str {
         let wanted = core.textx.lower(canonical.get_cloned(ci) ?? "")
         let value: str = ""
         let found = false
+        // No break on a match: a duplicated field name resolves to its
+        // last value, like the dict the Python legacy builds.
         let si: u64 = 1
         while si < source_fields.len() {
             if core.textx.lower((source_fields.get_cloned(si) ?? "").trim()) == wanted {
@@ -58,7 +60,6 @@ priv fn remap_style_body(body: str, source_fields: Vec<str>) -> str {
                     value = (body_values.get_cloned(si - 1) ?? "").trim().clone()
                     found = true
                 }
-                break
             }
             si += 1
         }
@@ -174,6 +175,11 @@ pub fn build_ass_document(events: Vec<(i64, i64, str)>, style_definitions: Map<s
         let style = styles.get_cloned(i) ?? DEFAULT_STYLE_NAME
         out.push("Dialogue: 0,${core.timestamps.ms_to_ass(start_ms)},${core.timestamps.ms_to_ass(end_ms)},${style},,0,0,0,,${body}\n")
         i += 1
+    }
+    if events.is_empty() {
+        // The Python builder joins event lines and appends "\n", so an
+        // event-less document still ends with one blank line.
+        out.push("\n")
     }
     out
 }
