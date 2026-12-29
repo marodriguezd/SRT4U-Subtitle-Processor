@@ -65,10 +65,24 @@
   <Fragment>
     <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
       <Component Id="MainExecutableComponent" Guid="*">
+        <!-- ICE38: a component installing into the user profile must key
+             on an HKCU registry value, not on its file. ICE64: profile
+             directories must be removed on uninstall (RemoveFile table). -->
         <File Id="SRT4UExe"
               Name="SRT4U.exe"
-              Source="$(var.SourceExe)"
-              KeyPath="yes" />
+              Source="$(var.SourceExe)" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\SRT4U"
+                       Name="mainExecutable"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder"
+                      Directory="INSTALLFOLDER"
+                      On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsLocalDir"
+                      Directory="ProgramsLocalDir"
+                      On="uninstall" />
       </Component>
     </ComponentGroup>
   </Fragment>
