@@ -13,3 +13,17 @@ test "ass safe style name" {
     assert core.ass.is_safe_style_name("Con,coma") == false
     assert core.ass.is_safe_style_name("") == false
 }
+
+test "ass style remap duplicated field keeps last value" {
+    let content = "[V4+ Styles]\nFormat: Name, Fontname, Fontname, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Dup,First,Second,33,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n"
+    let definitions = core.ass.parse_style_definitions(content)
+    assert definitions.lookup("Dup") == .Some("Second,20,33,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10")
+}
+
+test "ass document without events ends with a blank line" {
+    let definitions: Map<str, str> = Map.new()
+    let events: Vec<(i64, i64, str)> = []
+    let styles: Vec<str> = []
+    let doc = core.ass.build_ass_document(events, definitions, "SRT4U Exported Subtitles", styles)
+    assert doc == "[Script Info]\nTitle: SRT4U Exported Subtitles\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\nYCbCr Matrix: TV.601\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\n"
+}

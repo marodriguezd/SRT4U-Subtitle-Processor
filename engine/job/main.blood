@@ -195,13 +195,15 @@ priv fn work() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.T
         let engine = core.qa.Engine.new()?
         let rules = core.qa.Rules {}
         if spec.qa {
-            let report = core.qa.Engine.validate(engine, out_items.clone(), rules, target.clone(), .None, .None)
+            // The Python path validates with the rendered output as the
+            // source content; the job does the same or empty_file drifts.
+            let report = core.qa.Engine.validate(engine, out_items.clone(), rules, target.clone(), .Some(text.clone()), .None)
             let errors = core.qa.Report.error_count(report)
             let warnings = core.qa.Report.warning_count(report)
             qa_json = "\"qa\": {\"errors\": ${errors}, \"warnings\": ${warnings}, \"findings\": [${findings_json(report)}]}"
         }
         if spec.analytics {
-            let a = core.analytics.analyze(engine, out_items.clone(), rules, target.clone(), .None, elapsed_s, deleted_lines, 0)
+            let a = core.analytics.analyze(engine, out_items.clone(), rules, target.clone(), .Some(text.clone()), elapsed_s, deleted_lines, 0)
             let c = a.content
             let tm = a.timing
             let q = a.quality

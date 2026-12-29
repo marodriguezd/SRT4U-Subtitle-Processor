@@ -53,6 +53,8 @@ fn remap_style_body(body: &str, source_fields: &[String]) -> String {
         let wanted = textx::lower(&canonical[ci]);
         let mut value = String::new();
         let mut found = false;
+        // No break on a match: a duplicated field name resolves to its
+        // last value, like the dict the Python legacy builds.
         let mut si = 1usize;
         while si < source_fields.len() {
             if textx::lower(source_fields[si].trim()) == wanted {
@@ -60,7 +62,6 @@ fn remap_style_body(body: &str, source_fields: &[String]) -> String {
                     value = body_values[si - 1].trim().to_string();
                     found = true;
                 }
-                break;
             }
             si += 1;
         }
@@ -215,6 +216,11 @@ pub fn build_ass_document(
             style,
             body
         ));
+    }
+    if events.is_empty() {
+        // The Python builder joins event lines and appends "\n", so an
+        // event-less document still ends with one blank line.
+        out.push('\n');
     }
     out
 }
