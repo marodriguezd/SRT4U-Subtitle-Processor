@@ -92,6 +92,12 @@ class Styles:
     NAV_ACTIVE_ICON_LIGHT = "#153827"
     NAV_IDLE_ICON_DARK = "#B8C8C1"
     NAV_IDLE_ICON_LIGHT = "#3D4E47"
+    NAV_ICON_IDLE_DARK = "#8EA099"
+    NAV_ICON_IDLE_LIGHT = "#53655E"
+    NAV_ICON_ACTIVE_DARK = "#C4EEB2"
+    NAV_ICON_ACTIVE_LIGHT = "#153827"
+    GROUP_LABEL_DARK = "#7C9089"
+    GROUP_LABEL_LIGHT = "#5C6F67"
 
     # Surfaces of permanently dark widgets (media player, video cards)
     PERMANENT_DARK_SURFACES = (SURFACE_DEEP,)
@@ -488,6 +494,7 @@ class Styles:
         accent = cls.INLINE_ACCENT_DARK if dark else cls.LIGHT_PRIMARY
         accent2 = cls.INLINE_ACCENT2_DARK if dark else cls.LIGHT_PRIMARY_HOVER
         success = cls.INLINE_SUCCESS_DARK if dark else cls.INLINE_SUCCESS_LIGHT
+        group_label = cls.GROUP_LABEL_DARK if dark else cls.GROUP_LABEL_LIGHT
 
         candidates = list(root.findChildren(QLabel)) + list(
             root.findChildren(QAbstractButton)
@@ -514,6 +521,7 @@ class Styles:
                 .replace(cls.INLINE_ACCENT_DARK, accent)
                 .replace(cls.INLINE_ACCENT2_DARK, accent2)
                 .replace(cls.INLINE_SUCCESS_DARK, success)
+                .replace(cls.GROUP_LABEL_DARK, group_label)
             )
             if new_sheet != sheet:
                 widget.setStyleSheet(new_sheet)
@@ -659,10 +667,10 @@ class Styles:
             border-color: {border};
         }}
         QPushButton.nav-btn[active="true"] {{
-            background-color: {nav_active_bg};
+            background-color: transparent;
             color: {nav_active_text};
             font-weight: 600;
-            border: 1px solid {nav_active_border};
+            border: 1px solid transparent;
         }}
 
         QFrame#CardContainer, QFrame.ModernCard {{

@@ -401,6 +401,12 @@ def button_spec(role: str, dark: bool, state: str) -> LameSpec:
             ),
             LameSpec(10, 3.7, "#E2EAE4", ("#C3D2C9", "#C3D2C9", "#C3D2C9")),
         )
+    if role == "container":
+        return _spec(
+            dark,
+            LameSpec(10, 3.6, "#1E262B", ("#2C363B", "#2C363B", "#2C363B")),
+            LameSpec(10, 3.6, "#EBF1EC", ("#C9D6CE", "#C9D6CE", "#C9D6CE")),
+        )
     # secondary
     fill = "#273136"
     if state == "hover":
