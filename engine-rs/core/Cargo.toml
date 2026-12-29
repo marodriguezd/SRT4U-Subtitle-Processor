@@ -1,0 +1,8 @@
+[package]
+name = "srt4u-engine-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust twin of the SRT4U native engine core, ported from the Blood sources in engine/core."
+
+[dependencies]
