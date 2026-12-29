@@ -15,9 +15,13 @@
   or Windows stops recognising new packages as upgrades of the old ones.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- Codepage 65001 (UTF-8): the manufacturer name carries accents that
+       light's default 1252 database code page rejects (LGHT0311), and an
+       installer database must hold the author's name exactly as written. -->
   <Product Id="*"
            Name="SRT4U"
            Language="1033"
+           Codepage="65001"
            Version="$(var.Version)"
            Manufacturer="Miguel Ángel Rodríguez Dalí"
            UpgradeCode="967C0EFB-F302-4372-84E4-D9A9D3BC36FF">
