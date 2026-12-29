@@ -108,8 +108,11 @@ steps in build.yml, which run the engine's own test suite and
 `tools/build_engine.py`; the binary lands in `assets/engine/` and ships
 via the existing PyInstaller data list. The Linux AppImage job first
 installs Clang 18 (its ubuntu-22.04 base ships Clang 15; Blood requires
-16+). The Windows build provisionally ships without the engine: Blood
-0.0.25 publishes no Windows toolchain (macOS arm64 and Linux only). The
+16+). The Windows build ships the engine through the Rust twin: Blood
+0.0.25 publishes no Windows toolchain (macOS arm64 and Linux only), so
+the Windows job builds `engine-rs/` with the runner image's Rust
+toolchain via `tools/build_engine_rs.py` before PyInstaller runs, and
+the binary lands in the same `assets/engine/`. The
 architecture (Miguel, 2026-12-29): Python for the interface, Blood for
 everything else it can cover, and whatever Blood cannot do yet goes to
 Rust where Rust can. Blood is fully functional on Linux and macOS; the
@@ -453,8 +456,10 @@ without it, the Python implementation computes the same results
   dispatch. The three platform builds run only after `test`,
   `compat-min-pyqt6`, `compat-max-pyqt6` and `compat-min-python` all pass
   (job `needs` in build.yml).
-- Builds: Windows on `windows-latest` (one-file PyInstaller `.exe`,
-  plus a WiX `.msi` installer wrapping that same executable —
+- Builds: Windows on `windows-latest` (one-file PyInstaller `.exe`
+  with the Rust engine built in — the job runs
+  `tools/build_engine_rs.py` before PyInstaller — plus a WiX `.msi`
+  installer wrapping that same executable —
   per-user install with a Start Menu shortcut,
   `packaging/windows/SRT4U.wxs`; the job also extracts the installer
   payload via an administrative install to prove it is not empty),
@@ -474,11 +479,10 @@ without it, the Python implementation computes the same results
   `tests/test_coherence.py::test_release_workflow_gates_publication_on_tag_validation`,
   `tests/test_coherence.py::test_release_gate_rejects_wrong_version_and_prerelease_tags`
   and `tests/test_coherence.py::test_release_gate_cli_exit_codes`.
-- The release ships nine assets: `SRT4U-Windows-x64.exe` (portable
-  executable, the pure-Python route), `SRT4U-Windows-x64.msi` (the
-  installer line — today it wraps the same engine-less Windows
-  executable, §3, and becomes the full sandwich installer when the
-  Rust twin joins the Windows build), `SRT4U-Linux-x86_64.AppImage`,
+- The release ships nine assets: `SRT4U-Windows-x64.exe` (the
+  portable executable), `SRT4U-Windows-x64.msi` (the installer line —
+  the full sandwich: it wraps that same executable, with the Rust
+  engine inside, §3), `SRT4U-Linux-x86_64.AppImage`,
   `SRT4U-Linux-x86_64.tar.gz`, `SRT4U-Linux-x86_64.deb`,
   `SRT4U-Linux-x86_64.rpm`, `SRT4U-macOS.dmg`, a CycloneDX SBOM
   generated from the lockfile

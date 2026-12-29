@@ -301,6 +301,23 @@ jobs:
           # hash-locked in uv.lock (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Build the Rust engine
+        # The windows-latest image ships the Rust toolchain (Cargo/Rust
+        # 1.100.1 in the runner-images installed-software manifest), so
+        # nothing is downloaded. The script runs the twin's own test
+        # suite, builds release and lands the binary in assets/engine/;
+        # the PyInstaller data list below ships it inside the one-file
+        # executable, so the .msi wrapping that executable carries the
+        # engine too. Build-level existence check only: exercising the
+        # installed package is deliberately not part of CI (parity is
+        # the battery's job, outside the package).
+        run: |
+          python tools/build_engine_rs.py
+          if (-not (Test-Path "assets/engine/srt4u-engine.exe")) {
+            Write-Error "Rust engine binary missing from assets/engine/"
+            exit 1
+          }
+
       - name: Download Static FFmpeg (Windows)
         run: |
           Invoke-WebRequest -Uri "https://github.com/eugeneware/ffmpeg-static/releases/download/${{ env.FFMPEG_VERSION }}/ffmpeg-win32-x64" -OutFile "ffmpeg.exe"
