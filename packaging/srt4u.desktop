@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=SRT4U
+GenericName=Subtitle Processor
+Comment=Subtitle Processor, Translator & Formatter
+Exec=SRT4U
+Icon=srt4u
+Type=Application
+Categories=AudioVideo;AudioVideoEditing;Utility;
+Terminal=false
+StartupWMClass=SRT4U
+Keywords=subtitle;srt;translate;video;audio;

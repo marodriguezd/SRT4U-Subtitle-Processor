@@ -26,6 +26,10 @@ env:
   # appimagetool also tracked the moving `continuous` tag, which left
   # the AppImage unreproducible. Same stable tag for every build.
   APPIMAGETOOL_VERSION: "1.9.1"
+  # nfpm builds the native Linux packages (.deb/.rpm); pinned like the
+  # tools above, and the Linux job verifies the tarball against the
+  # publisher's own checksums.txt before running it.
+  NFPM_VERSION: "2.49.2"
 
 jobs:
   test:
@@ -273,7 +277,7 @@ jobs:
         run: .venv/bin/python -m pytest tests/test_coherence.py tests/test_analytics_packaging.py tests/test_hardening_portfolio.py -q -m "not network"
 
   build-windows:
-    name: Build Windows (.exe)
+    name: Build Windows (.exe, .msi)
     needs: [test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
     runs-on: windows-latest
     steps:
@@ -336,16 +340,64 @@ jobs:
           Set-Content -Path dist/RELEASE_VERSION -Value $v -NoNewline
           Write-Output "RELEASE_VERSION=$v"
 
+      - name: Build the Windows installer (.msi) with WiX
+        # WiX Toolset 3.14 ships in the windows-latest runner image (see the
+        # image's installed-software manifest); nothing is downloaded. The
+        # .msi wraps the portable .exe from this same job: per-user install,
+        # Start Menu shortcut, MajorUpgrade (packaging/windows/SRT4U.wxs).
+        shell: pwsh
+        run: |
+          $candle = (Get-Command candle.exe -ErrorAction SilentlyContinue).Source
+          if (-not $candle) {
+            $wixBin = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3.*\bin" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($wixBin) {
+              $env:PATH = "$($wixBin.FullName);$env:PATH"
+              $candle = (Get-Command candle.exe -ErrorAction SilentlyContinue).Source
+            }
+          }
+          if (-not $candle) {
+            Write-Error "WiX Toolset (candle.exe) not found in the runner image"
+            exit 1
+          }
+          $v = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $exe = (Resolve-Path "dist/SRT4U-Windows-x64.exe").Path
+          $obj = Join-Path $env:RUNNER_TEMP "SRT4U.wixobj"
+          & candle.exe -nologo "packaging/windows/SRT4U.wxs" "-dVersion=$v" "-dSourceExe=$exe" -out $obj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & light.exe -nologo $obj -out "dist/SRT4U-Windows-x64.msi"
+          exit $LASTEXITCODE
+
+      - name: Verify the installer package (administrative image)
+        # An administrative install extracts the .msi payload without
+        # installing it: the executable must land inside, or the package
+        # is empty and the job fails here instead of at a user's machine.
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path "dist/SRT4U-Windows-x64.msi").Path
+          $target = Join-Path $env:RUNNER_TEMP "srt4u-msi-check"
+          $proc = Start-Process msiexec.exe -ArgumentList "/a", "`"$msi`"", "/qn", "TARGETDIR=`"$target`"" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            Write-Error "msiexec /a failed with exit code $($proc.ExitCode)"
+            exit 1
+          }
+          $exe = Get-ChildItem -Path $target -Recurse -Filter "SRT4U.exe" | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "SRT4U.exe not found in the extracted installer payload"
+            exit 1
+          }
+          Write-Output "Installer payload verified: $($exe.FullName)"
+
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SRT4U-Windows-x64
           path: |
             dist/SRT4U-Windows-x64.exe
+            dist/SRT4U-Windows-x64.msi
             dist/RELEASE_VERSION
 
   build-linux:
-    name: Build Linux (.AppImage)
+    name: Build Linux (.AppImage, .deb, .rpm)
     needs: [test, compat-min-pyqt6, compat-max-pyqt6, compat-min-python]
     runs-on: ubuntu-22.04
     steps:
@@ -469,6 +521,24 @@ jobs:
           tar -czvf SRT4U-Linux-x86_64.tar.gz SRT4U
           cd ..
 
+      - name: Package native Linux packages (.deb, .rpm) with nfpm
+        run: |
+          # Same one-file binary as the AppImage (Blood engine inside),
+          # packaged for the Debian and Fedora families from the single
+          # config in packaging/nfpm.yaml. The tarball keeps its release
+          # name so the publisher's checksums.txt resolves it verbatim.
+          curl -sL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" -o "nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          curl -sL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/checksums.txt" -o nfpm-checksums.txt
+          grep "nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz$" nfpm-checksums.txt | sha256sum -c -
+          tar -xzf "nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" nfpm
+
+          export VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' pyproject.toml)
+          ./nfpm pkg --config packaging/nfpm.yaml --target dist/ --packager deb
+          ./nfpm pkg --config packaging/nfpm.yaml --target dist/ --packager rpm
+          mv dist/srt4u_*_amd64.deb dist/SRT4U-Linux-x86_64.deb
+          mv dist/srt4u-*.x86_64.rpm dist/SRT4U-Linux-x86_64.rpm
+          ls -la dist/
+
       - name: Smoke-test AppImage (launch, resources, bundled FFmpeg)
         # APPIMAGE_EXTRACT_AND_RUN avoids FUSE on the runner; offscreen Qt needs
         # no display, and the smoke path covers startup only.
@@ -498,6 +568,8 @@ jobs:
           path: |
             dist/SRT4U-Linux-x86_64.AppImage
             dist/SRT4U-Linux-x86_64.tar.gz
+            dist/SRT4U-Linux-x86_64.deb
+            dist/SRT4U-Linux-x86_64.rpm
             dist/RELEASE_VERSION
 
   build-macos:
@@ -670,8 +742,11 @@ jobs:
         run: |
           mkdir -p release-dist
           cp release-artifacts/SRT4U-Windows-x64/SRT4U-Windows-x64.exe release-dist/
+          cp release-artifacts/SRT4U-Windows-x64/SRT4U-Windows-x64.msi release-dist/
           cp release-artifacts/SRT4U-Linux-x86_64/SRT4U-Linux-x86_64.AppImage release-dist/
           cp release-artifacts/SRT4U-Linux-x86_64/SRT4U-Linux-x86_64.tar.gz release-dist/
+          cp release-artifacts/SRT4U-Linux-x86_64/SRT4U-Linux-x86_64.deb release-dist/
+          cp release-artifacts/SRT4U-Linux-x86_64/SRT4U-Linux-x86_64.rpm release-dist/
           cp release-artifacts/SRT4U-macOS/SRT4U-macOS.dmg release-dist/
           cd release-dist
           sha256sum SRT4U-* sbom.cdx.json > checksums.txt
@@ -689,8 +764,11 @@ jobs:
           prerelease: true  # only vMAJOR.MINOR.PATCH reaches here (release_check guarantees it)
           files: |
             release-dist/SRT4U-Windows-x64.exe
+            release-dist/SRT4U-Windows-x64.msi
             release-dist/SRT4U-Linux-x86_64.AppImage
             release-dist/SRT4U-Linux-x86_64.tar.gz
+            release-dist/SRT4U-Linux-x86_64.deb
+            release-dist/SRT4U-Linux-x86_64.rpm
             release-dist/SRT4U-macOS.dmg
             release-dist/sbom.cdx.json
             release-dist/checksums.txt
