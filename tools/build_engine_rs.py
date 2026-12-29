@@ -27,7 +27,10 @@ def find_cargo() -> str:
     found = shutil.which("cargo")
     if found:
         return found
-    candidate = Path.home() / ".cargo" / "bin" / "cargo"
+    # The rustup shim is cargo.exe on Windows; without the suffix the
+    # fallback path never exists there and the build dies before starting.
+    suffix = ".exe" if os.name == "nt" else ""
+    candidate = Path.home() / ".cargo" / "bin" / f"cargo{suffix}"
     if candidate.exists():
         return str(candidate)
     raise SystemExit("cargo not found: install the Rust toolchain (https://rustup.rs)")
