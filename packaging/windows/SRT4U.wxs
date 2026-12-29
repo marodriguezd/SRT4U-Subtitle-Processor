@@ -64,10 +64,14 @@
 
   <Fragment>
     <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
-      <Component Id="MainExecutableComponent" Guid="*">
-        <!-- ICE38: a component installing into the user profile must key
-             on an HKCU registry value, not on its file. ICE64: profile
-             directories must be removed on uninstall (RemoveFile table). -->
+      <!-- One component with an explicit, permanent GUID: ICE38 requires
+           an HKCU registry keypath for components installing into the
+           user profile, and CNDL0230 forbids mixing a file with a
+           registry keypath under an auto-generated GUID. ICE64 requires
+           the profile directories in the RemoveFile table. The GUID is
+           part of the installer's identity: never change it. -->
+      <Component Id="MainExecutableComponent"
+                 Guid="BD385145-A8F4-4837-B4F2-1A11CAEAABF9">
         <File Id="SRT4UExe"
               Name="SRT4U.exe"
               Source="$(var.SourceExe)" />
