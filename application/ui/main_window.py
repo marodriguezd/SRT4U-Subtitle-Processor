@@ -719,11 +719,16 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
         configured = self.i18n.get_configured_language()
         auto_action = menu.addAction(t("topbar.lang_auto"))
-        auto_action.setCheckable(True)
-        auto_action.setChecked(configured == "auto")
-        auto_action.triggered.connect(lambda: self._apply_language_choice("auto"))
+        if auto_action is not None:
+            auto_action.setCheckable(True)
+            auto_action.setChecked(configured == "auto")
+            auto_action.triggered.connect(
+                lambda: self._apply_language_choice("auto")
+            )
         for code, meta in self.i18n.SUPPORTED_LANGUAGES.items():
             action = menu.addAction(str(meta["native"]))
+            if action is None:
+                continue
             action.setCheckable(True)
             action.setChecked(configured == code)
             action.triggered.connect(
