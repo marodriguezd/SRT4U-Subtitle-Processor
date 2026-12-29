@@ -60,15 +60,17 @@ es una optimización, nunca un requisito.
   sirve los procesos sin traducción para archivos `.srt`,
   `.vtt` y `.txt`; los procesos con traducción y los archivos
   `.ass` siguen yendo por el camino de Python.
-- **Windows:** el motor nativo está **en desarrollo** — un
-  gemelo en Rust del motor Blood, sujeto al mismo contrato y a
-  la misma puerta de paridad. Hasta que aterrice, Windows
-  ejecuta la Ruta A con resultados idénticos.
-- **Qué necesitas:** todo lo de la Ruta A, más el toolchain de
-  Blood (versión fijada; un solo comando de instalación en la
-  receta).
-- **Ideal para:** archivos grandes y trabajo por lotes en Linux
-  y macOS hoy.
+- **Windows:** el motor es un gemelo en Rust del motor Blood,
+  sujeto al mismo contrato y a la misma puerta de paridad, y
+  se compila desde las fuentes de `engine-rs/` con un solo
+  comando (ver la receta). La compilación de Windows lo incluye
+  dentro del ejecutable, así que el instalador `.msi` es el
+  sándwich completo.
+- **Qué necesitas:** todo lo de la Ruta A, más el toolchain del
+  motor: Blood en Linux y macOS, Rust en Windows (versión
+  fijada; un solo comando de instalación en la receta).
+- **Ideal para:** archivos grandes y trabajo por lotes en Linux,
+  macOS y Windows hoy.
 
 ### La receta de construcción
 

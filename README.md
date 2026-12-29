@@ -58,14 +58,16 @@ same output — the engine is an optimization, never a requirement.
   serves processing runs without translation for `.srt`, `.vtt`
   and `.txt` files; translation runs and `.ass` files still go
   through the Python path.
-- **Windows:** the native engine is **under development** — a
-  Rust twin of the Blood engine, held to the same contract and
-  parity gate. Until it lands, Windows runs Route A with
-  identical results.
-- **You need:** everything Route A needs, plus the Blood
-  toolchain (pinned version; one install command in the recipe).
-- **Best for:** large files and batch work on Linux and macOS
-  today.
+- **Windows:** the engine is a Rust twin of the Blood engine,
+  held to the same contract and parity gate, and built from
+  the sources in `engine-rs/` with a single command (see the
+  recipe). The Windows build ships it inside the executable,
+  so the `.msi` installer is the full sandwich.
+- **You need:** everything Route A needs, plus the engine
+  toolchain — Blood on Linux and macOS, Rust on Windows
+  (pinned version; one install command in the recipe).
+- **Best for:** large files and batch work on Linux, macOS
+  and Windows today.
 
 ### The build recipe
 

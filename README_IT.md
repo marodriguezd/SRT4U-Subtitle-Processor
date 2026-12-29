@@ -60,15 +60,18 @@ il motore è un'ottimizzazione, mai un requisito.
   le elaborazioni senza traduzione per i file `.srt`, `.vtt` e
   `.txt`; le elaborazioni con traduzione e i file `.ass`
   passano ancora dal percorso Python.
-- **Windows:** il motore nativo è **in sviluppo** — un gemello
-  in Rust del motore Blood, vincolato allo stesso contratto e
-  alla stessa soglia di parità. Finché non arriva, Windows
-  esegue il Percorso A con risultati identici.
+- **Windows:** il motore è un gemello in Rust del motore
+  Blood, vincolato allo stesso contratto e alla stessa soglia
+  di parità, e si compila dai sorgenti in `engine-rs/` con un
+  solo comando (vedi la ricetta). La compilazione Windows lo
+  include dentro l'eseguibile, così l'installer `.msi` è il
+  sandwich completo.
 - **Cosa ti serve:** tutto ciò che serve al Percorso A, più la
-  toolchain Blood (versione fissata; un solo comando di
-  installazione nella ricetta).
-- **Ideale per:** file grandi ed elaborazioni in batch su Linux
-  e macOS, già oggi.
+  toolchain del motore: Blood su Linux e macOS, Rust su Windows
+  (versione fissata; un solo comando di installazione nella
+  ricetta).
+- **Ideale per:** file grandi ed elaborazioni in batch su Linux,
+  macOS e Windows, già oggi.
 
 ### La ricetta di compilazione
 

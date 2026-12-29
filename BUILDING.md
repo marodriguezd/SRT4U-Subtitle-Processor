@@ -29,10 +29,14 @@ per-OS guides.
     It currently serves processing runs without translation for
     `.srt`, `.vtt` and `.txt` files; translation runs and `.ass`
     files still go through the Python path.
-  - **Windows:** **under development.** A Rust twin of the Blood
-    engine — same job contract, same parity gate — is being built
-    in a parallel workstream. Until it lands, Windows builds
-    Route A and produces identical results.
+  - **Windows:** available today. The engine is a Rust twin of
+    the Blood engine — same job contract, same parity gate —
+    built from the sources in `engine-rs/`; the Windows build
+    compiles it and ships it inside the executable, so the
+    `.msi` installer is the full sandwich. It serves the same
+    runs as on Linux and macOS: processing without translation
+    for `.srt`, `.vtt` and `.txt` files; translation runs and
+    `.ass` files still go through the Python path.
 
 ## 1. Prerequisites
 
@@ -45,12 +49,15 @@ Common to both routes, all systems:
 - FFmpeg on `PATH` if you want video burn-in from a source install
   (CI builds bundle a pinned static FFmpeg; see the README note)
 
-Route B adds, on Linux and macOS only:
+Route B adds:
 
-- The **Blood 0.0.25** toolchain (installed in step 4)
-- A C toolchain with Clang **16 or newer** (Linux: your distro's
-  `clang` package or [apt.llvm.org](https://apt.llvm.org); macOS:
-  the Xcode Command Line Tools)
+- On Linux and macOS: the **Blood 0.0.25** toolchain (installed
+  in step 4) and a C toolchain with Clang **16 or newer**
+  (Linux: your distro's `clang` package or
+  [apt.llvm.org](https://apt.llvm.org); macOS: the Xcode
+  Command Line Tools)
+- On Windows: the **Rust** toolchain via
+  [rustup](https://rustup.rs) (used in step 4)
 
 ## 2. Get the sources
 
@@ -76,7 +83,7 @@ uv sync --extra dev            # test suite and linter, for contributors
 `uv sync` creates `.venv` from the hashed pins in `uv.lock`. This
 step is the whole of Route A — continue at step 5.
 
-## 4. Route B only: build the native engine (Linux / macOS)
+## 4. Route B only: build the native engine
 
 Install the pinned Blood toolchain:
 
@@ -97,9 +104,18 @@ looks for and the PyInstaller data list already ships. To run a
 different engine binary (for example a locally built Rust twin),
 point the `SRT4U_ENGINE` environment variable at it.
 
-**Windows:** skip this step for now — see the Route B note in
-step 0. The application detects the missing binary and uses the
-Python implementation.
+**Windows:** build the Rust twin instead, with the Rust
+toolchain:
+
+```bash
+uv run python tools/build_engine_rs.py
+```
+
+The script runs the twin's test suite, builds the release
+binary and places it at `assets/engine/srt4u-engine.exe` —
+the same location the application looks for and the
+PyInstaller data list already ships, exactly as on the other
+platforms.
 
 ## 5. Run
 
@@ -139,7 +155,7 @@ Packaging is produced by CI from this same recipe. The pattern's
 | Platform | Target artifact | Published today (v1.1.2) |
 |---|---|---|
 | macOS | `.dmg` (sandwich) | `.dmg` — matches |
-| Windows | `.msi` (sandwich) · `.exe` (Pure Python route) | `.exe` — the Pure Python artifact; the sandwich `.msi` arrives with the Rust twin |
+| Windows | `.msi` (sandwich) · `.exe` (Pure Python route) | `.exe` — the Pure Python artifact. The sandwich `.msi` (the executable with the Rust twin inside) is already produced by CI from `main` and ships with the next release; v1.1.2 predates it |
 | Linux | `.deb` (Debian/Ubuntu) · `.rpm` (Fedora) · `.AppImage` (universal) | `.AppImage` + `.tar.gz`; `.deb` / `.rpm` not yet published |
 | Arch Linux | No binary — Arch builds from this recipe | — |
 

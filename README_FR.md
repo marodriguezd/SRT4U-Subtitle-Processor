@@ -62,15 +62,18 @@ moteur est une optimisation, jamais une obligation.
   traduction pour les fichiers `.srt`, `.vtt` et `.txt` ; les
   traitements avec traduction et les fichiers `.ass` passent
   encore par le chemin Python.
-- **Windows :** le moteur natif est **en développement** — un
-  jumeau en Rust du moteur Blood, soumis au même contrat et à
-  la même exigence de parité. En attendant, Windows exécute la
-  Voie A avec des résultats identiques.
+- **Windows :** le moteur est un jumeau en Rust du moteur
+  Blood, soumis au même contrat et à la même exigence de
+  parité, et construit depuis les sources de `engine-rs/`
+  avec une seule commande (voir la recette). La construction
+  Windows l'embarque dans l'exécutable, si bien que
+  l'installateur `.msi` est le sandwich complet.
 - **Ce qu'il vous faut :** tout ce qu'exige la Voie A, plus la
-  chaîne d'outils Blood (version épinglée ; une seule commande
+  chaîne d'outils du moteur — Blood sous Linux et macOS, Rust
+  sous Windows (version épinglée ; une seule commande
   d'installation dans la recette).
 - **Idéal pour :** les gros fichiers et le traitement par lots
-  sous Linux et macOS, dès aujourd'hui.
+  sous Linux, macOS et Windows, dès aujourd'hui.
 
 ### La recette de construction
 
