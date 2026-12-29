@@ -42,14 +42,14 @@ def test_effective_language_label_explains_auto(qtbot, qapp):
     win.i18n.set_language("auto")
     win._refresh_effective_language()
     assert detected in win.lbl_lang_effective.text()
-    assert detected in win.cb_top_lang.toolTip()
+    # The sidebar footer button shows the effective language code.
+    assert win.lbl_sidebar_lang.text() == detected_code.split("-")[0].upper()
 
     win.i18n.set_language(other_code)
     win._refresh_effective_language()
     assert other in win.lbl_lang_effective.text()
     assert detected not in win.lbl_lang_effective.text()
-    # Outside automatic mode the tooltip returns to the generic text
-    assert win.cb_top_lang.toolTip() == win.i18n.t("topbar.lang_tooltip")
+    assert win.lbl_sidebar_lang.text() == other_code.split("-")[0].upper()
 
 
 def test_changing_the_combo_refreshes_the_effective_language(qtbot, qapp):
@@ -108,7 +108,7 @@ def test_main_window_i18n_switching(qtbot, qapp):
 
     assert win.i18n is not None
 
-    win.cb_top_lang.setCurrentIndex(win.cb_top_lang.findData("en"))
+    win._apply_language_choice("en")
     assert win.i18n.current_language == "en"
     assert win.nav_buttons[0].text().strip() == "Home"
     assert not win.nav_buttons[0].icon().isNull()
@@ -123,16 +123,16 @@ def test_main_window_i18n_switching(qtbot, qapp):
     assert not win.nav_buttons[0].icon().isNull()
     assert win.btn_fast_clean.text().strip() == "Limpiar archivo ahora"
     assert not win.btn_fast_clean.icon().isNull()
-    assert win.cb_top_lang.currentData() == "es"
+    assert win.lbl_sidebar_lang.text() == "ES"
 
-    win.cb_top_lang.setCurrentIndex(win.cb_top_lang.findData("de"))
+    win._apply_language_choice("de")
     assert win.i18n.current_language == "de"
     assert win.nav_buttons[0].text().strip() == "Startseite"
     assert not win.nav_buttons[0].icon().isNull()
     assert win.btn_fast_clean.text().strip() == "Datei jetzt bereinigen"
     assert not win.btn_fast_clean.icon().isNull()
 
-    win.cb_top_lang.setCurrentIndex(win.cb_top_lang.findData("zh-CN"))
+    win._apply_language_choice("zh-CN")
     assert win.i18n.current_language == "zh-CN"
     assert win.nav_buttons[0].text().strip() == "首页"
     assert not win.nav_buttons[0].icon().isNull()

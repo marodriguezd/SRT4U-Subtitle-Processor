@@ -219,21 +219,20 @@ def test_batch_with_no_rows_informs_and_does_nothing(window, infos):
     assert window.batch_table.rowCount() == 0
 
 
-def test_changing_the_language_updates_both_selectors_and_i18n(window):
+def test_changing_the_language_updates_settings_selector_and_sidebar(window):
     original = window.i18n.current_language
     target = "de" if original != "de" else "it"
-    index = window.cb_top_lang.findData(target)
-    assert index >= 0
 
-    window.cb_top_lang.setCurrentIndex(index)
+    window._apply_language_choice(target)
 
     assert window.i18n.current_language == target
     assert window.cb_settings_lang.currentData() == target
+    assert window.lbl_sidebar_lang.text() == target.split("-")[0].upper()
 
     settings_index = window.cb_settings_lang.findData(original)
     window.cb_settings_lang.setCurrentIndex(settings_index)
     assert window.i18n.current_language == original
-    assert window.cb_top_lang.currentData() == original
+    assert window.lbl_sidebar_lang.text() == original.split("-")[0].upper()
 
 
 def test_history_page_lists_recorded_runs_and_filters_by_operation(

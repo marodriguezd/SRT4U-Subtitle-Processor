@@ -619,7 +619,7 @@ class MainWindow(QMainWindow):
                 "font-size: 9.5px; font-weight: 700; letter-spacing: 1.1px;"
                 f" color: {Styles.GROUP_LABEL_DARK}; padding-left: 11px;"
             )
-            group_label.setContentsMargins(0, 13, 0, 7)
+            group_label.setContentsMargins(0, 10, 0, 5)
             layout.addWidget(group_label)
             self.nav_group_labels.append((group_label, group_key))
             for icon_name, key, page_idx in items:
@@ -650,7 +650,7 @@ class MainWindow(QMainWindow):
                     lambda checked, idx=page_idx: self._switch_page(idx)
                 )
                 layout.addWidget(btn)
-                layout.addSpacing(3)
+                layout.addSpacing(2)
                 self.nav_buttons.append(btn)
 
         layout.addStretch()
@@ -722,9 +722,7 @@ class MainWindow(QMainWindow):
         if auto_action is not None:
             auto_action.setCheckable(True)
             auto_action.setChecked(configured == "auto")
-            auto_action.triggered.connect(
-                lambda: self._apply_language_choice("auto")
-            )
+            auto_action.triggered.connect(lambda: self._apply_language_choice("auto"))
         for code, meta in self.i18n.SUPPORTED_LANGUAGES.items():
             action = menu.addAction(str(meta["native"]))
             if action is None:
@@ -848,12 +846,6 @@ class MainWindow(QMainWindow):
                 btn_style.unpolish(btn)
                 btn_style.polish(btn)
 
-    def _toggle_theme(self) -> None:
-        self.dark_mode = not self.dark_mode
-        self.theme_mode = "dark" if self.dark_mode else "light"
-        self._sync_theme_segmented()
-        self._apply_theme()
-
     def _set_theme_mode(self, mode: str) -> None:
         self.theme_mode = mode
         if mode == "dark":
@@ -880,6 +872,14 @@ class MainWindow(QMainWindow):
         Styles.retint_inline_text(self.central_widget, self.dark_mode)
         if hasattr(self, "sidebar_theme_seg"):
             self.sidebar_theme_seg.set_dark_active(self.dark_mode)
+        if hasattr(self, "lbl_engine_dot"):
+            dot_color = "#85D7AE" if self.dark_mode else "#146655"
+            self.lbl_engine_dot.setStyleSheet(
+                f"background-color: {dot_color}; border-radius: 3px;"
+            )
+            self.lbl_sidebar_lang_icon.setPixmap(
+                Icons.get_pixmap("globe", color=dot_color, size=12)
+            )
         # The main sheet lives on the application (audit D2, 2026-12-23), so
         # top-level dialogs inherit the cascade instead of re-declaring it.
         app: Optional[QApplication] = cast(
@@ -3757,22 +3757,18 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, "lbl_lang_effective"):
             self.lbl_lang_effective.setText(t(key, language=language))
-        if hasattr(self, "cb_top_lang"):
-            tooltip_key = (
-                "topbar.lang_tooltip_effective" if configured == "auto" else None
-            )
-            if tooltip_key:
-                self.cb_top_lang.setToolTip(t(tooltip_key, language=language))
+        if hasattr(self, "btn_sidebar_lang"):
+            if configured == "auto":
+                self.btn_sidebar_lang.setToolTip(
+                    t("topbar.lang_tooltip_effective", language=language)
+                )
             else:
-                self.cb_top_lang.setToolTip(t("topbar.lang_tooltip"))
+                self.btn_sidebar_lang.setToolTip(t("topbar.lang_tooltip"))
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(t("about.title"))
         if hasattr(self, "lbl_app_sub"):
             self.lbl_app_sub.setText(t("app.subtitle"))
-        if hasattr(self, "btn_theme"):
-            self.btn_theme.setToolTip(t("topbar.theme_tooltip"))
-            self.btn_theme.setAccessibleName(t("topbar.theme_tooltip"))
         if hasattr(self, "cb_source_lang"):
             self.cb_source_lang.setItemText(0, t("home.lang_auto"))
         if hasattr(self, "cb_engine"):

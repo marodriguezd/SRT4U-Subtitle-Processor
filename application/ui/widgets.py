@@ -23,6 +23,7 @@ from PyQt6.QtGui import (
     QDragEnterEvent,
     QDropEvent,
     QFont,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -165,8 +166,6 @@ class NavButton(QPushButton):
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         if self.property("active") == "true":
-            from .lame import LameSpec, paint_lame
-
             dark = Styles.is_dark()
             p = QPainter(self)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -214,8 +213,18 @@ class SidebarThemeSeg(QWidget):
         super().__init__(parent)
         self.setFixedHeight(32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setAccessibleName("Theme")
         self._dark_active = True
         self._labels = ("Dark", "Light")
+
+    def keyPressEvent(self, event: Optional[QKeyEvent]) -> None:
+        if event is None:
+            return
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Space):
+            self.mode_selected.emit("light" if self._dark_active else "dark")
+        else:
+            super().keyPressEvent(event)
 
     def set_dark_active(self, dark: bool) -> None:
         self._dark_active = dark
@@ -226,7 +235,9 @@ class SidebarThemeSeg(QWidget):
         self.update()
 
     def mousePressEvent(self, event: Optional[QMouseEvent]) -> None:
-        if event is not None and event.position().x() < self.width() / 2:
+        if event is None or event.button() != Qt.MouseButton.LeftButton:
+            return
+        if event.position().x() < self.width() / 2:
             self.mode_selected.emit("dark")
         else:
             self.mode_selected.emit("light")
@@ -259,7 +270,7 @@ class SidebarThemeSeg(QWidget):
 
         half = self.width() / 2.0
         active_idx = 0 if self._dark_active else 1
-        active_rect = QRectF(3.0 + active_idx * (half - 3.0), 3.0, half - 3.0, 26.0)
+        active_rect = QRectF(3.0 + active_idx * (half - 1.5), 3.0, half - 4.5, 26.0)
         paint_lame(p, active_rect, active)
 
         p.setFont(Styles.ui_font(11, QFont.Weight.DemiBold))

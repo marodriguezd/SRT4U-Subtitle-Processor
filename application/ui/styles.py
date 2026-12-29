@@ -658,8 +658,8 @@ class Styles:
             font-size: 12.5px;
             font-weight: 500;
             text-align: left;
-            min-height: 34px;
-            max-height: 34px;
+            min-height: 32px;
+            max-height: 32px;
         }}
         QPushButton.nav-btn:hover {{
             background-color: {"rgba(255, 255, 255, 0.06)" if dark else "rgba(0, 0, 0, 0.04)"};
