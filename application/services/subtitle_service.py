@@ -271,10 +271,15 @@ class SubtitleService:
         r"[-~]?♪\s*(?:[^\n♪♫]*\b(?:music|música|soundtrack|theme|song)\b[^\n♪♫]*)?♪[-~]?",
         r"^♪+$",
         r"^♫+$",
-        r"(?i)\[[^\]]*music[^\]]*\]",
-        r"(?i)\([^\)]*music[^\)]*\)",
         # Site taglines.
         r"(?i)^we\s*compress\s*knowledge\s*for\s*you!?$",
+    ]
+
+    #: Bracketed music tokens are spam anywhere in the line, not only as the
+    #: whole line: this is the Blood engine's semantics (decision 2026-12-29).
+    BRACKET_MUSIC_PATTERNS = [
+        r"(?i)\[[^\]]*music[^\]]*\]",
+        r"(?i)\([^\)]*music[^\)]*\)",
     ]
 
     #: Promotional spam needs the call to action at line start: "Visit us at
@@ -322,6 +327,9 @@ class SubtitleService:
         self._last_translation_started_at: Optional[float] = None
         self.last_translation_failures = 0
         self.spam_patterns = [re.compile(p) for p in self.WHOLE_LINE_SPAM_PATTERNS]
+        self.bracket_music_patterns = [
+            re.compile(p) for p in self.BRACKET_MUSIC_PATTERNS
+        ]
         self.promotional_patterns = [re.compile(p) for p in self.PROMOTIONAL_PATTERNS]
         self.advertisement_patterns = [
             re.compile(p) for p in self.ADVERTISEMENT_PATTERNS
@@ -748,15 +756,18 @@ class SubtitleService:
     def is_spam_line(self, line: str) -> bool:
         """Classify one subtitle line as spam.
 
-        A line is removed only when the whole line is spam, or when it opens with
-        a call to action and names a source. The whole-line group runs as one
-        compiled alternation (M-4); promotional groups keep per-pattern
-        ``search`` loops, measured faster than one alternation.
+        A line is removed only when the whole line is spam, when it carries a
+        bracketed music token anywhere, or when it opens with a call to action
+        and names a source. The whole-line group runs as one compiled
+        alternation (M-4); the other groups keep per-pattern ``search`` loops,
+        measured faster than one alternation.
         """
         stripped = (line or "").strip()
         if not stripped:
             return False
         if self._whole_line_spam_matcher().fullmatch(stripped):
+            return True
+        if any(p.search(stripped) for p in self.bracket_music_patterns):
             return True
         if any(pattern.search(stripped) for pattern in self.promotional_patterns):
             return True

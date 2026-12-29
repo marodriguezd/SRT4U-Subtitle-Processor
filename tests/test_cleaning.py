@@ -43,7 +43,8 @@ def test_combined_spam_matcher_is_equivalent_to_per_pattern_checks(service):
 
     The optimisation is only safe if ``is_spam_line`` still answers exactly
     like ``any(fullmatch)`` over the whole-line list plus ``any(search)`` over
-    the promotional/advertising lists, for both spam and real dialogue.
+    the bracket-music, promotional and advertising lists, for spam and for
+    real dialogue alike.
     """
     corpus = [
         "Subtitled by AnimeFansubPro",
@@ -61,6 +62,9 @@ def test_combined_spam_matcher_is_equivalent_to_per_pattern_checks(service):
         "♪ music ♪",
         "[music]",
         "(music playing)",
+        "Music: [music] playing",
+        "He said [music] loudly",
+        "(music) playing in the hall",
         "We compress knowledge for you!",
         "Visit us at www.site.org for more.",
         "Please download from t.me/x",
@@ -80,10 +84,40 @@ def test_combined_spam_matcher_is_equivalent_to_per_pattern_checks(service):
     for line in corpus:
         expected = (
             any(p.fullmatch(line.strip()) for p in service.spam_patterns)
+            or any(p.search(line.strip()) for p in service.bracket_music_patterns)
             or any(p.search(line.strip()) for p in service.promotional_patterns)
             or any(p.search(line.strip()) for p in service.advertisement_patterns)
         )
         assert service.is_spam_line(line) is expected, line
+
+
+def test_bracketed_music_token_is_spam_anywhere_in_line(service):
+    """Blood semantics (decision 2026-12-29): a [music]/(music) token marks
+    the line as a sound placeholder wherever it appears, not only when it is
+    the whole line; the Python legacy follows the engine, not the reverse.
+    """
+    spam = [
+        "Music: [music] playing",
+        "He said [music] loudly",
+        "The word [music] appears here",
+        "(music) playing in the hall",
+        "[MUSIC PLAYING]",
+        "He said (the music) loudly",
+        "[musical interlude]",
+    ]
+    for line in spam:
+        assert service.is_spam_line(line), line
+
+    not_spam = [
+        "The music was lovely",
+        "[sighs]",
+        "[soundtrack]",
+        "[music",
+        "music]",
+        "He played (loudly) all night",
+    ]
+    for line in not_spam:
+        assert not service.is_spam_line(line), line
 
 
 def test_clean_vtt_spam_removal(service):
