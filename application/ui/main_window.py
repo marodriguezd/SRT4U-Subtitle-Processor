@@ -632,14 +632,14 @@ class MainWindow(QMainWindow):
                     Icons.get_icon(
                         icon_name,
                         normal_color=(
-                            Styles.NAV_ICON_IDLE_DARK
+                            Styles.NAV_IDLE_ICON_DARK
                             if self.dark_mode
-                            else Styles.NAV_ICON_IDLE_LIGHT
+                            else Styles.NAV_IDLE_ICON_LIGHT
                         ),
                         active_color=(
-                            Styles.NAV_ICON_ACTIVE_DARK
+                            Styles.NAV_ACTIVE_ICON_DARK
                             if self.dark_mode
-                            else Styles.NAV_ICON_ACTIVE_LIGHT
+                            else Styles.NAV_ACTIVE_ICON_LIGHT
                         ),
                         size=15,
                     )
@@ -820,12 +820,12 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(page_index)
         # Sidebar icons update with theme: default colors in Icons are calibrated for dark background.
         active_color = (
-            Styles.NAV_ICON_ACTIVE_DARK
+            Styles.NAV_ACTIVE_ICON_DARK
             if self.dark_mode
-            else Styles.NAV_ICON_ACTIVE_LIGHT
+            else Styles.NAV_ACTIVE_ICON_LIGHT
         )
         idle_color = (
-            Styles.NAV_ICON_IDLE_DARK if self.dark_mode else Styles.NAV_ICON_IDLE_LIGHT
+            Styles.NAV_IDLE_ICON_DARK if self.dark_mode else Styles.NAV_IDLE_ICON_LIGHT
         )
         for btn in self.nav_buttons:
             is_active = btn.property("page_index") == page_index

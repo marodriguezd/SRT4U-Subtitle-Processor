@@ -173,7 +173,7 @@ class NavButton(QPushButton):
                 spec = LameSpec(
                     11,
                     3.6,
-                    "#224434",
+                    Styles.NAV_ACTIVE_BG_DARK,
                     (
                         "rgba(165,212,139,0.40)",
                         "rgba(133,215,174,0.15)",
@@ -185,7 +185,7 @@ class NavButton(QPushButton):
                 spec = LameSpec(
                     11,
                     3.6,
-                    "#D7ECDF",
+                    Styles.NAV_ACTIVE_BG_LIGHT,
                     (
                         "rgba(38,89,60,0.32)",
                         "rgba(38,89,60,0.14)",

@@ -71,14 +71,10 @@ def _sidebar_background(dark: bool) -> QColor:
 
 
 def _active_tab_background(dark: bool) -> QColor:
-    qss = Styles.get_main_style(dark)
-    block = re.search(
-        r'QPushButton\.nav-btn\[active="true"\]\s*\{(.*?)\}', qss, re.S
-    ).group(1)
-    tint, alpha = _parse_css_color(
-        re.search(r"background-color:\s*([^;]+);", block).group(1)
-    )
-    return _blend(tint, alpha, _sidebar_background(dark))
+    # Since the Neon redesign the active surface is painted by NavButton
+    # itself (opaque Lamé fill), not by the stylesheet.
+    fill = Styles.NAV_ACTIVE_BG_DARK if dark else Styles.NAV_ACTIVE_BG_LIGHT
+    return _blend(QColor(fill), 1.0, _sidebar_background(dark))
 
 
 def _active_tab_text(dark: bool) -> QColor:
@@ -115,9 +111,11 @@ def test_active_nav_icon_is_readable(dark):
 @pytest.mark.parametrize("dark", [True, False])
 def test_idle_nav_items_are_readable(dark):
     background = _sidebar_background(dark)
-    text, _ = _parse_css_color(
-        Styles.TEXT_MUTED_DARK if dark else Styles.TEXT_MUTED_LIGHT
-    )
+    qss = Styles.get_main_style(dark)
+    block = re.search(r"QPushButton\.nav-btn\s*\{(.*?)\}", qss, re.S).group(1)
+    text = _parse_css_color(
+        re.search(r"(?<!background-)\bcolor:\s*([^;]+);", block).group(1)
+    )[0]
     icon, _ = _parse_css_color(
         Styles.NAV_IDLE_ICON_DARK if dark else Styles.NAV_IDLE_ICON_LIGHT
     )
