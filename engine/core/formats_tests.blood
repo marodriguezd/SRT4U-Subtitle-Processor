@@ -1,0 +1,91 @@
+namespace core
+
+// Fixture parity against the real Python SubtitleService outputs
+// (expected_python.json): parse, clean and re-format of the frozen
+// fixtures tests/fixtures/sample.srt and sample.vtt.
+
+test "formats sample.srt parity" {
+    let timing = core.formats.Timing.new()?
+    let content = "1\n00:00:01,200 --> 00:00:04,500\nSubtitled by AnimeFansubPro\nhttps://t.me/fansub_official\n\n2\n00:00:05,100 --> 00:00:08,300\n<i>Good morning, detective.</i>\nDid you inspect the crime scene?\n\n3\n00:00:09,000 --> 00:00:11,500\n♪ Suspenseful dramatic music ♪\n\n4\n00:00:12,400 --> 00:00:15,800\nYes, we found fingerprints on the window.\nVisit us at www.subtitlesfree.org for more.\n\n5\n00:00:16,200 --> 00:00:19,000\n<b>We need to hurry</b> before it starts raining.\n"
+    let (items, _) = timing.parse_srt(content)
+        assert items.len() == 5
+        assert items.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 1200, end_ms: 4500, text: "Subtitled by AnimeFansubPro\nhttps://t.me/fansub_official", style: "Default", extra: "" })
+        assert items.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 5100, end_ms: 8300, text: "<i>Good morning, detective.</i>\nDid you inspect the crime scene?", style: "Default", extra: "" })
+        assert items.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 9000, end_ms: 11500, text: "♪ Suspenseful dramatic music ♪", style: "Default", extra: "" })
+        assert items.get_cloned(3) is .Some(core.Cue { index: 4, start_ms: 12400, end_ms: 15800, text: "Yes, we found fingerprints on the window.\nVisit us at www.subtitlesfree.org for more.", style: "Default", extra: "" })
+        assert items.get_cloned(4) is .Some(core.Cue { index: 5, start_ms: 16200, end_ms: 19000, text: "<b>We need to hurry</b> before it starts raining.", style: "Default", extra: "" })
+    let cleaner = core.cleaner.Cleaner.new()?
+    let (cleaned, total, deleted) = cleaner.clean(items)
+    assert total == 8
+    assert deleted == 4
+        assert cleaned.len() == 3
+        assert cleaned.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 5100, end_ms: 8300, text: "<i>Good morning, detective.</i>\nDid you inspect the crime scene?", style: "Default", extra: "" })
+        assert cleaned.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 12400, end_ms: 15800, text: "Yes, we found fingerprints on the window.", style: "Default", extra: "" })
+        assert cleaned.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 16200, end_ms: 19000, text: "<b>We need to hurry</b> before it starts raining.", style: "Default", extra: "" })
+    assert core.formats.format_srt(cleaned) == "1\n00:00:05,100 --> 00:00:08,300\n<i>Good morning, detective.</i>\nDid you inspect the crime scene?\n\n2\n00:00:12,400 --> 00:00:15,800\nYes, we found fingerprints on the window.\n\n3\n00:00:16,200 --> 00:00:19,000\n<b>We need to hurry</b> before it starts raining.\n"
+}
+
+test "formats sample.vtt parity" {
+    let timing = core.formats.Timing.new()?
+    let content = "WEBVTT - Sample File for SRT4U Tests\n\nNOTE\nThis is a test file for SRT4U processor\n\n1\n00:00:02.100 --> 00:00:05.300 line:80%\nWelcome to the conference.\nDownloaded from YTS.MX official releases\n\n2\n00:00:06.000 --> 00:00:09.250\nToday we are going to talk about artificial intelligence.\n\n3\n00:00:10.500 --> 00:00:13.800\nJoin our Telegram group: https://t.me/tech_news\nThe future of machine learning is here.\n\n4\n00:00:15.000 --> 00:00:18.400\nAre there any questions from the audience?\n"
+    let (items, _) = timing.parse_vtt(content)
+        assert items.len() == 4
+        assert items.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 2100, end_ms: 5300, text: "Welcome to the conference.\nDownloaded from YTS.MX official releases", style: "Default", extra: "line:80%" })
+        assert items.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 6000, end_ms: 9250, text: "Today we are going to talk about artificial intelligence.", style: "Default", extra: "" })
+        assert items.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 10500, end_ms: 13800, text: "Join our Telegram group: https://t.me/tech_news\nThe future of machine learning is here.", style: "Default", extra: "" })
+        assert items.get_cloned(3) is .Some(core.Cue { index: 4, start_ms: 15000, end_ms: 18400, text: "Are there any questions from the audience?", style: "Default", extra: "" })
+    let cleaner = core.cleaner.Cleaner.new()?
+    let (cleaned, total, deleted) = cleaner.clean(items)
+    assert total == 6
+    assert deleted == 2
+        assert cleaned.len() == 4
+        assert cleaned.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 2100, end_ms: 5300, text: "Welcome to the conference.", style: "Default", extra: "line:80%" })
+        assert cleaned.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 6000, end_ms: 9250, text: "Today we are going to talk about artificial intelligence.", style: "Default", extra: "" })
+        assert cleaned.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 10500, end_ms: 13800, text: "The future of machine learning is here.", style: "Default", extra: "" })
+        assert cleaned.get_cloned(3) is .Some(core.Cue { index: 4, start_ms: 15000, end_ms: 18400, text: "Are there any questions from the audience?", style: "Default", extra: "" })
+    assert core.formats.format_vtt(cleaned) == "WEBVTT\n\n1\n00:00:02.100 --> 00:00:05.300 line:80%\nWelcome to the conference.\n\n2\n00:00:06.000 --> 00:00:09.250\nToday we are going to talk about artificial intelligence.\n\n3\n00:00:10.500 --> 00:00:13.800\nThe future of machine learning is here.\n\n4\n00:00:15.000 --> 00:00:18.400\nAre there any questions from the audience?\n"
+}
+
+// ASS and TXT fixture parity, generated the same way as the SRT/VTT cases.
+
+test "formats sample.ass parity" {
+    let timing = core.formats.Timing.new()?
+    let content = "[Script Info]\nTitle: Test ASS Subtitle\nScriptType: v4.00+\nWrapStyle: 0\nPlayResX: 1920\nPlayResY: 1080\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,2,2,20,20,20,1\nStyle: TopStyle,Arial,42,&H0000FFFF,&H000000FF,&H00000000,&H80000000,0,-1,0,0,100,100,0,0,1,2,2,8,20,20,20,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,Subtítulos sincronizados por FansubZone - https://t.me/fansub\nDialogue: 0,0:00:04.20,0:00:07.80,Default,,0,0,0,,Look at the mountains in the distance!\\NThey are completely covered in snow.\nDialogue: 0,0:00:08.50,0:00:11.20,TopStyle,,0,0,0,,{\\an8}We should reach the camp before sunset.\nDialogue: 0,0:00:12.00,0:00:14.30,Default,,0,0,0,,Check your equipment one last time.\n"
+    let (items, _, styles) = timing.parse_ass(content)
+    assert items.len() == 4
+    assert items.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 1000, end_ms: 3500, text: "Subtítulos sincronizados por FansubZone - https://t.me/fansub", style: "Default", extra: "" })
+    assert items.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 4200, end_ms: 7800, text: "Look at the mountains in the distance!\nThey are completely covered in snow.", style: "Default", extra: "" })
+    assert items.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 8500, end_ms: 11200, text: "{\\an8}We should reach the camp before sunset.", style: "TopStyle", extra: "" })
+    assert items.get_cloned(3) is .Some(core.Cue { index: 4, start_ms: 12000, end_ms: 14300, text: "Check your equipment one last time.", style: "Default", extra: "" })
+    assert styles.lookup("Default") == .Some("Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,2,2,20,20,20,1")
+    assert styles.lookup("TopStyle") == .Some("Arial,42,&H0000FFFF,&H000000FF,&H00000000,&H80000000,0,-1,0,0,100,100,0,0,1,2,2,8,20,20,20,1")
+    let cleaner = core.cleaner.Cleaner.new()?
+    let (cleaned, total, deleted) = cleaner.clean(items)
+    assert total == 5
+    assert deleted == 1
+    assert cleaned.len() == 3
+    assert cleaned.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 4200, end_ms: 7800, text: "Look at the mountains in the distance!\nThey are completely covered in snow.", style: "Default", extra: "" })
+    assert cleaned.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 8500, end_ms: 11200, text: "{\\an8}We should reach the camp before sunset.", style: "TopStyle", extra: "" })
+    assert cleaned.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 12000, end_ms: 14300, text: "Check your equipment one last time.", style: "Default", extra: "" })
+    assert core.formats.format_ass(cleaned, styles) == "[Script Info]\nTitle: SRT4U Exported Subtitles\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\nYCbCr Matrix: TV.601\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,2,2,20,20,20,1\nStyle: TopStyle,Arial,42,&H0000FFFF,&H000000FF,&H00000000,&H80000000,0,-1,0,0,100,100,0,0,1,2,2,8,20,20,20,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:04.20,0:00:07.80,Default,,0,0,0,,Look at the mountains in the distance!\\NThey are completely covered in snow.\nDialogue: 0,0:00:08.50,0:00:11.20,TopStyle,,0,0,0,,\\{\\an8\\}We should reach the camp before sunset.\nDialogue: 0,0:00:12.00,0:00:14.30,Default,,0,0,0,,Check your equipment one last time.\n"
+}
+
+test "formats sample.txt parity" {
+    let content = "Hello and welcome to the show.\nToday we have a very special guest.\nPlease give a warm round of applause!\nThank you all for being here tonight.\n"
+    let items = core.formats.parse_txt(content)
+    assert items.len() == 4
+    assert items.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 0, end_ms: 2000, text: "Hello and welcome to the show.", style: "Default", extra: "" })
+    assert items.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 2500, end_ms: 4600, text: "Today we have a very special guest.", style: "Default", extra: "" })
+    assert items.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 5100, end_ms: 7320, text: "Please give a warm round of applause!", style: "Default", extra: "" })
+    assert items.get_cloned(3) is .Some(core.Cue { index: 4, start_ms: 7820, end_ms: 10040, text: "Thank you all for being here tonight.", style: "Default", extra: "" })
+    let cleaner = core.cleaner.Cleaner.new()?
+    let (cleaned, total, deleted) = cleaner.clean(items)
+    assert total == 4
+    assert deleted == 0
+    assert cleaned.len() == 4
+    assert cleaned.get_cloned(0) is .Some(core.Cue { index: 1, start_ms: 0, end_ms: 2000, text: "Hello and welcome to the show.", style: "Default", extra: "" })
+    assert cleaned.get_cloned(1) is .Some(core.Cue { index: 2, start_ms: 2500, end_ms: 4600, text: "Today we have a very special guest.", style: "Default", extra: "" })
+    assert cleaned.get_cloned(2) is .Some(core.Cue { index: 3, start_ms: 5100, end_ms: 7320, text: "Please give a warm round of applause!", style: "Default", extra: "" })
+    assert cleaned.get_cloned(3) is .Some(core.Cue { index: 4, start_ms: 7820, end_ms: 10040, text: "Thank you all for being here tonight.", style: "Default", extra: "" })
+    assert core.formats.format_txt(cleaned) == "Hello and welcome to the show.\nToday we have a very special guest.\nPlease give a warm round of applause!\nThank you all for being here tonight.\n"
+}

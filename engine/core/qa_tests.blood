@@ -1,0 +1,271 @@
+namespace core
+
+priv fn render_findings(report: core.qa.Report) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in report.findings {
+        let idx = if f.subtitle_index is .Some(v) { v } else { -1 }
+        out.push("${f.severity}|${f.rule}|${idx}|${f.meta}")
+    }
+    out
+}
+
+priv fn cues_of(spec: Vec<(u64, i64, i64, str)>) -> Vec<core.Cue> {
+    let out: Vec<core.Cue> = []
+    for entry in spec {
+        out.push(core.Cue { index: entry.0, start_ms: entry.1, end_ms: entry.2, text: entry.3.clone() })
+    }
+    out
+}
+
+test "qa case invalid_and_empty" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 1000, 1000, ""), (2, 0, 500, "short")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 1
+    assert report.warning_count() == 2
+    assert report.info_count() == 0
+    assert render_findings(report) == ["error|invalid_timecode|1|end_ms=1000;start_ms=1000", "warning|empty_subtitle|1|", "warning|duration_too_short|2|duration_ms=500;minimum_ms=1000"]
+}
+
+test "qa case overlap_touching" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, "first"), (2, 1500, 3000, "second"), (3, 3000, 4000, "third")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 2
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|overlap|1|overlaps_with=[2]", "warning|overlap|2|overlaps_with=[1]"]
+}
+
+test "qa case overlap_1ms" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 1001, "first"), (2, 1000, 2000, "overlap"), (3, 2000, 3000, "touching")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 2
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|overlap|1|overlaps_with=[2]", "warning|overlap|2|overlaps_with=[1]"]
+}
+
+test "qa case long_cps_lines" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(4, 0, 4000, "this line is much too long")])
+    let rules = core.qa.Rules.checked(5.0, 10, 2, 1000, 3000)?
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 3
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|line_too_long|4|characters=26;line_number=1;maximum_characters=10", "warning|duration_too_long|4|duration_ms=4000;maximum_ms=3000", "warning|cps_exceeded|4|cps=6.5;maximum_cps=5.0"]
+}
+
+test "qa case boundaries" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 1000, "12345"), (2, 2000, 4000, "12345")])
+    let rules = core.qa.Rules.checked(5.0, 5, 2, 1000, 2000)?
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|duplicate_subtitle|2|first_subtitle_index=1"]
+}
+
+test "qa case line_bounds_exact" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 5000, "12345\n67890")])
+    let rules = core.qa.Rules.checked(100.0, 5, 2, 1000, 7000)?
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == []
+}
+
+test "qa case line_bounds_over" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 5000, "123456\nline\nthird")])
+    let rules = core.qa.Rules.checked(100.0, 5, 2, 1000, 7000)?
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 2
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|too_many_lines|1|line_count=3;maximum_lines=2", "warning|line_too_long|1|characters=6;line_number=1;maximum_characters=5"]
+}
+
+test "qa case dup_text" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, "Hello world"), (2, 3000, 5000, " hello   WORLD ")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|duplicate_subtitle|2|first_subtitle_index=1"]
+}
+
+test "qa case empty_lines_malformed" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, ""), (2, 3000, 5000, "<i>unclosed\n\ntext")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 4
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|empty_subtitle|1|", "warning|too_many_lines|2|line_count=3;maximum_lines=2", "warning|empty_line|2|line_number=2", "warning|malformed_formatting_tag|2|"]
+}
+
+test "qa case non_monotonic" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 2000, 3000, "later"), (2, 0, 1000, "earlier")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 0
+    assert report.info_count() == 1
+    assert render_findings(report) == ["info|non_monotonic_order|2|previous_start_ms=2000;start_ms=0"]
+}
+
+test "qa case dup_invalid_idx" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(0, 0, 2000, "zero"), (2, 2000, 4000, "first"), (2, 4000, 6000, "second")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 2
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == ["error|invalid_index|0|", "error|duplicate_index|2|first_position=2"]
+}
+
+test "qa case source_vtt_no_header" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "vtt", .Some("00:00.000 --> 00:01.000\nMissing header\n"), .None)
+    assert report.error_count() == 1
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == ["error|invalid_format|-1|"]
+}
+
+test "qa case source_srt_sequence" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "srt", .Some("3\n00:00:01,000 --> 00:00:02,000\nHello\n"), .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|invalid_format|1|declared_index=3;expected_index=1"]
+}
+
+test "qa case source_srt_dup" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "srt", .Some("1\n00:00:00,000 --> 00:00:02,000\nfirst\n\n1\n00:00:02,000 --> 00:00:04,000\nsecond\n"), .None)
+    assert report.error_count() == 1
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == ["error|duplicate_index|2|declared_index=1;first_position=1"]
+}
+
+test "qa case reference_tags" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, "Hola")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .Some(cues_of([(1, 0, 2000, "<i>Hello</i>")])))
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|formatting_tag_mismatch|1|actual_tags=[];expected_tags=[\"<i>\", \"</i>\"]"]
+}
+
+test "qa case ass_braces_valid" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, "Text {literal} {\\i1}italic{\\i0}")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == []
+}
+
+test "qa case ass_braces_bad" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, "{\\i1 incomplete")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|malformed_formatting_tag|1|"]
+}
+
+test "qa case inline_html" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 2000, "Use <tag> as a word")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == []
+}
+
+test "qa case empty_file" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "srt", .Some(""), .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|empty_file|-1|"]
+}
+
+test "qa case ass_source_bad_timing" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "ass", .Some("[Script Info]\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:99:01.00,0:00:03.00,Default,,0,0,0,,PRIVATE SUBTITLE SECRET\n"), .None)
+    assert report.error_count() == 1
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == ["error|invalid_timecode|1|"]
+}
+
+test "qa case raw_srt_omitted" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "srt", .Some("1\n00:00:02,000 --> 00:00:01,000\nBad time\n\n2\nmalformed\ntext\n"), .None)
+    assert report.error_count() == 2
+    assert report.warning_count() == 0
+    assert report.info_count() == 0
+    assert render_findings(report) == ["error|invalid_timecode|1|", "error|invalid_timecode|2|"]
+}
+
+test "qa case service_qa_short" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 500, "Short")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "srt", .Some("1\n00:00:00,000 --> 00:00:00,500\nShort\n"), .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 1
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|duration_too_short|1|duration_ms=500;minimum_ms=1000"]
+}
+
+test "qa case many_overlaps" {
+    let engine = core.qa.Engine.new()?
+    let items = cues_of([(1, 0, 10000, "cue 1"), (2, 0, 10000, "cue 2"), (3, 0, 10000, "cue 3"), (4, 0, 10000, "cue 4"), (5, 0, 10000, "cue 5"), (6, 0, 10000, "cue 6"), (7, 0, 10000, "cue 7"), (8, 0, 10000, "cue 8"), (9, 0, 10000, "cue 9"), (10, 0, 10000, "cue 10"), (11, 0, 10000, "cue 11"), (12, 0, 10000, "cue 12")])
+    let rules = core.qa.Rules {  }
+    let report = engine.validate(items, rules, "", .None, .None)
+    assert report.error_count() == 0
+    assert report.warning_count() == 24
+    assert report.info_count() == 0
+    assert render_findings(report) == ["warning|overlap|1|overlaps_with=[2]", "warning|overlap|2|overlaps_with=[1]", "warning|overlap|3|overlaps_with=[1]", "warning|overlap|4|overlaps_with=[1]", "warning|overlap|5|overlaps_with=[1]", "warning|overlap|6|overlaps_with=[1]", "warning|overlap|7|overlaps_with=[1]", "warning|overlap|8|overlaps_with=[1]", "warning|overlap|9|overlaps_with=[1]", "warning|overlap|10|overlaps_with=[1]", "warning|overlap|11|overlaps_with=[1]", "warning|overlap|12|overlaps_with=[1]", "warning|duration_too_long|1|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|2|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|3|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|4|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|5|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|6|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|7|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|8|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|9|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|10|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|11|duration_ms=10000;maximum_ms=7000", "warning|duration_too_long|12|duration_ms=10000;maximum_ms=7000"]
+}

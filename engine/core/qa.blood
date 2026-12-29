@@ -1,0 +1,852 @@
+namespace core.qa
+
+/// Configurable QA thresholds; values equal to a limit are accepted.
+@derive(Copy)
+pub struct Rules {
+    pub max_cps: f64 = 20.0
+    pub max_characters_per_line: u64 = 42
+    pub max_lines: u64 = 2
+    pub min_duration_ms: i64 = 1000
+    pub max_duration_ms: i64 = 7000
+}
+
+pub struct BadRules {
+    pub reason: str
+}
+
+/// Build rules with the Python `QARules.__post_init__` validation.
+pub fn Rules.checked(max_cps: f64, max_characters_per_line: u64, max_lines: u64, min_duration_ms: i64, max_duration_ms: i64) -> Rules fails { BadRules } {
+    if !(max_cps > 0.0) || max_cps != max_cps {
+        fail BadRules { reason: "max_cps must be a finite number greater than zero" }
+    }
+    if max_characters_per_line <= 0 {
+        fail BadRules { reason: "max_characters_per_line must be greater than zero" }
+    }
+    if max_lines <= 0 {
+        fail BadRules { reason: "max_lines must be greater than zero" }
+    }
+    if min_duration_ms < 0 {
+        fail BadRules { reason: "min_duration_ms cannot be negative" }
+    }
+    if max_duration_ms <= 0 {
+        fail BadRules { reason: "max_duration_ms must be greater than zero" }
+    }
+    if min_duration_ms > max_duration_ms {
+        fail BadRules { reason: "min_duration_ms cannot exceed max_duration_ms" }
+    }
+    Rules { max_cps, max_characters_per_line, max_lines, min_duration_ms, max_duration_ms }
+}
+
+/// One QA finding. `meta` is the canonical metadata rendering (sorted
+/// `key=value` pairs) that deduplication and parity checks compare.
+pub struct Finding {
+    pub severity: str
+    pub rule: str
+    pub subtitle_index: Option<i64>
+    pub message: str
+    pub meta: str = ""
+}
+
+/// The QA report: the findings plus the standard counters.
+pub struct Report {
+    pub findings: Vec<Finding>
+}
+
+pub fn Report.error_count(r: Report) -> u64 {
+    count_severity(r, "error")
+}
+
+pub fn Report.warning_count(r: Report) -> u64 {
+    count_severity(r, "warning")
+}
+
+pub fn Report.info_count(r: Report) -> u64 {
+    count_severity(r, "info")
+}
+
+pub fn Report.passed(r: Report) -> bool {
+    r.error_count() == 0
+}
+
+pub fn Report.strict_passed(r: Report) -> bool {
+    r.error_count() == 0 && r.warning_count() == 0
+}
+
+priv fn count_severity(r: Report, severity: str) -> u64 {
+    let n: u64 = 0
+    for f in r.findings {
+        if f.severity == severity {
+            n += 1
+        }
+    }
+    n
+}
+
+/// Render a float the way Python's `repr` renders the values QA stores:
+/// integral values keep `.0`, others use up to three decimals.
+pub fn fmt_f64(x: f64) -> str {
+    let neg = x < 0.0
+    let ax = if neg { 0.0 - x } else { x }
+    let scaled = (ax * 1000.0 + 0.5).to_u64()
+    let whole = scaled / 1000
+    let frac = scaled % 1000
+    let sign = if neg { "-" } else { "" }
+    if frac == 0 {
+        return "${sign}${whole}.0"
+    }
+    let digits: str = ""
+    let f = frac
+    let d1 = f / 100
+    let d2 = (f % 100) / 10
+    let d3 = f % 10
+    digits.push("${d1}")
+    if d2 != 0 || d3 != 0 {
+        digits.push("${d2}")
+    }
+    if d3 != 0 {
+        digits.push("${d3}")
+    }
+    "${sign}${whole}.${digits}"
+}
+
+/// Round to three decimals like Python's `round(x, 3)` on report values.
+pub fn round3(x: f64) -> f64 {
+    (x * 1000.0 + 0.5).to_u64().to_f64() / 1000.0
+}
+
+priv fn finding(severity: str, rule: str, index: Option<i64>, message: str, meta: str) -> Finding {
+    Finding { severity: severity.clone(), rule: rule.clone(), subtitle_index: index, message: message.clone(), meta: meta.clone() }
+}
+
+priv fn some_index(item: core.Cue) -> Option<i64> {
+    .Some(item.index.to_i64())
+}
+
+// ---------------------------------------------------------------------------
+// The compiled matchers QA needs, built once per validation entry point.
+
+pub struct Engine {
+    priv formatting_tag: regex.Matcher
+    priv html_tag: regex.Matcher
+    priv ass_block: regex.Matcher
+    priv ass_open: regex.Matcher
+    priv ass_close: regex.Matcher
+    priv incomplete_html: regex.Matcher
+    priv srt_line: regex.Matcher
+    priv vtt_line: regex.Matcher
+    priv ass_dialogue_timing: regex.Matcher
+}
+
+pub fn Engine.new() -> Engine fails { regex.Refused } {
+    let options = regex.CompileOptions { budget: regex.BudgetMode.Runtime }
+    let srt_ts = "(?:\\d{1,}):(?:\\d{1,2}):(?:\\d{1,2})[,.](?:\\d{1,3})"
+    let vtt_ts = "(?:(?:\\d{1,}):)?(?:\\d{1,2}):(?:\\d{1,2})[.](?:\\d{1,3})"
+    let ass_ts = "(\\d{1,}):(\\d{1,2}):(\\d{1,2})\\.(\\d{1,2})"
+    Engine {
+        formatting_tag: regex.Matcher.compile("(?i)</?(?:b|i|u|s|strike|em|strong|font|br|ruby|rt|c)(?:\\s[^<>]*)?/?>|\\{\\\\[^}]*\\}", options)?,
+        html_tag: regex.Matcher.compile("(?i)<(/?)(b|i|u|s|strike|em|strong|font|br|ruby|rt|c)(?:\\s[^>]*)?(/?)>", options)?,
+        ass_block: regex.Matcher.compile("\\{\\\\[^}]*\\}", options)?,
+        ass_open: regex.Matcher.compile("\\{\\\\", options)?,
+        ass_close: regex.Matcher.compile("\\\\[a-zA-Z][^}]*\\}", options)?,
+        incomplete_html: regex.Matcher.compile("(?i)</?(?:b|i|u|s|strike|em|strong|font|br|ruby|rt|c)(?:\\s[^<>]*)?$", options)?,
+        srt_line: regex.Matcher.compile("^(${srt_ts})\\s*-->\\s*(${srt_ts})(?:\\s+.*)?$", options)?,
+        vtt_line: regex.Matcher.compile("^(${vtt_ts})\\s*-->\\s*(${vtt_ts})(?:\\s+.*)?$", options)?,
+        ass_dialogue_timing: regex.Matcher.compile("(${ass_ts}),(${ass_ts}),", options)?,
+    }
+}
+
+/// Remove the formatting tags QA ignores for readability (Python
+/// `SubtitleQA.visible_text`).
+pub fn Engine.visible_text(e: Engine, text: str) -> str {
+    remove_matches(e.formatting_tag, text)
+}
+
+priv fn remove_matches(m: regex.Matcher, text: str) -> str {
+    let spans = regex.find_all(m, text)
+    if spans.len() == 0 {
+        return text.clone()
+    }
+    let out: str = ""
+    let pos: u64 = 0
+    let i: u64 = 0
+    while i < spans.len() {
+        let span = spans[i]
+        if span.lo > pos {
+            out.push(text[pos..span.lo])
+        }
+        pos = span.hi
+        i += 1
+    }
+    if pos < text.len() {
+        out.push(text[pos..text.len()])
+    }
+    out
+}
+
+priv fn count_matches(m: regex.Matcher, text: str) -> u64 {
+    regex.find_all(m, text).len()
+}
+
+priv fn matched_texts(m: regex.Matcher, text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let spans = regex.find_all(m, text)
+    let i: u64 = 0
+    while i < spans.len() {
+        let span = spans[i]
+        out.push(text[span.lo..span.hi].clone())
+        i += 1
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Cue rules (the Python DEFAULT_RULES, in order).
+
+priv fn rule_cue_index(items: Vec<core.Cue>, mut out: Vec<Finding>) {
+    let first_by_index: Map<i64, u64> = Map.new()
+    let position: u64 = 0
+    for item in items {
+        position += 1
+        let index = item.index.to_i64()
+        if item.index <= 0 {
+            out.push(finding("error", "invalid_index", if item.index == 0 { .Some(0) } else { .None }, "The cue index must be a positive integer.", ""))
+        } else if first_by_index.contains(index) {
+            let first = first_by_index.lookup(index) ?? 0
+            out.push(finding("error", "duplicate_index", .Some(index), "The cue index is duplicated.", "first_position=${first + 1}"))
+        } else {
+            first_by_index.insert(index, position - 1)
+        }
+    }
+}
+
+priv fn heap_push(mut heap: Vec<(i64, u64)>, entry: (i64, u64)) {
+    heap.push(entry)
+    let i = heap.len() - 1
+    while i > 0 {
+        let parent = (i - 1) / 2
+        let a = heap.get_cloned(parent) ?? (0, 0)
+        let b = heap.get_cloned(i) ?? (0, 0)
+        if a.0 < b.0 || (a.0 == b.0 && a.1 < b.1) {
+            break
+        }
+        let tmp = heap.get_cloned(parent) ?? (0, 0)
+        let _old: (i64, u64) = heap.replace(parent, heap.get_cloned(i) ?? (0, 0)) catch { NotFound { .. } => (0, 0) }
+        let _old2: (i64, u64) = heap.replace(i, tmp) catch { NotFound { .. } => (0, 0) }
+        i = parent
+    }
+}
+
+priv fn heap_pop(mut heap: Vec<(i64, u64)>) -> (i64, u64) {
+    let top = heap.get_cloned(0) ?? (0, 0)
+    let last: (i64, u64) = heap.pop() catch { NotFound { .. } => (0, 0) }
+    if !heap.is_empty() {
+        let _old: (i64, u64) = heap.replace(0, last) catch { NotFound { .. } => (0, 0) }
+        let i: u64 = 0
+        loop {
+            let left = 2 * i + 1
+            let right = 2 * i + 2
+            let smallest = i
+            if left < heap.len() {
+                let a = heap.get_cloned(left) ?? (0, 0)
+                let b = heap.get_cloned(smallest) ?? (0, 0)
+                if a.0 < b.0 || (a.0 == b.0 && a.1 < b.1) {
+                    smallest = left
+                }
+            }
+            if right < heap.len() {
+                let a = heap.get_cloned(right) ?? (0, 0)
+                let b = heap.get_cloned(smallest) ?? (0, 0)
+                if a.0 < b.0 || (a.0 == b.0 && a.1 < b.1) {
+                    smallest = right
+                }
+            }
+            if smallest == i {
+                break
+            }
+            let tmp = heap.get_cloned(i) ?? (0, 0)
+            let _old: (i64, u64) = heap.replace(i, heap.get_cloned(smallest) ?? (0, 0)) catch { NotFound { .. } => (0, 0) }
+            let _old2: (i64, u64) = heap.replace(smallest, tmp) catch { NotFound { .. } => (0, 0) }
+            i = smallest
+        }
+    }
+    top
+}
+
+priv fn rule_timing(items: Vec<core.Cue>, mut out: Vec<Finding>) {
+    let entries: Vec<(i64, i64, u64)> = []
+    let i: u64 = 0
+    while i < items.len() {
+        let item = items.get_cloned(i) ?? core.Cue { index: 0, start_ms: 0, end_ms: 0, text: "" }
+        entries.push((item.start_ms, item.end_ms, i))
+        i += 1
+    }
+    entries.sort_by { a, b =>
+        if a.0 != b.0 {
+            if a.0 < b.0 { .Less } else { .Greater }
+        } else if a.1 != b.1 {
+            if a.1 < b.1 { .Less } else { .Greater }
+        } else if a.2 != b.2 {
+            if a.2 < b.2 { .Less } else { .Greater }
+        } else {
+            .Equal
+        }
+    }
+    let order: Vec<u64> = []
+    for entry in entries {
+        order.push(entry.2)
+    }
+    let heap: Vec<(i64, u64)> = []
+    let active: Set<u64> = Set.new()
+    let partners: Map<u64, u64> = Map.new()
+    for position in order {
+        let item = items.get_cloned(position) ?? core.Cue { index: 0, start_ms: 0, end_ms: 0, text: "" }
+        while !heap.is_empty() {
+            let top = heap.get_cloned(0) ?? (0, 0)
+            if top.0 > item.start_ms {
+                break
+            }
+            let expired = heap_pop(mut heap)
+            active.remove(expired.1)
+        }
+        if item.start_ms < 0 || item.end_ms <= item.start_ms {
+            out.push(finding("error", "invalid_timecode", some_index(item), "The cue has an invalid time interval.", "end_ms=${item.end_ms};start_ms=${item.start_ms}"))
+            continue
+        }
+        if !active.is_empty() {
+            let partner = (heap.get_cloned(0) ?? (0, 0)).1
+            if !partners.contains(position) {
+                partners.insert(position, partner)
+            }
+            if !partners.contains(partner) {
+                partners.insert(partner, position)
+            }
+        }
+        active.insert(position)
+        heap_push(mut heap, (item.end_ms, position))
+    }
+    let positions: Vec<u64> = []
+    for key in partners.keys_view() {
+        positions.push(key)
+    }
+    positions.sort()
+    for position in positions {
+        let item = items.get_cloned(position) ?? core.Cue { index: 0, start_ms: 0, end_ms: 0, text: "" }
+        let partner = partners.lookup(position) ?? 0
+        let other = items.get_cloned(partner) ?? core.Cue { index: 0, start_ms: 0, end_ms: 0, text: "" }
+        out.push(finding("warning", "overlap", some_index(item), "The cue interval overlaps another subtitle.", "overlaps_with=[${other.index}]"))
+    }
+}
+
+priv fn rule_cue_order(items: Vec<core.Cue>, mut out: Vec<Finding>) {
+    let have_previous = false
+    let previous_start: i64 = 0
+    for item in items {
+        if item.start_ms < 0 || item.end_ms <= item.start_ms {
+            continue
+        }
+        if have_previous && item.start_ms < previous_start {
+            out.push(finding("info", "non_monotonic_order", some_index(item), "The cue is out of temporal order.", "previous_start_ms=${previous_start};start_ms=${item.start_ms}"))
+        }
+        have_previous = true
+        previous_start = item.start_ms
+    }
+}
+
+priv fn rule_content(e: Engine, items: Vec<core.Cue>, rules: Rules, mut out: Vec<Finding>) {
+    let first_by_text: Map<str, i64> = Map.new()
+    for item in items {
+        let visible = e.visible_text(item.text)
+        let lines = visible.lines()
+        let normalized = core.textx.casefold(core.textx.collapse_whitespace(visible))
+        let prior = first_by_text.lookup(normalized)
+        if normalized.is_empty() {
+            out.push(finding("warning", "empty_subtitle", some_index(item), "The cue contains no visible text.", ""))
+        } else if prior is .Some(first) {
+            out.push(finding("warning", "duplicate_subtitle", some_index(item), "The cue text is duplicated.", "first_subtitle_index=${first}"))
+        } else {
+            first_by_text.insert(normalized.clone(), item.index.to_i64())
+        }
+        if lines.len() > rules.max_lines {
+            out.push(finding("warning", "too_many_lines", some_index(item), "The cue exceeds the configured maximum number of lines.", "line_count=${lines.len()};maximum_lines=${rules.max_lines}"))
+        }
+        let line_number: u64 = 0
+        for line in lines {
+            line_number += 1
+            if line.trim().is_empty() {
+                out.push(finding("warning", "empty_line", some_index(item), "The cue contains an empty line.", "line_number=${line_number}"))
+            }
+            let characters = core.textx.char_len(line)
+            if characters > rules.max_characters_per_line {
+                out.push(finding("warning", "line_too_long", some_index(item), "The line exceeds the configured maximum number of characters.", "characters=${characters};line_number=${line_number};maximum_characters=${rules.max_characters_per_line}"))
+            }
+        }
+        let duration = item.end_ms - item.start_ms
+        if item.start_ms < 0 || duration <= 0 {
+            continue
+        }
+        if duration < rules.min_duration_ms {
+            out.push(finding("warning", "duration_too_short", some_index(item), "The cue duration is below the configured minimum.", "duration_ms=${duration};minimum_ms=${rules.min_duration_ms}"))
+        }
+        if duration > rules.max_duration_ms {
+            out.push(finding("warning", "duration_too_long", some_index(item), "The cue duration exceeds the configured maximum.", "duration_ms=${duration};maximum_ms=${rules.max_duration_ms}"))
+        }
+        if !normalized.is_empty() {
+            let chars_total: u64 = 0
+            for line in lines {
+                chars_total += core.textx.char_len(line)
+            }
+            let cps = chars_total.to_f64() / (duration.to_f64() / 1000.0)
+            if cps > rules.max_cps {
+                out.push(finding("warning", "cps_exceeded", some_index(item), "The reading speed exceeds the configured maximum CPS.", "cps=${fmt_f64(round3(cps))};maximum_cps=${fmt_f64(rules.max_cps)}"))
+            }
+        }
+    }
+}
+
+priv fn rule_formatting(e: Engine, items: Vec<core.Cue>, mut out: Vec<Finding>) {
+    for item in items {
+        let stack: Vec<str> = []
+        let depth: u64 = 0
+        let broke = false
+        let pos: u64 = 0
+        loop {
+            let caps = regex.Matcher.captures_at(e.html_tag, item.text, pos)
+            if caps is .None {
+                break
+            }
+            let .Some(c) = caps else { break }
+            let (_, hi) = c.group(0) ?? (0, 0)
+            let closing = (c.text(item.text, 1) ?? "") == "/"
+            let name = core.textx.casefold(c.text(item.text, 2) ?? "")
+            let self_closing = (c.text(item.text, 3) ?? "") == "/"
+            pos = if hi > pos { hi } else { pos + 1 }
+            if name == "br" || name == "hr" || name == "img" || name == "meta" || name == "link" || self_closing {
+                continue
+            }
+            if closing {
+                if depth == 0 || (stack.get_cloned(depth - 1) ?? "") != name {
+                    out.push(finding("warning", "malformed_formatting_tag", some_index(item), "The cue's HTML tags are not balanced.", ""))
+                    broke = true
+                    break
+                }
+                depth -= 1
+            } else {
+                if depth < stack.len() {
+                    let _old: str = stack.replace(depth, name.clone()) catch { NotFound { .. } => name }
+                } else {
+                    stack.push(name.clone())
+                }
+                depth += 1
+            }
+        }
+        if !broke && depth > 0 {
+            out.push(finding("warning", "malformed_formatting_tag", some_index(item), "The cue contains unclosed HTML tags.", ""))
+        }
+        let residual = remove_matches(e.ass_block, item.text)
+        let unmatched_open = count_matches(e.ass_open, residual)
+        let unmatched_close = count_matches(e.ass_close, residual)
+        if unmatched_open > 0 || unmatched_close > 0 {
+            out.push(finding("warning", "malformed_formatting_tag", some_index(item), "The ASS style tags of the cue have unbalanced braces.", ""))
+        }
+        let incomplete = regex.is_match(e.incomplete_html, item.text)
+        if incomplete && !item.text.ends_with(">") {
+            out.push(finding("warning", "malformed_formatting_tag", some_index(item), "The cue contains an incomplete HTML tag.", ""))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Source-structure validation and the validate() entry point.
+
+priv fn split_blocks_vtt(content: str) -> Vec<Vec<str>> {
+    let blocks: Vec<Vec<str>> = []
+    let current: Vec<str> = []
+    for raw in content.lines() {
+        if raw.trim().is_empty() {
+            if !current.is_empty() {
+                blocks.push(current.clone())
+                current = []
+            }
+        } else {
+            current.push(raw.clone())
+        }
+    }
+    if !current.is_empty() {
+        blocks.push(current.clone())
+    }
+    blocks
+}
+
+priv fn split_blocks_srt(content: str) -> Vec<Vec<str>> {
+    let lines = content.lines()
+    let blocks: Vec<Vec<str>> = []
+    let current: Vec<str> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        let raw = lines.get_cloned(i) ?? ""
+        if raw.trim().is_empty() {
+            // A blank run is a boundary only when the next non-blank line is
+            // a bare cue number that is not the content's last line.
+            let look = i
+            while look < lines.len() && (lines.get_cloned(look) ?? "").trim().is_empty() {
+                look += 1
+            }
+            let next = if look < lines.len() { (lines.get_cloned(look) ?? "").trim() } else { "" }
+            let digits = !next.is_empty() && all_ascii_digits(next)
+            if digits && look < lines.len() - 1 && !current.is_empty() {
+                blocks.push(current.clone())
+                current = []
+            }
+            i = look
+            continue
+        }
+        current.push(raw)
+        i += 1
+    }
+    if !current.is_empty() {
+        blocks.push(current.clone())
+    }
+    blocks
+}
+
+priv fn all_ascii_digits(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+priv fn digits_to_i64(s: str) -> i64 {
+    let v: i64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        v = v * 10 + (s.byte(i) - '0').to_i64()
+        i += 1
+    }
+    v
+}
+
+priv fn validate_timed_blocks(e: Engine, content: str, file_format: str, mut out: Vec<Finding>, parsed_items: Vec<core.Cue>) {
+    if file_format == "vtt" {
+        let lead = strip_leading(content)
+        let lowered = core.textx.lower(lead)
+        let header_ok = lowered == "webvtt" || lowered.starts_with("webvtt ") || lowered.starts_with("webvtt\t") || lowered.starts_with("webvtt\n") || lowered.starts_with("webvtt\r")
+        if !header_ok {
+            out.push(finding("error", "invalid_format", .None, "The WEBVTT header is missing.", ""))
+        }
+    }
+    if content.trim().is_empty() {
+        return
+    }
+    let trimmed_content = content.trim()
+    let blocks = if file_format == "srt" { split_blocks_srt(trimmed_content) } else { split_blocks_vtt(trimmed_content) }
+    let pattern = if file_format == "srt" { e.srt_line } else { e.vtt_line }
+    // Intervals the parser itself produced with end <= start, counted so a
+    // source finding can be suppressed when the parser already dropped it.
+    let bad_intervals: Vec<(i64, i64, u64)> = []
+    for item in parsed_items {
+        if item.end_ms <= item.start_ms {
+            let found = false
+            let j: u64 = 0
+            while j < bad_intervals.len() {
+                let entry = bad_intervals.get_cloned(j) ?? (0, 0, 0)
+                if entry.0 == item.start_ms && entry.1 == item.end_ms {
+                    let _old: (i64, i64, u64) = bad_intervals.replace(j, (entry.0, entry.1, entry.2 + 1)) catch { NotFound { .. } => (0, 0, 0) }
+                    found = true
+                    break
+                }
+                j += 1
+            }
+            if !found {
+                bad_intervals.push((item.start_ms, item.end_ms, 1))
+            }
+        }
+    }
+    let declared_indices: Map<i64, u64> = Map.new()
+    let cue_number: u64 = 0
+    for block in blocks {
+        let lines: Vec<str> = []
+        for raw in block {
+            let stripped = raw.trim()
+            if !stripped.is_empty() {
+                lines.push(stripped.clone())
+            }
+        }
+        if lines.is_empty() {
+            continue
+        }
+        let start_at: u64 = 0
+        if file_format == "vtt" {
+            let first = lines.get_cloned(0) ?? ""
+            let upper = upper_ascii(first)
+            if upper == "WEBVTT" || upper.starts_with("WEBVTT ") || upper.starts_with("WEBVTT\t") {
+                start_at = 1
+                if lines.len() <= 1 {
+                    continue
+                }
+            }
+            let head = upper_ascii(lines.get_cloned(start_at) ?? "")
+            if head == "NOTE" || head.starts_with("NOTE ") || head.starts_with("NOTE\t") || head == "STYLE" || head.starts_with("STYLE ") || head.starts_with("STYLE\t") || head == "REGION" || head.starts_with("REGION ") || head.starts_with("REGION\t") {
+                continue
+            }
+            if !(lines.get_cloned(start_at) ?? "").contains("-->") && lines.len() - start_at > 1 && (lines.get_cloned(start_at + 1) ?? "").contains("-->") {
+                start_at += 1
+            }
+        }
+        cue_number += 1
+        if file_format == "srt" {
+            let first = lines.get_cloned(start_at) ?? ""
+            if !all_ascii_digits(first) {
+                out.push(finding("error", "invalid_index", .Some(cue_number.to_i64()), "The SRT cue has no numeric index.", ""))
+            } else {
+                let declared = digits_to_i64(first)
+                if declared <= 0 {
+                    out.push(finding("error", "invalid_index", .Some(cue_number.to_i64()), "The SRT cue index must be positive.", "declared_index=${declared}"))
+                } else if declared_indices.contains(declared) {
+                    let first_position = declared_indices.lookup(declared) ?? 0
+                    out.push(finding("error", "duplicate_index", .Some(cue_number.to_i64()), "The SRT cue index is duplicated.", "declared_index=${declared};first_position=${first_position}"))
+                } else {
+                    declared_indices.insert(declared, cue_number)
+                    if declared != cue_number.to_i64() {
+                        out.push(finding("warning", "invalid_format", .Some(cue_number.to_i64()), "SRT numbering is not consecutive from one.", "declared_index=${declared};expected_index=${cue_number}"))
+                    }
+                }
+            }
+        }
+        let time_line_index: u64 = 0
+        let have_time_line = false
+        let li: u64 = start_at
+        while li < lines.len() {
+            if (lines.get_cloned(li) ?? "").contains("-->") {
+                time_line_index = li
+                have_time_line = true
+                break
+            }
+            li += 1
+        }
+        if !have_time_line {
+            if file_format == "srt" {
+                out.push(finding("error", "invalid_timecode", .Some(cue_number.to_i64()), "The block does not contain a valid timecode line.", ""))
+            } else {
+                out.push(finding("warning", "invalid_format", .Some(cue_number.to_i64()), "The block does not contain a valid timecode line.", ""))
+            }
+            continue
+        }
+        let time_line = lines.get_cloned(time_line_index) ?? ""
+        let caps = regex.Matcher.captures(pattern, time_line)
+        let valid = false
+        let interval: (i64, i64) = (0, 0)
+        if caps is .Some(c) {
+            let g1 = c.text(time_line, 1) ?? ""
+            let g2 = c.text(time_line, 2) ?? ""
+            let start = if file_format == "srt" { core.timestamps.srt_to_ms(g1) } else { core.timestamps.vtt_to_ms(g1) }
+            let end = if file_format == "srt" { core.timestamps.srt_to_ms(g2) } else { core.timestamps.vtt_to_ms(g2) }
+            if start is .Some(s) && end is .Some(en) {
+                interval = (s, en)
+                valid = en > s
+            }
+        }
+        if !valid {
+            let suppressed = false
+            if caps is .Some(_) && file_format == "srt" && interval != (0, 0) {
+                let j: u64 = 0
+                while j < bad_intervals.len() {
+                    let entry = bad_intervals.get_cloned(j) ?? (0, 0, 0)
+                    if entry.0 == interval.0 && entry.1 == interval.1 && entry.2 > 0 {
+                        let _old: (i64, i64, u64) = bad_intervals.replace(j, (entry.0, entry.1, entry.2 - 1)) catch { NotFound { .. } => (0, 0, 0) }
+                        suppressed = true
+                        break
+                    }
+                    j += 1
+                }
+            }
+            if !suppressed {
+                out.push(finding("error", "invalid_timecode", .Some(cue_number.to_i64()), "The file's timecode line could not be parsed.", ""))
+            }
+            continue
+        }
+        if time_line_index + 1 >= lines.len() {
+            out.push(finding("warning", "empty_subtitle", .Some(cue_number.to_i64()), "The timecode block contains no text.", ""))
+        }
+    }
+}
+
+priv fn strip_leading(content: str) -> str {
+    let i: u64 = 0
+    while i < content.len() {
+        let b = content.byte(i)
+        if b == ' ' || b == '\t' || b == '\r' || b == '\n' {
+            i += 1
+            continue
+        }
+        // UTF-8 BOM (EF BB BF)
+        if b == 0xEF && i + 2 < content.len() && content.byte(i + 1) == 0xBB && content.byte(i + 2) == 0xBF {
+            i += 3
+            continue
+        }
+        break
+    }
+    content[i..content.len()].clone()
+}
+
+priv fn upper_ascii(s: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 'a' && b <= 'z' {
+            out.push_scalar((b - 32).to_u32())
+        } else {
+            out.push_scalar(b.to_u32())
+        }
+        i += 1
+    }
+    // Non-ASCII bytes pass through byte-wise; only ASCII heads are compared.
+    if out.len() == s.len() {
+        out
+    } else {
+        s.clone()
+    }
+}
+
+priv fn validate_ass_source(e: Engine, content: str, mut out: Vec<Finding>) {
+    let lowered = core.textx.casefold(content)
+    if !lowered.contains("[events]") || !lowered.contains("[script info]") {
+        out.push(finding("error", "invalid_format", .None, "The ASS/SSA file does not contain the required basic sections.", ""))
+    }
+    let dialogue_number: u64 = 0
+    for raw in content.lines() {
+        let line = raw.trim()
+        if !core.textx.casefold(line).starts_with("dialogue:") {
+            continue
+        }
+        dialogue_number += 1
+        let commas: u64 = 0
+        let i: u64 = 0
+        while i < line.len() {
+            if line.byte(i) == ',' {
+                commas += 1
+            }
+            i += 1
+        }
+        if commas < 9 {
+            out.push(finding("error", "invalid_format", .Some(dialogue_number.to_i64()), "The ASS/SSA Dialogue line does not have the expected fields.", ""))
+            continue
+        }
+        let timing = ass_dialogue_timing(e, line)
+        let bad = if timing is .Some(pair) { pair.1 <= pair.0 } else { true }
+        if bad {
+            out.push(finding("error", "invalid_timecode", .Some(dialogue_number.to_i64()), "The ASS/SSA Dialogue line contains invalid timecodes.", ""))
+        }
+    }
+}
+
+priv fn ass_dialogue_timing(e: Engine, line: str) -> Option<(i64, i64)> {
+    let caps = regex.Matcher.captures(e.ass_dialogue_timing, line)?
+    let h1 = digits_to_i64(caps.text(line, 2) ?? "")
+    let m1 = digits_to_i64(caps.text(line, 3) ?? "")
+    let s1 = digits_to_i64(caps.text(line, 4) ?? "")
+    let f1 = caps.text(line, 5) ?? ""
+    let h2 = digits_to_i64(caps.text(line, 7) ?? "")
+    let m2 = digits_to_i64(caps.text(line, 8) ?? "")
+    let s2 = digits_to_i64(caps.text(line, 9) ?? "")
+    let f2 = caps.text(line, 10) ?? ""
+    if m1 > 59 || s1 > 59 || m2 > 59 || s2 > 59 {
+        return .None
+    }
+    let cs1 = if f1.len() == 1 { digits_to_i64(f1) * 10 } else { digits_to_i64(f1) }
+    let cs2 = if f2.len() == 1 { digits_to_i64(f2) * 10 } else { digits_to_i64(f2) }
+    let start = (h1 * 3600 + m1 * 60 + s1) * 1000 + cs1 * 10
+    let end = (h2 * 3600 + m2 * 60 + s2) * 1000 + cs2 * 10
+    .Some((start, end))
+}
+
+priv fn validate_reference_tags(e: Engine, reference_items: Vec<core.Cue>, items: Vec<core.Cue>, mut out: Vec<Finding>) {
+    let by_index: Map<i64, str> = Map.new()
+    for item in items {
+        by_index.insert(item.index.to_i64(), item.text.clone())
+    }
+    for original in reference_items {
+        let expected = matched_texts(e.formatting_tag, original.text)
+        if expected.is_empty() {
+            continue
+        }
+        let actual: Vec<str> = if by_index.contains(original.index.to_i64()) {
+            matched_texts(e.formatting_tag, by_index.lookup(original.index.to_i64()) ?? "")
+        } else {
+            []
+        }
+        let expected_sorted = expected.clone()
+        expected_sorted.sort()
+        let actual_sorted = actual.clone()
+        actual_sorted.sort()
+        if expected_sorted != actual_sorted {
+            out.push(finding("warning", "formatting_tag_mismatch", .Some(original.index.to_i64()), "Format tags do not match the reference cue.", "actual_tags=${render_str_list(actual)};expected_tags=${render_str_list(expected)}"))
+        }
+    }
+}
+
+priv fn render_str_list(values: Vec<str>) -> str {
+    let out: str = "["
+    let first = true
+    for value in values {
+        if !first {
+            out.push(", ")
+        }
+        first = false
+        out.push("\"${value}\"")
+    }
+    out.push("]")
+    out
+}
+
+/// Deduplicate findings on (severity, rule, index, metadata), keeping the
+/// first occurrence, and wrap them in a report.
+pub fn deduplicate(findings: Vec<Finding>) -> Report {
+    let unique: Vec<Finding> = []
+    let seen: Set<str> = Set.new()
+    for f in findings {
+        let index_part = if f.subtitle_index is .Some(v) { "${v}" } else { "none" }
+        let key = "${f.severity}|${f.rule}|${index_part}|${f.meta}"
+        if !seen.contains(key) {
+            seen.insert(key)
+            unique.push(f.clone())
+        }
+    }
+    Report { findings: unique }
+}
+
+/// Run the full QA validation, like the Python `SubtitleQA.validate`.
+pub fn Engine.validate(e: Engine, items: Vec<core.Cue>, rules: Rules, file_format: str, source_content: Option<str>, reference_items: Option<Vec<core.Cue>>) -> Report {
+    let findings: Vec<Finding> = []
+    rule_cue_index(items, mut findings)
+    rule_timing(items, mut findings)
+    rule_cue_order(items, mut findings)
+    rule_content(e, items, rules, mut findings)
+    rule_formatting(e, items, mut findings)
+    if source_content is .Some(content) {
+        if content.trim().is_empty() {
+            findings.push(finding("warning", "empty_file", .None, "The file contains no subtitles.", ""))
+        }
+        if !file_format.is_empty() {
+            let format = core.textx.lower(file_format)
+            if format == "srt" || format == "vtt" {
+                validate_timed_blocks(e, content, format, mut findings, items)
+            } else if format == "ass" || format == "ssa" {
+                validate_ass_source(e, content, mut findings)
+            }
+        }
+    }
+    if reference_items is .Some(reference) {
+        validate_reference_tags(e, reference, items, mut findings)
+    }
+    deduplicate(findings)
+}

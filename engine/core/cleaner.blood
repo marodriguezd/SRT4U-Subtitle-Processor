@@ -1,0 +1,134 @@
+namespace core.cleaner
+
+/// The compiled spam matchers, mirroring the Python service's pattern lists.
+pub struct Cleaner {
+    priv whole: regex.Matcher
+    priv promotional: Vec<regex.Matcher>
+    priv advertisement: Vec<regex.Matcher>
+}
+
+priv fn combine_patterns(patterns: Vec<str>) -> str {
+    let combined: str = ""
+    let first = true
+    for pattern in patterns {
+        if !first {
+            combined.push("|")
+        }
+        first = false
+        if pattern.starts_with("(?i)") {
+            combined.push("(?i:")
+            combined.push(pattern[4..pattern.len()])
+            combined.push(")")
+        } else {
+            combined.push("(?:")
+            combined.push(pattern)
+            combined.push(")")
+        }
+    }
+    combined
+}
+
+priv fn compile_all(patterns: Vec<str>, options: regex.CompileOptions) -> Vec<regex.Matcher> fails { regex.Refused } {
+    let out: Vec<regex.Matcher> = []
+    for pattern in patterns {
+        out.push(regex.Matcher.compile(pattern, options)?)
+    }
+    out
+}
+
+/// Build the cleaner: one combined whole-line matcher plus per-pattern
+/// promotional and advertisement matchers, as in the Python service.
+pub fn Cleaner.new() -> Cleaner fails { regex.Refused } {
+    let whole_pattern = "^${combine_patterns(whole_line_patterns())}$"
+    // The two large promotional patterns exceed the default compile budget
+    // and need the Runtime (PikeVM) budget; everything else takes the
+    // default budget and its DFA path.
+    let runtime = regex.CompileOptions { budget: regex.BudgetMode.Runtime }
+    Cleaner {
+        whole: regex.Matcher.compile(whole_pattern, regex.CompileOptions {})?,
+        promotional: compile_all(promotional_patterns(), runtime)?,
+        advertisement: compile_all(advertisement_patterns(), regex.CompileOptions {})?,
+    }
+}
+
+/// Classify one subtitle line as spam, with the Python verdicts.
+pub fn Cleaner.is_spam_line(c: Cleaner, line: str) -> bool {
+    let stripped = line.trim()
+    if stripped.is_empty() {
+        return false
+    }
+    if regex.is_match(c.whole, stripped) {
+        return true
+    }
+    for m in c.promotional {
+        if regex.is_match(m, stripped) {
+            return true
+        }
+    }
+    for m in c.advertisement {
+        if regex.is_match(m, stripped) {
+            return true
+        }
+    }
+    false
+}
+
+/// Profiling probes: the verdict of each pattern group on an already
+/// stripped line, so the hot groups can be measured in isolation.
+pub fn Cleaner.whole_matches(c: Cleaner, stripped: str) -> bool {
+    regex.is_match(c.whole, stripped)
+}
+
+/// Promotional group probe (see `whole_matches`).
+pub fn Cleaner.promo_matches(c: Cleaner, stripped: str) -> bool {
+    for m in c.promotional {
+        if regex.is_match(m, stripped) {
+            return true
+        }
+    }
+    false
+}
+
+/// Advertisement group probe (see `whole_matches`).
+pub fn Cleaner.ads_matches(c: Cleaner, stripped: str) -> bool {
+    for m in c.advertisement {
+        if regex.is_match(m, stripped) {
+            return true
+        }
+    }
+    false
+}
+
+/// Clean every cue: drop spam lines, strip kept lines, drop emptied cues,
+/// reindex from 1. Returns (kept cues, total lines seen, deleted lines).
+pub fn Cleaner.clean(c: Cleaner, items: Vec<core.Cue>) -> (Vec<core.Cue>, u64, u64) {
+    let out: Vec<core.Cue> = []
+    let total: u64 = 0
+    let deleted: u64 = 0
+    for item in items {
+        let kept: Vec<str> = []
+        for line in item.text.split("\n") {
+            total += 1
+            let trimmed = line.trim()
+            if trimmed.is_empty() {
+                continue
+            }
+            if c.is_spam_line(line) {
+                deleted += 1
+                continue
+            }
+            kept.push(trimmed.clone())
+        }
+        if !kept.is_empty() {
+            out.push(core.Cue {
+                index: out.len() + 1,
+                start_ms: item.start_ms,
+                end_ms: item.end_ms,
+                text: std.text.join(kept, "\n"),
+                style: item.style.clone(),
+                extra: item.extra.clone(),
+            })
+        }
+    }
+    (out, total, deleted)
+}

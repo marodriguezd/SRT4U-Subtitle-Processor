@@ -1,0 +1,15 @@
+namespace core
+
+test "ass to_ass_text" {
+    assert core.ass.to_ass_text("Hola") == "Hola"
+    assert core.ass.to_ass_text("<i>Good morning</i>") == "{\\i1}Good morning{\\i0}"
+    assert core.ass.to_ass_text("a{b}c") == "a\\{b\\}c"
+    assert core.ass.to_ass_text("uno\ndos") == "uno\\Ndos"
+    assert core.ass.to_ass_text("<b>x</b> y <u>z</u>") == "{\\b1}x{\\b0} y {\\u1}z{\\u0}"
+}
+
+test "ass safe style name" {
+    assert core.ass.is_safe_style_name("Default")
+    assert core.ass.is_safe_style_name("Con,coma") == false
+    assert core.ass.is_safe_style_name("") == false
+}

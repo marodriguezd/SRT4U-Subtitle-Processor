@@ -1,0 +1,52 @@
+namespace core.cleaner
+
+// Pattern tables generated from SubtitleService (verbatim .pattern strings).
+// Whole-line patterns are fullmatched as one combined alternation, exactly
+// like the Python `_combine_patterns`; promotional/advertisement use search.
+
+pub fn whole_line_patterns() -> Vec<str> {
+    [
+        r"(?i)^[\[\(]?\s*subtitled?\s+by\b.*",
+        r"(?i)^[\[\(]?\s*subtitulad[oa]s?\s+(?:por|de)\b.*",
+        r"(?i)^[\[\(]?\s*subt[ií]tulos\s+(?:por|de|sincronizad[oa]s?\s+por)\b.*",
+        r"(?i)^[\[\(]?\s*traducci[oó]n\s+(?:de|por)\b.*",
+        r"(?i)^[\[\(]?\s*ripped\s+by\b.*",
+        r"(?i)^[\[\(]?\s*encoded\s+by\b.*",
+        r"(?i)^[\[\(]?\s*sync(?:ed|hronized|hronizado|hronizad[oa]s?)\s+by\b.*",
+        r"(?i)^[\[\(]?\s*(?:downloaded|descargad[oa]o?)\s+from\b.*",
+        r"(?i)^[\[\(]?\s*descargad[oa]s?\s+de\b.*",
+        r"(?i)^[\[\(]?\s*release\s*:\s*\S+.*",
+        r"(?i)^[\[\(]?\s*uploads?\s+(?:by|from)\b.*",
+        r"(?i)^[\[\(]?\s*subtitled?\s+by\s*:.*",
+        r"(?i)^https?://\S+$",
+        r"(?i)^www\.[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}$",
+        r"(?i)^t\.me/[a-zA-Z0-9_\-]+$",
+        r"(?i)^joinchat/[a-zA-Z0-9_\-]+$",
+        r"(?i)^telegram:?\s*@\w+$",
+        r"(?i)^(?:yts|rarbg|yify|opensubtitles|addic7ed|subscene)[\w.\-]*(?:\.(?:com|org|net|mx|to|ru|me|io|ly))?$",
+        r"[-~]?♪\s*(?:[^\n♪♫]*\b(?:music|música|soundtrack|theme|song)\b[^\n♪♫]*)?♪[-~]?",
+        r"^♪+$",
+        r"^♫+$",
+        r"(?i)\[[^\]]*music[^\]]*\]",
+        r"(?i)\([^\)]*music[^\)]*\)",
+        r"(?i)^we\s*compress\s*knowledge\s*for\s*you!?$",
+    ]
+}
+
+pub fn promotional_patterns() -> Vec<str> {
+    [
+        r"(?i)^(?:please\s+|por\s+favor\s+)?(?:visit|download|watch|stream|get|grab|click|support|rate|join|order|follow|subscribe|suscrib)\b.*(?:https?://\S+|www\.[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}|t\.me/\S+|telegram|\b(?:yts|rarbg|yify|opensubtitles|addic7ed|subscene)\b).*",
+        r"(?i)^(?:please\s+)?(?:available|descarga(?:r|lo)?|disponible)\b.*(?:https?://\S+|www\.[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}|t\.me/\S+|telegram|\b(?:yts|rarbg|yify|opensubtitles|addic7ed|subscene)\b).*",
+        r"(?i)^(?:watch|stream)\s+(?:this|online|now|free)\b.*\b(?:free|online|hd|movie|film|episode|season)\b.*",
+        r"(?i)^full\s+(?:movie|episode|season)\s+(?:available|watch|download|here|at|stream)\b.*",
+    ]
+}
+
+pub fn advertisement_patterns() -> Vec<str> {
+    [
+        r"(?i)^(?:your|our)\s+(?:free\s+)?(?:subtitles?|subs)\s+(?:are\s+)?(?:available|provided|offered)\b.*",
+        r"(?i)^donate\s+(?:to\s+)?(?:our|this)\s+project\b.*",
+        r"(?i)^support\s+(?:our|this)\s+(?:channel|project|subs)\b.*",
+        r"(?i)^rate\s+(?:this|our)\s+(?:movie|film|episode|video)\b.*",
+    ]
+}

@@ -1,0 +1,55 @@
+namespace job
+
+// Tests for the v1 job-spec reader: the full contract, defaults,
+// escapes, and rejection of anything outside the flat dialect.
+
+priv fn must(text: str) -> job.Spec {
+    match job.parse_spec(text) {
+        .Some(s) => s,
+        .None => job.Spec { input_path: "<none>" },
+    }
+}
+
+priv fn rejected(text: str) -> bool {
+    job.parse_spec(text) is .None
+}
+
+test "full spec parses" {
+    let s = must("{\"input_path\": \"in.srt\", \"input_format\": \"srt\", \"clean\": true, \"target_format\": \"vtt\", \"qa\": true, \"analytics\": false, \"output_path\": \"out.vtt\", \"report_path\": \"rep.json\"}")
+    assert s.input_path == "in.srt"
+    assert s.input_format == "srt"
+    assert s.clean == true
+    assert s.target_format == "vtt"
+    assert s.qa == true
+    assert s.analytics == false
+    assert s.output_path == "out.vtt"
+    assert s.report_path == "rep.json"
+}
+
+test "missing keys default" {
+    let s = must("{\"input_path\": \"a.srt\"}")
+    assert s.input_path == "a.srt"
+    assert s.clean == false
+    assert s.target_format == ""
+    assert s.qa == false
+}
+
+test "empty object parses" {
+    assert must("{}").input_path == ""
+    assert must("  {  }  ").input_path == ""
+}
+
+test "escaped characters decode" {
+    let s = must("{\"input_path\": \"C:\\\\tmp\\\\a\\nb.srt\"}")
+    assert s.input_path == "C:\\tmp\\a\nb.srt"
+}
+
+test "malformed specs are rejected" {
+    assert rejected("")
+    assert rejected("[]")
+    assert rejected("{\"a\": 1}")
+    assert rejected("{\"a\": {}}")
+    assert rejected("{\"a\" \"b\"}")
+    assert rejected("{\"a\": \"b\"")
+    assert rejected("{\"a\": tru}")
+}

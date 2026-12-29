@@ -64,6 +64,16 @@ jobs:
           # level, so without it collection fails and no build or release runs.
           uv sync --locked --extra api --extra dev
 
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Blood engine
+        shell: bash
+        run: python3 tools/build_engine.py
+
       - name: Run the Gauntlet (fixture guard, format, lint, full suite, guardrails)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -383,6 +393,24 @@ jobs:
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
 
+      - name: Install Clang 18 for the Blood engine
+        shell: bash
+        run: |
+          # ubuntu-22.04 ships Clang 15; Blood requires Clang 16+.
+          curl -fsSL https://apt.llvm.org/llvm.sh | sudo bash -s -- 18
+
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Blood engine
+        shell: bash
+        env:
+          BLOOD_CC: clang-18
+        run: python3 tools/build_engine.py
+
       - name: Build with PyInstaller
         run: |
           uv run --no-sync --frozen pyinstaller --noconsole --onefile --name "SRT4U" \
@@ -495,6 +523,16 @@ jobs:
           # Base stack from uv.lock; PyInstaller + Pillow from the build
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
           uv sync --locked --no-dev --group build
+
+      - name: Install Blood 0.0.25
+        shell: bash
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Blood engine
+        shell: bash
+        run: python3 tools/build_engine.py
 
       - name: Download Static FFmpeg (macOS)
         run: |

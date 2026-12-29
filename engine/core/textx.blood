@@ -1,0 +1,75 @@
+namespace core.textx
+
+/// Number of Unicode code points (Python `len` on a string).
+pub fn char_len(s: str) -> u64 {
+    let n: u64 = 0
+    for _ in s.chars() {
+        n += 1
+    }
+    n
+}
+
+/// Case folding for the Latin scripts SRT4U sees: ASCII and Latin-1
+/// capitals fold to their minuscules, and ß expands like Python's
+/// `casefold`. Wider Unicode folding is out of scope for the pilot.
+pub fn casefold(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        if c >= 'A' && c <= 'Z' {
+            out.push_scalar(c + 32)
+        } else if c >= 0xC0 && c <= 0xDE && c != 0xD7 {
+            out.push_scalar(c + 32)
+        } else if c == 0xDF {
+            out.push("ss")
+        } else {
+            out.push_scalar(c)
+        }
+    }
+    out
+}
+
+/// Lowercase with the same coverage as `casefold` but ß kept (Python `lower`).
+pub fn lower(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        if c >= 'A' && c <= 'Z' {
+            out.push_scalar(c + 32)
+        } else if c >= 0xC0 && c <= 0xDE && c != 0xD7 {
+            out.push_scalar(c + 32)
+        } else {
+            out.push_scalar(c)
+        }
+    }
+    out
+}
+
+/// Split on runs of whitespace and rejoin with single spaces (Python
+/// `" ".join(text.split())`).
+pub fn collapse_whitespace(s: str) -> str {
+    let parts: Vec<str> = []
+    let current: str = ""
+    for c in s.chars() {
+        if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0B || c == 0x0C || c == 0x85 || c == 0xA0 {
+            if !current.is_empty() {
+                parts.push(current.clone())
+                current = ""
+            }
+        } else {
+            current.push_scalar(c)
+        }
+    }
+    if !current.is_empty() {
+        parts.push(current.clone())
+    }
+    std.text.join(parts, " ")
+}
+
+/// Split into whitespace-separated words (Python `text.split()`).
+pub fn words(s: str) -> Vec<str> {
+    let collapsed = collapse_whitespace(s)
+    if collapsed.is_empty() {
+        []
+    } else {
+        collapsed.split(" ")
+    }
+}

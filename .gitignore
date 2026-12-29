@@ -64,3 +64,9 @@ gauntlet.log
 .ruff_cache/
 # Internal working documents (kept locally, not published)
 docs/tech-debt.md
+
+# Blood engine build outputs (built by tools/build_engine.py)
+/assets/engine/
+engine/job/job
+engine/job/job.exe
+engine/core/pkg/

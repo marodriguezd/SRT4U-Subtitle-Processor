@@ -1,0 +1,226 @@
+namespace job
+
+// The production engine entry point: one job per invocation.
+// Usage: srt4u-engine <job.json> — the job spec is the flat v1
+// contract parsed by job.spec; the engine reads the input file,
+// computes in a single process (block-parallel cleaning with the
+// hand-written matchers), writes the output file and a JSON report.
+// Exit codes: 0 ok, 2 bad job spec, 1 runtime failure.
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        work() catch { e => { let _ = dbg(e); 1 } }
+    }
+}
+
+priv fn out_line(s: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { e => { let _ = dbg(e); () } }
+}
+
+priv fn json_escape(s: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == 34 {
+            out = "${out}\\\""
+        } else if b == 92 {
+            out = "${out}\\\\"
+        } else if b == 10 {
+            out = "${out}\\n"
+        } else if b == 13 {
+            out = "${out}\\r"
+        } else if b == 9 {
+            out = "${out}\\t"
+        } else if b < 32 {
+            out = "${out} "
+        } else {
+            out = "${out}${s[i..i + 1]}"
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn clone_cue(item: core.Cue, index: u64) -> core.Cue {
+    core.Cue {
+        index: index,
+        start_ms: item.start_ms,
+        end_ms: item.end_ms,
+        text: item.text.clone(),
+        style: item.style.clone(),
+        extra: item.extra.clone(),
+    }
+}
+
+priv fn clean_block(block: Vec<core.Cue>) -> (Vec<core.Cue>, u64, u64) {
+    let kept: Vec<core.Cue> = []
+    let total: u64 = 0
+    let deleted: u64 = 0
+    for item in block {
+        let (cue, t, d) = core.handmatch.clean_one_hand(item)
+        total += t
+        deleted += d
+        if cue is .Some(c) {
+            kept.push(c)
+        }
+    }
+    (kept, total, deleted)
+}
+
+priv fn line_count(items: Vec<core.Cue>) -> u64 {
+    let total: u64 = 0
+    for item in items {
+        let lines: u64 = 1
+        let i: u64 = 0
+        while i < item.text.len() {
+            if item.text.byte(i) == 10 {
+                lines += 1
+            }
+            i += 1
+        }
+        total += lines
+    }
+    total
+}
+
+priv fn findings_json(report: core.qa.Report) -> str {
+    let out = ""
+    let first = true
+    for f in report.findings {
+        if first {
+            first = false
+        } else {
+            out = "${out},"
+        }
+        let idx = match f.subtitle_index {
+            .Some(v) => "${v}",
+            .None => "null",
+        }
+        out = "${out}{\"severity\":\"${json_escape(f.severity)}\",\"rule\":\"${json_escape(f.rule)}\",\"subtitle_index\":${idx},\"message\":\"${json_escape(f.message)}\",\"meta\":\"${json_escape(f.meta)}\"}"
+    }
+    out
+}
+
+priv fn work() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, regex.Refused } {
+    let t_start = std.perf.now_ns()
+    let args = std.os.args()
+    if args.len() < 1 {
+        out_line("usage: srt4u-engine <job.json>\n")
+        return 2
+    }
+    let spec_text = std.sys.Fs.read_text(args.get_cloned(0) ?? "")?
+    let spec = match job.parse_spec(spec_text) {
+        .Some(s) => s,
+        .None => {
+            out_line("{\"error\": \"invalid job spec\"}\n")
+            return 2
+        }
+    }
+    let target = if spec.target_format.is_empty() {
+        spec.input_format.clone()
+    } else {
+        spec.target_format.clone()
+    }
+    let format_ok = spec.input_format == "srt" || spec.input_format == "vtt" || spec.input_format == "ass" || spec.input_format == "txt"
+    let target_ok = target == "srt" || target == "vtt" || target == "ass" || target == "txt"
+    if !format_ok || !target_ok {
+        out_line("{\"error\": \"unknown format\"}\n")
+        return 2
+    }
+    if spec.input_path.is_empty() || spec.output_path.is_empty() || spec.report_path.is_empty() {
+        out_line("{\"error\": \"missing paths\"}\n")
+        return 2
+    }
+    let content = std.sys.Fs.read_text(spec.input_path.clone())?
+    let timing = core.formats.Timing.new()?
+    let known: Map<str, str> = Map.new()
+    let items: Vec<core.Cue> = if spec.input_format == "srt" {
+        let (parsed, _) = timing.parse_srt(content.clone())
+        parsed
+    } else if spec.input_format == "vtt" {
+        let (parsed, _) = timing.parse_vtt(content.clone())
+        parsed
+    } else if spec.input_format == "ass" {
+        let (parsed, _, styles) = timing.parse_ass(content.clone())
+        known = styles
+        parsed
+    } else {
+        core.formats.parse_txt(content.clone())
+    }
+    let cues_in = items.len()
+    let total_lines = line_count(items.clone())
+    let deleted_lines: u64 = 0
+    let out_items: Vec<core.Cue> = if spec.clean {
+        // Block pipeline: split, clean in parallel, recompose in order.
+        let blocks: Vec<Vec<core.Cue>> = []
+        let current: Vec<core.Cue> = []
+        for item in items {
+            current.push(clone_cue(item, item.index))
+            if current.len() >= 5000 {
+                blocks.push(move current)
+                current = []
+            }
+        }
+        if current.len() > 0 {
+            blocks.push(move current)
+        }
+        let results = std.tasks.par_map(blocks, { block => clean_block(block) })
+        let recomposed: Vec<core.Cue> = []
+        let total: u64 = 0
+        for (kept, t, d) in results {
+            total += t
+            deleted_lines += d
+            for cue in kept {
+                recomposed.push(clone_cue(cue, recomposed.len() + 1))
+            }
+        }
+        total_lines = total
+        recomposed
+    } else {
+        items
+    }
+    let text = if target == "srt" {
+        core.formats.format_srt(out_items.clone())
+    } else if target == "vtt" {
+        core.formats.format_vtt(out_items.clone())
+    } else if target == "ass" {
+        core.formats.format_ass(out_items.clone(), known)
+    } else {
+        core.formats.format_txt(out_items.clone())
+    }
+    std.sys.write_text(spec.output_path.clone(), text)?
+    let elapsed_ms = (std.perf.now_ns() - t_start) / 1000000
+    let elapsed_s = elapsed_ms.to_f64() / 1000.0
+    // QA and analytics share one engine instance when either is on.
+    let qa_json = ""
+    let analytics_json = ""
+    if spec.qa || spec.analytics {
+        let engine = core.qa.Engine.new()?
+        let rules = core.qa.Rules {}
+        if spec.qa {
+            let report = core.qa.Engine.validate(engine, out_items.clone(), rules, target.clone(), .None, .None)
+            let errors = core.qa.Report.error_count(report)
+            let warnings = core.qa.Report.warning_count(report)
+            qa_json = "\"qa\": {\"errors\": ${errors}, \"warnings\": ${warnings}, \"findings\": [${findings_json(report)}]}"
+        }
+        if spec.analytics {
+            let a = core.analytics.analyze(engine, out_items.clone(), rules, target.clone(), .None, elapsed_s, deleted_lines, 0)
+            let c = a.content
+            let tm = a.timing
+            let q = a.quality
+            analytics_json = "\"analytics\": {\"content\": {\"subtitle_count\": ${c.subtitle_count}, \"total_words\": ${c.total_words}, \"total_characters\": ${c.total_characters}, \"average_characters_per_subtitle\": ${c.average_characters_per_subtitle}, \"max_characters_per_subtitle\": ${c.max_characters_per_subtitle}, \"average_words_per_subtitle\": ${c.average_words_per_subtitle}, \"line_count\": ${c.line_count}, \"average_lines_per_subtitle\": ${c.average_lines_per_subtitle}, \"empty_subtitles\": ${c.empty_subtitles}, \"duplicate_subtitles\": ${c.duplicate_subtitles}}, \"timing\": {\"total_duration_ms\": ${tm.total_duration_ms}, \"average_cps\": ${tm.average_cps}, \"maximum_cps\": ${tm.max_cps}, \"min_cps\": ${tm.min_cps}, \"overlapping_subtitles\": ${tm.overlapping_subtitles}, \"too_short_subtitles\": ${tm.too_short_subtitles}, \"too_long_subtitles\": ${tm.too_long_subtitles}, \"cps_violations\": ${tm.cps_violations}}, \"quality\": {\"errors\": ${q.errors}, \"warnings\": ${q.warnings}, \"infos\": ${q.infos}, \"line_length_violations\": ${q.line_length_violations}}}"
+        }
+    }
+    let extras = ""
+    if !qa_json.is_empty() {
+        extras = ", ${qa_json}"
+    }
+    if !analytics_json.is_empty() {
+        extras = "${extras}, ${analytics_json}"
+    }
+    let report = "{\"cues_in\": ${cues_in}, \"cues_out\": ${out_items.len()}, \"total_lines\": ${total_lines}, \"deleted_lines\": ${deleted_lines}, \"elapsed_ms\": ${elapsed_ms}${extras}}"
+    std.sys.write_text(spec.report_path.clone(), report)?
+    out_line("cues_in=${cues_in} cues_out=${out_items.len()} deleted=${deleted_lines} total_ms=${elapsed_ms}\n")
+    0
+}
