@@ -10,10 +10,12 @@ import math
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import (
     QBrush,
     QColor,
+    QFont,
+    QFontMetricsF,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -428,28 +430,60 @@ def button_spec(role: str, dark: bool, state: str) -> LameSpec:
 
 
 class LamePill(QLabel):
-    """Status pill: Lamé background with the label text on top."""
+    """Status pill: Lamé background, text painted in the kind's tone."""
+
+    _TEXT_COLORS = {
+        "ok": ("#B4EED1", "#0C3C32"),
+        "affirmative": ("#C4EEB2", "#153827"),
+        "warn": ("#FFE0BC", "#452403"),
+        "err": ("#F4948C", "#5C1512"),
+        "info": ("#85D7AE", "#146655"),
+        "neutral": ("#A8B8B2", "#465750"),
+        "code": ("#A8B8B2", "#465750"),
+    }
 
     def __init__(
         self,
-        kind: str = "neutral",
         text: str = "",
+        kind: str = "neutral",
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(text, parent)
         self._kind = kind
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
     def set_kind(self, kind: str) -> None:
         self._kind = kind
         self.update()
 
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(hint.width() + 22, max(22, hint.height() + 7))
+
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        dark = Styles.is_dark()
         painter = QPainter(self)
-        paint_lame(
-            painter, QRectF(self.rect()), pill_spec(self._kind, Styles.is_dark())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint_lame(painter, QRectF(self.rect()), pill_spec(self._kind, dark))
+        color = self._TEXT_COLORS.get(self._kind, self._TEXT_COLORS["neutral"])[
+            0 if dark else 1
+        ]
+        painter.setPen(QColor(color))
+        if self._kind == "code":
+            font = QFont("JetBrains Mono", 10)
+            font.setPixelSize(11)
+            font.setWeight(QFont.Weight.DemiBold)
+        else:
+            font = QFont(Styles.TEXT_FAMILY, 11)
+            font.setPixelSize(11)
+            font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        painter.drawText(
+            self.rect().adjusted(9, 0, -9, 0),
+            Qt.AlignmentFlag.AlignCenter,
+            self.text(),
         )
         painter.end()
-        super().paintEvent(event)
 
 
 def pill_spec(kind: str, dark: bool) -> LameSpec:
@@ -461,6 +495,7 @@ def pill_spec(kind: str, dark: bool) -> LameSpec:
         "err": ("#2E1E22", "#FADEDC"),
         "info": ("#253330", "#EBF1EC"),
         "neutral": ("#1E262B", "#EBF1EC"),
+        "code": ("#1E262B", "#EBF1EC"),
     }
     fill = fills.get(kind, fills["neutral"])[0 if dark else 1]
     return LameSpec(7, 3.6, fill, None)
@@ -472,6 +507,12 @@ class LameComboBox(QComboBox):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._code_tag = ""
+
+    def set_code_tag(self, text: str) -> None:
+        """Small mono tag shown at the right edge (the current value's code)."""
+        self._code_tag = text
+        self.update()
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         painter = QPainter(self)
@@ -495,11 +536,48 @@ class LameComboBox(QComboBox):
         )
         painter.setPen(QColor(Styles.TEXT if dark else Styles.TEXT_MAIN_LIGHT))
         painter.setFont(self.font())
+        display_text = self.currentText()
+        if self._code_tag:
+            tag_font = QFont("JetBrains Mono", 10)
+            tag_font.setPixelSize(11)
+            tag_w = QFontMetricsF(tag_font).horizontalAdvance(self._code_tag) + 12
+            tag_rect = QRectF(
+                self.width() - 30 - tag_w,
+                (self.height() - 20) / 2,
+                tag_w,
+                20,
+            )
+            text_rect.setRight(int(tag_rect.x()) - 6)
+            display_text = painter.fontMetrics().elidedText(
+                display_text,
+                Qt.TextElideMode.ElideRight,
+                int(text_rect.width()),
+            )
         painter.drawText(
             text_rect,
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            self.currentText(),
+            display_text,
         )
+        if self._code_tag:
+            painter.setFont(tag_font)
+            paint_lame(
+                painter,
+                tag_rect,
+                LameSpec(
+                    6,
+                    3.6,
+                    "#1E262B" if dark else "#EBF1EC",
+                    None,
+                ),
+            )
+            painter.setPen(
+                QColor(Styles.TEXT_MUTED if dark else Styles.TEXT_MUTED_LIGHT)
+            )
+            painter.drawText(
+                tag_rect,
+                Qt.AlignmentFlag.AlignCenter,
+                self._code_tag,
+            )
         chevron = "#8C9E97" if dark else "#53655E"
         pen = QPen(QColor(chevron), 1.6)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
