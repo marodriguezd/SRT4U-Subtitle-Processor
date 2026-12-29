@@ -259,9 +259,11 @@ class LameButton(QPushButton):
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.state &= ~QStyle.StateFlag.State_HasFocus
-        self.style().drawControl(
-            QStyle.ControlElement.CE_PushButtonLabel, option, painter, self
-        )
+        style = self.style()
+        if style is not None:
+            style.drawControl(
+                QStyle.ControlElement.CE_PushButtonLabel, option, painter, self
+            )
         painter.end()
 
 
@@ -446,7 +448,11 @@ class LameComboBox(QComboBox):
         )
         option = QStyleOptionComboBox()
         self.initStyleOption(option)
-        text_rect = self.style().subControlRect(
+        style = self.style()
+        if style is None:
+            painter.end()
+            return
+        text_rect = style.subControlRect(
             QStyle.ComplexControl.CC_ComboBox,
             option,
             QStyle.SubControl.SC_ComboBoxEditField,

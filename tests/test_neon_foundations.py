@@ -73,6 +73,7 @@ def _pixel(widget: ModernToggle, x: int, y: int) -> QColor:
 
 
 def test_toggle_geometry_and_colors(qtbot) -> None:
+    Styles.set_dark(True)
     toggle = ModernToggle(checked=True)
     qtbot.addWidget(toggle)
     assert (toggle.width(), toggle.height()) == (44, 24)
