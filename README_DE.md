@@ -61,10 +61,13 @@ Engine ist eine Optimierung, niemals eine Voraussetzung.
   Übersetzung für `.srt`-, `.vtt`- und `.txt`-Dateien;
   Übersetzungsläufe und `.ass`-Dateien laufen weiterhin über
   den Python-Weg.
-- **Windows:** Die native Engine ist **in Entwicklung** — ein
-  Rust-Zwilling der Blood-Engine, gebunden an denselben Vertrag
-  und dieselbe Paritätshürde. Bis er landet, läuft unter Windows
-  Weg A mit identischen Ergebnissen.
+- **Windows:** Die Engine ist ein Rust-Zwilling der
+  Blood-Engine, gebunden an denselben Vertrag und dieselbe
+  Paritätshürde, und wird aus den Quellen in `engine-rs/` mit
+  einem einzigen Befehl gebaut (siehe Rezept). Der
+  Windows-Build packt ihn in die ausführbare Datei, sodass
+  das `.msi`-Installationsprogramm das vollständige Sandwich
+  ist.
 - **Was du brauchst:** alles aus Weg A, plus die
   Blood-Toolchain (fixierte Version; ein Installationsbefehl im
   Rezept).
