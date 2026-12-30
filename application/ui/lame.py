@@ -15,12 +15,13 @@ from PyQt6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontMetrics,
     QFontMetricsF,
+    QIcon,
     QLinearGradient,
     QPainter,
     QPainterPath,
     QPaintEvent,
-    QPalette,
     QPen,
     QRadialGradient,
 )
@@ -31,7 +32,6 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QStackedWidget,
     QStyle,
-    QStyleOptionButton,
     QStyleOptionComboBox,
     QWidget,
 )
@@ -80,14 +80,29 @@ def lame_path(
     return path
 
 
+def parse_color(value: str) -> QColor:
+    """QColor for a design token: ``#hex`` or CSS ``rgba(r, g, b, a)``.
+
+    QColor does not parse the CSS rgba() form (it silently yields black),
+    so the preview's translucent stops are converted explicitly here.
+    """
+    text = value.strip()
+    if text.startswith("rgba(") and text.endswith(")"):
+        parts = [part.strip() for part in text[5:-1].split(",")]
+        red, green, blue = (int(float(parts[i])) for i in range(3))
+        alpha = int(round(float(parts[3]) * 255))
+        return QColor(red, green, blue, alpha)
+    return QColor(text)
+
+
 def _brush_for_stops(rect: QRectF, stops: Tuple[str, str, str]) -> QBrush:
     """Solid brush when all stops match, else the zenith vertical gradient."""
     if stops[0] == stops[1] == stops[2]:
-        return QBrush(QColor(stops[0]))
+        return QBrush(parse_color(stops[0]))
     gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-    gradient.setColorAt(0.0, QColor(stops[0]))
-    gradient.setColorAt(0.55, QColor(stops[1]))
-    gradient.setColorAt(1.0, QColor(stops[2]))
+    gradient.setColorAt(0.0, parse_color(stops[0]))
+    gradient.setColorAt(0.55, parse_color(stops[1]))
+    gradient.setColorAt(1.0, parse_color(stops[2]))
     return QBrush(gradient)
 
 
@@ -113,7 +128,7 @@ def paint_lame(
     fill_path = lame_path(rect.width(), rect.height(), spec.radius, spec.exponent)
     fill_path.translate(rect.topLeft())
     if spec.fill is not None:
-        painter.fillPath(fill_path, QBrush(QColor(spec.fill)))
+        painter.fillPath(fill_path, QBrush(parse_color(spec.fill)))
     if spec.stroke is None:
         return
     inset = spec.stroke_width / 2
@@ -147,7 +162,7 @@ def card_spec(dark: bool) -> LameSpec:
     return _spec(
         dark,
         LameSpec(18, 3.7, "#1A1B23", ("#2C363B", "#2C363B", "#2C363B")),
-        LameSpec(18, 3.7, "#F9FBF8", ("#D4DFD8", "#D4DFD8", "#D4DFD8")),
+        LameSpec(18, 3.7, "#FFFFFF", ("#D4DFD8", "#D4DFD8", "#D4DFD8")),
     )
 
 
@@ -304,23 +319,37 @@ class LameButton(QPushButton):
                 ("#A5D48B", "#A5D48B", "#A5D48B"),
             )
             paint_lame(painter, QRectF(self.rect()), focus)
-        option = QStyleOptionButton()
-        self.initStyleOption(option)
-        option.state &= ~QStyle.StateFlag.State_HasFocus
-        if state == "disabled" and self._role == "affirmative":
-            option.palette.setColor(
-                QPalette.ColorRole.ButtonText,
-                QColor("#6D8779" if dark else "#60726A"),
-            )
+        # The label is drawn by hand: the stylesheet style would override
+        # the palette with its generic QPushButton text colour.
+        if state == "disabled":
+            text_color = QColor("#6D8779" if dark else "#60726A")
         elif self._role in self._ROLE_TEXT:
-            option.palette.setColor(
-                QPalette.ColorRole.ButtonText,
-                QColor(self._ROLE_TEXT[self._role][0 if dark else 1]),
+            text_color = QColor(self._ROLE_TEXT[self._role][0 if dark else 1])
+        else:
+            text_color = QColor(Styles.TEXT if dark else Styles.TEXT_MAIN_LIGHT)
+        painter.setPen(text_color)
+        painter.setFont(self.font())
+        text = self.text()
+        icon = self.icon()
+        icon_size = self.iconSize()
+        metrics = QFontMetrics(self.font())
+        text_w = metrics.horizontalAdvance(text) if text else 0
+        icon_w = 0
+        if not icon.isNull():
+            icon_w = icon_size.width() + (6 if text else 0)
+        x = (self.width() - icon_w - text_w) / 2
+        if not icon.isNull():
+            mode = QIcon.Mode.Disabled if state == "disabled" else QIcon.Mode.Normal
+            pixmap = icon.pixmap(icon_size, mode)
+            painter.drawPixmap(
+                int(x), int((self.height() - icon_size.height()) / 2), pixmap
             )
-        style = self.style()
-        if style is not None:
-            style.drawControl(
-                QStyle.ControlElement.CE_PushButtonLabel, option, painter, self
+            x += icon_w
+        if text:
+            painter.drawText(
+                QRectF(x, 0, text_w + 2, self.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                text,
             )
         painter.end()
 
@@ -495,7 +524,7 @@ class LamePill(QLabel):
         color = self._TEXT_COLORS.get(self._kind, self._TEXT_COLORS["neutral"])[
             0 if dark else 1
         ]
-        painter.setPen(QColor(color))
+        painter.setPen(parse_color(color))
         if self._kind == "code":
             font = QFont("JetBrains Mono", 10)
             font.setPixelSize(11)

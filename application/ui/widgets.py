@@ -75,6 +75,8 @@ from .lame import (
     LamePill,
     LameSpec,
     card_spec,
+    card_white_spec,
+    container_spec,
     lame_path,
     paint_lame,
     sub_card_spec,
@@ -281,7 +283,7 @@ class Divider(QWidget):
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         p = QPainter(self)
-        color = "#242D32" if Styles.is_dark() else "#DCE5DF"
+        color = "#242D32" if Styles.is_dark() else "#D4DFD8"
         p.fillRect(self.rect(), QColor(color))
         p.end()
 
@@ -616,12 +618,14 @@ class DropZone(QFrame):
         layout.addLayout(middle, 1)
 
         self.btn_browse = LameButton()
-        self.btn_browse.set_role("mint")
-        self.btn_browse.setFixedHeight(40)
+        self.btn_browse.set_role("neutral")
+        self.btn_browse.setProperty("class", "btn-sm")
+        self.btn_browse.setFixedHeight(34)
         self.btn_browse.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_browse.clicked.connect(self._browse)
         layout.addWidget(self.btn_browse)
         self.retranslate()
+        self.refresh_theme()
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         from .lame import LameSpec, paint_lame
@@ -632,7 +636,11 @@ class DropZone(QFrame):
         if self._drag_active:
             stroke = ("#A5D48B",) * 3 if dark else ("#26593C",) * 3
         else:
-            stroke = ("#2C363B",) * 3 if dark else ("#C9D6CE",) * 3
+            stroke = (
+                ("rgba(165,212,139,0.42)",) * 3
+                if dark
+                else ("rgba(38,89,60,0.42)",) * 3
+            )
         spec = LameSpec(
             18,
             3.7,
@@ -644,9 +652,28 @@ class DropZone(QFrame):
         paint_lame(painter, QRectF(self.rect()), spec)
         painter.end()
 
+    def _tile_colors(self) -> tuple[str, str]:
+        # (fill, icon) for the tile: affirmative tile per the preview.
+        if Styles.is_dark():
+            return "#224434", "#C4EEB2"
+        return "#D7ECDF", "#153827"
+
+    def refresh_theme(self) -> None:
+        fill, color = self._tile_colors()
+        self.icon_tile.set_fill(fill)
+        name = "file-text" if self.current_subtitle_path else "upload"
+        self.icon_tile.set_icon(name, color)
+        neutral = Styles.TEXT_SUBTLE if Styles.is_dark() else Styles.TEXT_SUBTLE_LIGHT
+        self.btn_browse.setIcon(
+            Icons.get_icon(
+                "folder", normal_color=neutral, active_color=neutral, size=15
+            )
+        )
+        self.update()
+
     def retranslate(self) -> None:
         if not self.current_subtitle_path:
-            self.icon_tile.set_icon("upload", Styles.ACCENT)
+            self.icon_tile.set_icon("upload", self._tile_colors()[1])
             self._full_name = t("dropzone.title")
             self.title_label.setText(self._full_name)
             self.formats_label.setText(t("dropzone.formats"))
@@ -656,7 +683,7 @@ class DropZone(QFrame):
             self.sub_label.hide()
             self.btn_browse.setText(t("dropzone.browse"))
         else:
-            self.icon_tile.set_icon("file-text", Styles.ACCENT)
+            self.icon_tile.set_icon("file-text", self._tile_colors()[1])
             self._full_name = os.path.basename(self.current_subtitle_path)
             self.title_label.setText(self._full_name)
             self.formats_row_widget.hide()
@@ -808,6 +835,10 @@ class _IconTile(QWidget):
         self._color = color
         self.update()
 
+    def set_fill(self, fill: Optional[str]) -> None:
+        self._fill = fill
+        self.update()
+
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         from .lame import LameSpec, paint_lame
 
@@ -825,8 +856,102 @@ class _IconTile(QWidget):
         painter.end()
 
 
+class SelectableOption(LameFrame):
+    """Selectable card with icon, title and subtitle (Settings choices)."""
+
+    clicked = pyqtSignal()
+
+    def __init__(
+        self,
+        icon_name: str,
+        title: str,
+        subtitle: str = "",
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(container_spec, parent)
+        self._checked = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
+        self._icon_name = icon_name
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setPixmap(
+            Icons.get_pixmap(icon_name, color=Styles.TEXT_MUTED, size=16)
+        )
+        layout.addWidget(self.icon_lbl)
+        texts = QVBoxLayout()
+        texts.setSpacing(2)
+        self.title_lbl = QLabel(title)
+        self.title_lbl.setStyleSheet(
+            f"font-size: 13px; font-weight: 600; color: {Styles.TEXT};"
+        )
+        texts.addWidget(self.title_lbl)
+        self.sub_lbl = QLabel(subtitle)
+        self.sub_lbl.setStyleSheet(
+            "font-family: 'JetBrains Mono'; font-size: 10.8px;"
+            f" color: {Styles.TEXT_FAINT};"
+        )
+        self.sub_lbl.setVisible(bool(subtitle))
+        texts.addWidget(self.sub_lbl)
+        layout.addLayout(texts, stretch=1)
+        self.check_lbl = QLabel()
+        self.check_lbl.setPixmap(
+            Icons.get_pixmap("check", color=Styles.PRIMARY, size=14)
+        )
+        self.check_lbl.hide()
+        layout.addWidget(self.check_lbl)
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, checked: bool) -> None:
+        self._checked = checked
+        from .lame import button_spec
+
+        if checked:
+            self.set_spec_fn(lambda dark: button_spec("affirmative", dark, "normal"))
+            self.title_lbl.setStyleSheet(
+                "font-size: 13px; font-weight: 600; color: #C4EEB2;"
+            )
+            self.icon_lbl.setPixmap(
+                Icons.get_pixmap(self._icon_name, color="#C4EEB2", size=16)
+            )
+        else:
+            self.set_spec_fn(container_spec)
+            self.title_lbl.setStyleSheet(
+                f"font-size: 13px; font-weight: 600; color: {Styles.TEXT};"
+            )
+            self.icon_lbl.setPixmap(
+                Icons.get_pixmap(self._icon_name, color=Styles.TEXT_MUTED, size=16)
+            )
+        self.check_lbl.setVisible(checked)
+
+    def setText(self, text: str) -> None:
+        self.title_lbl.setText(text)
+
+    def set_subtitle(self, text: str) -> None:
+        self.sub_lbl.setText(text)
+        self.sub_lbl.setVisible(bool(text))
+
+    def mousePressEvent(self, event: Optional[QMouseEvent]) -> None:
+        super().mousePressEvent(event)
+        self.clicked.emit()
+
+
+def _option_card_spec(dark: bool) -> LameSpec:
+    # Dark options sit at N2; in Mineral they are pure white cards.
+    return sub_card_spec(dark) if dark else card_white_spec(dark)
+
+
 class OptionCard(LameFrame):
     """Compact option card with toggle switch for grid layouts."""
+
+    def set_dimmed(self, dimmed: bool) -> None:
+        # Off-state cards sit on the lower N1 surface per the preview.
+        from .lame import card_spec
+
+        self.set_spec_fn(card_spec if dimmed else _option_card_spec)
 
     def __init__(
         self,
@@ -835,7 +960,7 @@ class OptionCard(LameFrame):
         toggle: ModernToggle,
         parent: Optional[QWidget] = None,
     ) -> None:
-        super().__init__(sub_card_spec, parent)
+        super().__init__(_option_card_spec, parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(14)
@@ -875,12 +1000,12 @@ class MetricCard(LameFrame):
         parent: Optional[QWidget] = None,
         value_color: str = "",
     ) -> None:
-        super().__init__(card_spec, parent)
+        super().__init__(container_spec, parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(4)
 
-        self.desc_lbl = QLabel(label_str)
+        self.desc_lbl = QLabel(label_str.capitalize())
         self.desc_lbl.setStyleSheet(
             f"font-size: 11.5px; font-weight: 600; color: {Styles.TEXT_MUTED};"
         )
@@ -902,7 +1027,7 @@ class MetricCard(LameFrame):
         self.value_lbl.setText(val)
 
     def set_label(self, lbl: str) -> None:
-        self.desc_lbl.setText(lbl)
+        self.desc_lbl.setText(lbl.capitalize())
 
     def set_hint(self, hint: str) -> None:
         self.hint_lbl.setText(hint)
@@ -1737,13 +1862,13 @@ class VideoPreviewPlayer(QFrame):
         layout.setSpacing(18)
 
         self.video_container = QWidget()
-        self.video_container.setStyleSheet("background: #13191D;")
+        self.video_container.setStyleSheet("background: transparent;")
         v_layout = QVBoxLayout(self.video_container)
         v_layout.setContentsMargins(0, 0, 0, 0)
 
         if MULTIMEDIA_AVAILABLE and QVideoWidget is not None:
             self.video_widget: Optional[QVideoWidget] = QVideoWidget()
-            self.video_widget.setStyleSheet("background: #13191D;")
+            self.video_widget.setStyleSheet("background: transparent;")
             if self.player is not None:
                 self.player.setVideoOutput(self.video_widget)
             v_layout.addWidget(self.video_widget)
@@ -1801,10 +1926,10 @@ class VideoPreviewPlayer(QFrame):
         head_row.setSpacing(12)
         head_text = QVBoxLayout()
         head_text.setSpacing(2)
-        self.lbl_deck_kicker = QLabel(t("preview.kicker_signal"))
+        self.lbl_deck_kicker = QLabel(t("preview.kicker_signal").upper())
         kicker_font = QFont()
         kicker_font.setPointSizeF(10.5)
-        kicker_font.setWeight(QFont.Weight.DemiBold)
+        kicker_font.setWeight(QFont.Weight.Bold)
         kicker_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.2)
         self.lbl_deck_kicker.setFont(kicker_font)
         self.lbl_deck_kicker.setStyleSheet(f"color: {Styles.PRIMARY};")
@@ -1863,11 +1988,7 @@ class VideoPreviewPlayer(QFrame):
         times_row.addWidget(self.lbl_time_total)
         seek_block.addLayout(times_row)
 
-        scrub_style = f"""
-            QSlider::groove:horizontal {{ height: 6px; background: #1E262B; border-radius: 3px; }}
-            QSlider::sub-page:horizontal {{ background: {Styles.PRIMARY}; border-radius: 3px; }}
-            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -3px 0; border-radius: 6px; background: #A5D48B; }}
-        """
+        scrub_style = self._scrub_style()
         self.time_slider = QSlider(Qt.Orientation.Horizontal)
         self.time_slider.setAccessibleName(t("preview.seek_tooltip"))
         self.time_slider.setToolTip(t("preview.seek_tooltip"))
@@ -1958,8 +2079,36 @@ class VideoPreviewPlayer(QFrame):
         deck.addStretch()
         layout.addLayout(deck, stretch=1)
 
+    @staticmethod
+    def _scrub_style() -> str:
+        dark = Styles.is_dark()
+        groove = "#1E262B" if dark else "#D7E1DA"
+        accent = "#A5D48B" if dark else "#26593C"
+        return f"""
+            QSlider::groove:horizontal {{ height: 6px; background: {groove}; border-radius: 3px; }}
+            QSlider::sub-page:horizontal {{ background: {accent}; border-radius: 3px; }}
+            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -3px 0; border-radius: 6px; background: {accent}; }}
+        """
+
+    def refresh_theme(self) -> None:
+        neutral = Styles.TEXT_SUBTLE if Styles.is_dark() else Styles.TEXT_SUBTLE_LIGHT
+        for button, name in (
+            (self.btn_load_video, "video"),
+            (self.btn_skip_back, "skip-back"),
+            (self.btn_skip_fwd, "skip-fwd"),
+        ):
+            button.setIcon(
+                Icons.get_icon(
+                    name, normal_color=neutral, active_color=neutral, size=14
+                )
+            )
+        self.time_slider.setStyleSheet(self._scrub_style())
+        self.vol_slider.setStyleSheet(self._scrub_style())
+        self._sync_play_icon()
+        self._update_mute_icon(self.vol_slider.value())
+
     def retranslate(self) -> None:
-        self.lbl_deck_kicker.setText(t("preview.kicker_signal"))
+        self.lbl_deck_kicker.setText(t("preview.kicker_signal").upper())
         if self.player is None or self.player.source().isEmpty():
             self.lbl_video_name.setText(t("preview.deck_no_video"))
         self.btn_load_video.setText(t("preview.btn_load_video"))
@@ -2061,7 +2210,9 @@ class VideoPreviewPlayer(QFrame):
         self.btn_mute.setIcon(
             Icons.get_icon(
                 icon_name,
-                normal_color=Styles.TEXT_MUTED,
+                normal_color=(
+                    Styles.TEXT_MUTED if Styles.is_dark() else Styles.TEXT_MUTED_LIGHT
+                ),
                 active_color="#FFFFFF",
                 size=16,
             )
@@ -2185,11 +2336,15 @@ class VideoPreviewPlayer(QFrame):
             and QMediaPlayer is not None
             and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
         )
+        if not self.play_btn.isEnabled():
+            play_color = "#6D8779" if Styles.is_dark() else "#60726A"
+        else:
+            play_color = "#C4EEB2" if Styles.is_dark() else "#E6F8DE"
         self.play_btn.setIcon(
             Icons.get_icon(
                 "pause" if playing else "play",
-                normal_color="#C4EEB2",
-                active_color="#C4EEB2",
+                normal_color=play_color,
+                active_color=play_color,
                 size=14,
             )
         )

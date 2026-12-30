@@ -366,6 +366,10 @@ class HistoryStore:
                 total_tokens=getattr(metrics, "total_tokens", None),
                 estimated_cost=getattr(metrics, "estimated_cost", None),
             )
+        if fields.get("duration_ms") is None and stats is not None:
+            elapsed = getattr(stats, "elapsed_time", None)
+            if elapsed is not None:
+                fields["duration_ms"] = int(elapsed * 1000)
         if success is None:
             success = getattr(result, "success", None)
         if success is None and metrics is not None:
