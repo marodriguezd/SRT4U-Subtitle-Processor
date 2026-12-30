@@ -946,9 +946,24 @@ class SelectableOption(LameFrame):
         )
         self._refresh_check_icon()
         self.check_lbl.setVisible(checked)
+        self.setAccessibleDescription("selected" if checked else "")
 
     def setText(self, text: str) -> None:
         self.title_lbl.setText(text)
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        super().paintEvent(event)
+        if self.hasFocus():
+            from .lame import LameSpec, paint_lame
+
+            painter = QPainter(self)
+            ring = "#A5D48B" if Styles.is_dark() else "#26593C"
+            paint_lame(
+                painter,
+                QRectF(self.rect()),
+                LameSpec(13, 3.7, None, (ring, ring, ring)),
+            )
+            painter.end()
 
     def set_subtitle(self, text: str) -> None:
         self.sub_lbl.setText(text)
