@@ -908,16 +908,6 @@ class MetricCard(LameFrame):
         self.hint_lbl.setText(hint)
 
 
-_METRIC_ICONS = {
-    "file": "file",
-    "clean": "clean",
-    "clock": "clock",
-    "zap": "zap",
-    "check": "check",
-    "folder": "folder",
-}
-
-
 class SubtitleCard(QFrame):
     jump_clicked = pyqtSignal(int)
     text_changed = pyqtSignal()

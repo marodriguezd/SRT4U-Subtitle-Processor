@@ -26,6 +26,8 @@ class ContentMetrics:
 @dataclass
 class TimingMetrics:
     total_duration_ms: int = 0
+    sum_cue_duration_ms: int = 0
+    min_gap_ms: int = 0
     average_cps: float = 0.0
     max_cps: float = 0.0
     min_cps: float = 0.0
@@ -38,6 +40,8 @@ class TimingMetrics:
 @dataclass
 class QualityMetrics:
     line_length_violations: int = 0
+    tags_valid_percent: float = 100.0
+    tags_invalid_cues: int = 0
     errors: int = 0
     warnings: int = 0
     infos: int = 0
@@ -90,6 +94,8 @@ class SubtitleAnalyticsService:
         min_start: Optional[int] = None
         max_end: Optional[int] = None
         cps_values: list[float] = []
+        intervals: list[tuple[int, int]] = []
+        sum_cue_duration_ms = 0
 
         for item in items:
             raw_text = item.text or ""
@@ -111,6 +117,8 @@ class SubtitleAnalyticsService:
                 if max_end is None or item.end_ms > max_end:
                     max_end = item.end_ms
                 duration = item.end_ms - item.start_ms
+                intervals.append((item.start_ms, item.end_ms))
+                sum_cue_duration_ms += duration
                 if chars > 0:
                     cps_values.append(chars / (duration / 1000.0))
 
@@ -146,6 +154,8 @@ class SubtitleAnalyticsService:
             "duration_too_long": set(),
             "cps_exceeded": set(),
             "line_too_long": set(),
+            "malformed_formatting_tag": set(),
+            "formatting_tag_mismatch": set(),
         }
         for finding in report.findings:
             rule = finding.rule
@@ -153,8 +163,20 @@ class SubtitleAnalyticsService:
             if rule in rule_indices and finding.subtitle_index is not None:
                 rule_indices[rule].add(finding.subtitle_index)
 
+        ordered = sorted(intervals)
+        positive_gaps = [
+            nxt[0] - prev[1]
+            for prev, nxt in zip(ordered, ordered[1:], strict=False)
+            if nxt[0] - prev[1] > 0
+        ]
+        tag_bad = (
+            rule_indices["malformed_formatting_tag"]
+            | rule_indices["formatting_tag_mismatch"]
+        )
         timing = TimingMetrics(
             total_duration_ms=max(0, duration_span),
+            sum_cue_duration_ms=sum_cue_duration_ms,
+            min_gap_ms=min(positive_gaps, default=0),
             average_cps=round(sum(cps_values) / len(cps_values), 3)
             if cps_values
             else 0.0,
@@ -167,6 +189,12 @@ class SubtitleAnalyticsService:
         )
         quality = QualityMetrics(
             line_length_violations=len(rule_indices["line_too_long"]),
+            tags_invalid_cues=len(tag_bad),
+            tags_valid_percent=(
+                round(100.0 * (cue_count - len(tag_bad)) / cue_count, 1)
+                if cue_count
+                else 100.0
+            ),
             errors=report.error_count,
             warnings=report.warning_count,
             infos=report.info_count,

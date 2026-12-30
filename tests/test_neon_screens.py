@@ -282,14 +282,15 @@ def test_completed_qa_dashboard_and_score(qtbot) -> None:
         total_words=5120,
         avg_cue_s=2.8,
         coverage=97.0,
-        span_s=754.0,
+        min_gap_ms=92,
+        tags_valid=100.0,
         fallbacks=0,
     )
     assert window.lbl_qa_score.text().endswith("96 / 100")
     assert window.lbl_qa_reading_value.text() == "16.4 CPS"
-    assert window.lbl_qa_maxcps_value.text() == "24.5 CPS"
+    assert window.lbl_qa_tags_value.text() == "100 % valid"
     assert window._band_stats[1][0].text() == "5120"
-    assert window._band_stats[3][0].text() == "12:34"
+    assert window._band_stats[3][0].text() == "92 ms"
     assert window.lbl_completed_fallbacks.text().startswith("0")
     window._set_completed_qa(1, 0, 10.0, 0)
     assert window.lbl_qa_score.text().endswith("90 / 100")
@@ -305,3 +306,23 @@ def test_settings_eye_toggle_lives_inside_the_key_field(qtbot) -> None:
     assert isinstance(frame, LameFrame)
     window.btn_toggle_deepl_key.click()
     assert window.txt_deepl_key.echoMode() == QLineEdit.EchoMode.Normal
+
+
+def test_analytics_band_metrics_are_measured_not_proxied() -> None:
+    from application.services.subtitle_analytics import SubtitleAnalyticsService
+    from application.services.subtitle_service import SubtitleItem
+
+    items = [
+        SubtitleItem(index=1, start_ms=0, end_ms=1000, text="One"),
+        SubtitleItem(index=2, start_ms=9000, end_ms=10000, text="Two"),
+    ]
+    analytics = SubtitleAnalyticsService().analyze(items)
+    assert analytics.timing.sum_cue_duration_ms == 2000
+    assert analytics.timing.min_gap_ms == 8000
+    coverage = (
+        100.0
+        * analytics.timing.sum_cue_duration_ms
+        / max(1, analytics.timing.total_duration_ms)
+    )
+    assert coverage == 20.0
+    assert analytics.quality.tags_valid_percent == 100.0

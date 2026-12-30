@@ -2409,7 +2409,12 @@ class MainWindow(QMainWindow):
         timing_after = (result.analytics_after or {}).get("timing", {})
         content_after = (result.analytics_after or {}).get("content", {})
         quality_after = (result.analytics_after or {}).get("quality", {})
-        span_s = float(timing_after.get("total_duration_ms", 0)) / 1000
+        span_ms = max(1, int(timing_after.get("total_duration_ms", 0)))
+        sum_cue_ms = int(timing_after.get("sum_cue_duration_ms", 0))
+        pipe_metrics = result.translation_metrics
+        pipe_fallbacks = 0
+        if pipe_metrics is not None and pipe_metrics.fallback_used:
+            pipe_fallbacks = max(1, len(pipe_metrics.providers_used or []) - 1)
         self._set_completed_qa(
             int(qa_after.get("error_count", 0)),
             int(qa_after.get("warning_count", 0)),
@@ -2420,11 +2425,12 @@ class MainWindow(QMainWindow):
             max_chars=int(content_after.get("max_characters_per_subtitle", 0)),
             line_violations=int(quality_after.get("line_length_violations", 0)),
             total_words=int(content_after.get("total_words", 0)),
-            avg_cue_s=span_s / max(1, int(cues or 0)),
-            coverage=100.0
-            * (int(cues or 0) - int(content_after.get("empty_subtitles", 0)))
-            / max(1, int(cues or 0)),
-            span_s=span_s,
+            avg_cue_s=sum_cue_ms / 1000 / max(1, int(cues or 0)),
+            coverage=100.0 * sum_cue_ms / span_ms,
+            min_gap_ms=int(timing_after.get("min_gap_ms", 0)),
+            tags_valid=float(quality_after.get("tags_valid_percent", 100.0)),
+            tags_issues=int(quality_after.get("tags_invalid_cues", 0)),
+            fallbacks=pipe_fallbacks,
         )
         elapsed = result.total_duration_ms / 1000.0
         m, s = int(elapsed // 60), int(elapsed % 60)
@@ -2996,6 +3002,8 @@ class MainWindow(QMainWindow):
         qa_head.addStretch()
         self.lbl_qa_score = LamePill("", "ok")
         qa_head.addWidget(self.lbl_qa_score)
+        self.pill_qa_errors = LamePill("", "ok")
+        qa_head.addWidget(self.pill_qa_errors)
         qa_layout.addLayout(qa_head)
 
         self._qa_captions: list[tuple[QLabel, str]] = []
@@ -3029,15 +3037,13 @@ class MainWindow(QMainWindow):
         self.lbl_qa_reading_value, self.pill_qa_warnings = qa_mini(
             "completed.metric_reading"
         )
-        self.lbl_qa_maxcps_value, self.pill_qa_errors = qa_mini(
-            "completed.metric_max_cps"
+        self.lbl_qa_lines_value, self.pill_qa_lines = qa_mini(
+            "completed.metric_line_length"
         )
         self.lbl_qa_overlaps_value, self.pill_qa_overlaps = qa_mini(
             "completed.metric_overlaps"
         )
-        self.lbl_qa_lines_value, self.pill_qa_lines = qa_mini(
-            "completed.metric_line_length"
-        )
+        self.lbl_qa_tags_value, self.pill_qa_tags = qa_mini("completed.metric_tags")
         qa_layout.addLayout(qa_grid)
 
         band = LameFrame(well_spec)
@@ -3049,7 +3055,7 @@ class MainWindow(QMainWindow):
             "completed.band_avg_duration",
             "completed.band_words",
             "completed.band_coverage",
-            "completed.band_span",
+            "completed.band_min_gap",
         ):
             stat = QWidget()
             stat_layout = QVBoxLayout(stat)
@@ -3317,7 +3323,9 @@ class MainWindow(QMainWindow):
         total_words: int = 0,
         avg_cue_s: float = 0.0,
         coverage: float = 0.0,
-        span_s: float = 0.0,
+        min_gap_ms: int = 0,
+        tags_valid: float = 100.0,
+        tags_issues: int = 0,
         fallbacks: int = 0,
     ) -> None:
         self._completed_qa = (errors, warnings, max_cps, overlaps)
@@ -3329,7 +3337,9 @@ class MainWindow(QMainWindow):
             "total_words": total_words,
             "avg_cue_s": avg_cue_s,
             "coverage": coverage,
-            "span_s": span_s,
+            "min_gap_ms": min_gap_ms,
+            "tags_valid": tags_valid,
+            "tags_issues": tags_issues,
             "fallbacks": fallbacks,
         }
         score = max(0, 100 - 10 * errors - 2 * warnings)
@@ -3348,9 +3358,17 @@ class MainWindow(QMainWindow):
         else:
             self.pill_qa_warnings.setText(t("completed.qa_pass"))
             self.pill_qa_warnings.set_kind("ok")
-        self.lbl_qa_maxcps_value.setText(f"{max_cps:.1f} CPS")
         self.pill_qa_errors.setText(t("completed.qa_errors", count=errors))
         self.pill_qa_errors.set_kind("err" if errors else "ok")
+        self.lbl_qa_tags_value.setText(
+            t("completed.qa_tags_value", pct=f"{tags_valid:.0f}")
+        )
+        self.pill_qa_tags.setText(
+            t("completed.qa_issues", count=tags_issues)
+            if tags_issues
+            else t("completed.qa_pass")
+        )
+        self.pill_qa_tags.set_kind("warn" if tags_issues else "ok")
         self.lbl_qa_overlaps_value.setText(
             t("completed.qa_overlaps_value", count=overlaps)
         )
@@ -3367,11 +3385,14 @@ class MainWindow(QMainWindow):
             else t("completed.qa_pass")
         )
         self.pill_qa_lines.set_kind("warn" if line_violations else "ok")
+        gap_text = (
+            f"{min_gap_ms} ms" if min_gap_ms < 1000 else f"{min_gap_ms / 1000:.1f} s"
+        )
         band_values = [
             f"{avg_cue_s:.1f} s",
             str(total_words),
             f"{coverage:.0f} %",
-            f"{int(span_s // 60)}:{int(span_s % 60):02d}",
+            gap_text,
         ]
         for (stat_value, _stat_label, _key), text in zip(
             self._band_stats, band_values, strict=True
@@ -3419,6 +3440,7 @@ class MainWindow(QMainWindow):
             used = metrics.providers_used or []
             fallbacks = max(1, len(used) - 1)
         cue_count = max(1, analytics.content.subtitle_count)
+        span_ms = max(1, analytics.timing.total_duration_ms)
         self._set_completed_qa(
             analytics.quality.errors,
             analytics.quality.warnings,
@@ -3429,11 +3451,11 @@ class MainWindow(QMainWindow):
             max_chars=analytics.content.max_characters_per_subtitle,
             line_violations=analytics.quality.line_length_violations,
             total_words=analytics.content.total_words,
-            avg_cue_s=analytics.timing.total_duration_ms / 1000 / cue_count,
-            coverage=100.0
-            * (cue_count - analytics.content.empty_subtitles)
-            / cue_count,
-            span_s=analytics.timing.total_duration_ms / 1000,
+            avg_cue_s=analytics.timing.sum_cue_duration_ms / 1000 / cue_count,
+            coverage=100.0 * analytics.timing.sum_cue_duration_ms / span_ms,
+            min_gap_ms=analytics.timing.min_gap_ms,
+            tags_valid=analytics.quality.tags_valid_percent,
+            tags_issues=analytics.quality.tags_invalid_cues,
             fallbacks=fallbacks,
         )
         self.lbl_sum3.setText(t("completed.saved_as", name=os.path.basename(out_path)))
@@ -4928,7 +4950,7 @@ class MainWindow(QMainWindow):
                 f"{t('about.author_role')} · {t('about.author_location')}"
             )
             self.lbl_dev_bio.setText(t("about.author_bio"))
-            self.btn_github.setText(t("about.btn_profile") + " (@marodriguezd)")
+            self.btn_github.setText(t("about.btn_profile") + f" (@{APP_GITHUB_OWNER})")
             self.btn_repo.setText(t("about.btn_repo") + " (SRT4U)")
             self.lbl_lic_title.setText(t("about.license_title"))
             self.lbl_lic_name.setText(t("about.license_name"))

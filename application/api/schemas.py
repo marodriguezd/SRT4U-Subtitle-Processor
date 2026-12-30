@@ -58,6 +58,8 @@ class ContentMetricsModel(BaseModel):
 
 class TimingMetricsModel(BaseModel):
     total_duration_ms: int = 0
+    sum_cue_duration_ms: int = 0
+    min_gap_ms: int = 0
     average_cps: float = 0.0
     max_cps: float = 0.0
     min_cps: float = 0.0
@@ -69,6 +71,8 @@ class TimingMetricsModel(BaseModel):
 
 class QualityMetricsModel(BaseModel):
     line_length_violations: int = 0
+    tags_valid_percent: float = 100.0
+    tags_invalid_cues: int = 0
     errors: int = 0
     warnings: int = 0
     infos: int = 0
