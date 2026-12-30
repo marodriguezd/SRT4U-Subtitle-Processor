@@ -511,3 +511,43 @@ def test_clean_dropzone_tile_uses_the_clean_icon(qtbot) -> None:
     qtbot.addWidget(window)
     assert window.clean_drop_zone._empty_icon == "clean"
     assert window.drop_zone._empty_icon == "upload"
+
+
+def test_convert_matrix_active_colours_survive_retranslate(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.retranslate_ui()
+    ext, _desc = window.convert_matrix_cards[1]
+    assert "#C4EEB2" in ext.styleSheet()
+
+
+def test_history_status_pill_carries_its_dot_inside(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    from application.services.history_store import HistoryStore
+    from application.ui.lame import LamePill
+
+    monkeypatch.setenv("SRT4U_HISTORY_DB", str(tmp_path / "gui.db"))
+    with HistoryStore(str(tmp_path / "gui.db")) as store:
+        store.record_run("process", file_path="film.srt", requested_provider="google")
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._refresh_history()
+    holder = window.history_table.cellWidget(0, 5)
+    pills = holder.findChildren(LamePill)
+    assert len(pills) == 1
+    assert pills[0]._dot is True
+    header = window.history_table.horizontalHeaderItem(4)
+    assert header.textAlignment() & 0x2  # Qt.AlignmentFlag.AlignRight bit
+
+
+def test_clean_cta_hint_fits_one_line(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(1600, 1000)
+    window.show()
+    window._switch_page(2)
+    qtbot.wait(50)
+    hint = window.lbl_clean_cta_hint
+    # One wrapped line at the allocated width (the row itself is 44 tall).
+    assert hint.heightForWidth(hint.width()) <= 22

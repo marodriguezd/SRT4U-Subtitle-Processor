@@ -996,16 +996,15 @@ class MainWindow(QMainWindow):
                 )
             )
         hint_text = "#8C9E97" if self.dark_mode else "#53655E"
-        for note_attr in (
-            "lbl_home_output_note",
-            "lbl_pipeline_cta_note",
-            "lbl_convert_output_note",
-            "lbl_clean_output_note",
-        ):
+        for note_attr in ("lbl_home_output_note", "lbl_pipeline_cta_note"):
             note = getattr(self, note_attr, None)
             if note is not None:
-                # A real monospace is chosen via the font style hint: the
-                # bundled set has no mono face to name in a stylesheet.
+                note.setStyleSheet(f"font-size: 12px; color: {hint_text};")
+        for note_attr in ("lbl_convert_output_note", "lbl_clean_output_note"):
+            note = getattr(self, note_attr, None)
+            if note is not None:
+                # File-mask notes are mono: a real monospace is chosen via
+                # the font style hint (no mono face is bundled to name).
                 mono = QFont("JetBrains Mono")
                 mono.setStyleHint(QFont.StyleHint.Monospace)
                 mono.setPixelSize(12)
@@ -1480,7 +1479,7 @@ class MainWindow(QMainWindow):
             f"font-size: 12px; color: {Styles.TEXT_FAINT};"
         )
         self.lbl_clean_cta_hint.setWordWrap(True)
-        self.lbl_clean_cta_hint.setMinimumWidth(240)
+        self.lbl_clean_cta_hint.setMinimumWidth(385)
         clean_cta_row.addWidget(self.lbl_clean_cta_hint)
         clean_cta_row.addStretch()
         self.lbl_clean_output_note = QLabel(t("clean.output_note"))
@@ -3368,23 +3367,27 @@ class MainWindow(QMainWindow):
             check_widget.setVisible(code == target)
             if code == target:
                 frame.set_spec_fn(lambda d: button_spec("affirmative", d, "normal"))
-                ext_widget.setStyleSheet(
+                ext_css = (
                     "font-family: 'JetBrains Mono', 'Consolas', monospace;"
-                    f" font-size: 12px; font-weight: 700;"
+                    " font-size: 12px; font-weight: 700;"
                     f" color: {'#C4EEB2' if dark else '#153827'};"
                 )
-                desc_widget.setStyleSheet(
+                desc_css = (
                     f"font-size: 11px; color: {'#C4EEB2' if dark else '#153827'};"
                 )
             else:
                 frame.set_spec_fn(container_spec)
-                ext_widget.setStyleSheet(
+                ext_css = (
                     "font-family: 'JetBrains Mono', 'Consolas', monospace;"
                     f" font-size: 12px; font-weight: 700; color: {Styles.TEXT};"
                 )
-                desc_widget.setStyleSheet(
-                    f"font-size: 11px; color: {Styles.TEXT_MUTED};"
-                )
+                desc_css = f"font-size: 11px; color: {Styles.TEXT_MUTED};"
+            # Keep the retint source in sync: retranslate reapplies it and
+            # would otherwise restore the build-time (inactive) colours.
+            ext_widget.setStyleSheet(ext_css)
+            ext_widget.setProperty("_theme_source_style", ext_css)
+            desc_widget.setStyleSheet(desc_css)
+            desc_widget.setProperty("_theme_source_style", desc_css)
             frame.update()
         if not path:
             self.lbl_convert_pill.setText(t("pipeline.no_file"))
@@ -4405,6 +4408,11 @@ class MainWindow(QMainWindow):
         ]
         self.history_table.setHorizontalHeaderLabels([h.upper() for h in headers])
         _left_align_header(self.history_table)
+        duration_header = self.history_table.horizontalHeaderItem(4)
+        if duration_header is not None:
+            duration_header.setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
         try:
             with HistoryStore() as store:
                 rows = store.recent_runs(limit=100)
@@ -4450,13 +4458,12 @@ class MainWindow(QMainWindow):
                 if row.get("success")
                 else str(row.get("error_type") or "error").upper()
             )
-            self._set_cell_pill(
-                self.history_table,
-                index,
-                5,
-                status_text,
-                "pill-ok" if row.get("success") else "pill-err",
-                dot=True,
+            old_pill = self.history_table.cellWidget(index, 5)
+            if old_pill is not None:
+                self.history_table.removeCellWidget(index, 5)
+                old_pill.deleteLater()
+            self.history_table.setCellWidget(
+                index, 5, self._make_status_pill(status_text, bool(row.get("success")))
             )
             if row.get("fallback_used"):
                 self._set_cell_pill(
@@ -4481,6 +4488,19 @@ class MainWindow(QMainWindow):
         self.lbl_history_empty.setVisible(not rows)
         self.lbl_history_pill.setText(t("history.pill_runs", count=len(rows)))
         self.lbl_history_pill.set_kind("neutral")
+
+    @staticmethod
+    def _make_status_pill(text: str, success: bool) -> QWidget:
+        """History status cell: a Lamé pill with its dot inside."""
+        holder = PillHolder()
+        holder_layout = QHBoxLayout(holder)
+        holder_layout.setContentsMargins(6, 3, 6, 3)
+        holder_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        pill = LamePill(text, "ok" if success else "err")
+        if success:
+            pill.set_dot(True)
+        holder_layout.addWidget(pill)
+        return holder
 
     def _make_history_actions(self, file_path: str) -> QWidget:
         """Per-row actions: open the run's file in Studio or reveal it."""
