@@ -2759,6 +2759,7 @@ class MainWindow(QMainWindow):
         lang_label_row = QHBoxLayout()
         self.lbl_lang_card_title = QLabel(t("settings.lang_card_title"))
         self.lbl_lang_card_title.setStyleSheet(field_style)
+        self.lbl_lang_card_title.setWordWrap(True)
         lang_label_row.addWidget(self.lbl_lang_card_title)
         lang_label_row.addStretch()
         # Clarifies which language is effectively active when "Auto" is selected.
