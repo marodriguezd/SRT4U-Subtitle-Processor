@@ -71,6 +71,7 @@ from .lame import (
     LameButton,
     LameComboBox,
     LameFrame,
+    LameLineEdit,
     LamePill,
     button_spec,
     card_spec,
@@ -80,6 +81,7 @@ from .lame import (
 from .message_boxes import ThemedMessageBox
 from .styles import Styles
 from .widgets import (
+    AcousticChamber,
     Divider,
     DropZone,
     LogoBadge,
@@ -91,6 +93,8 @@ from .widgets import (
     SidebarThemeSeg,
     SubtitleDiffViewer,
     VideoPreviewPlayer,
+    WaveformView,
+    _IconTile,
 )
 
 logger = get_logger("ui")
@@ -894,7 +898,15 @@ class MainWindow(QMainWindow):
         field_color = (
             Styles.FIELD_LABEL_DARK if self.dark_mode else Styles.FIELD_LABEL_LIGHT
         )
-        for attr in ("lbl_src_lang", "lbl_tgt_lang", "lbl_engine"):
+        for attr in (
+            "lbl_src_lang",
+            "lbl_tgt_lang",
+            "lbl_engine",
+            "lbl_transcribe_model",
+            "lbl_transcribe_lang",
+            "lbl_transcribe_format",
+            "lbl_transcribe_device",
+        ):
             field_label = getattr(self, attr, None)
             if field_label is not None:
                 field_label.setStyleSheet(
@@ -925,7 +937,12 @@ class MainWindow(QMainWindow):
             )
         # The global sheet overrides fixed heights set before it (critic M-02):
         # re-assert the design's 44px primary CTAs now that the sheet landed.
-        for attr in ("btn_process", "btn_fast_clean", "btn_run_convert"):
+        for attr in (
+            "btn_process",
+            "btn_fast_clean",
+            "btn_run_convert",
+            "btn_start_transcribe",
+        ):
             cta = getattr(self, attr, None)
             if cta is not None:
                 cta.setFixedHeight(44)
@@ -1099,109 +1116,84 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page_layout = QVBoxLayout(page)
         page_layout.setContentsMargins(34, 26, 34, 30)
-        page_layout.setSpacing(10)
+        page_layout.setSpacing(12)
 
-        top_bar = QHBoxLayout()
-        top_bar.setContentsMargins(0, 0, 0, 0)
-        top_bar.setSpacing(12)
-
+        head_row = QHBoxLayout()
+        head_row.setSpacing(12)
         header_text = QVBoxLayout()
         header_text.setSpacing(2)
         self.lbl_preview_title = QLabel(t("preview.title"))
         self.lbl_preview_title.setStyleSheet(
-            f"font-size: 18px; font-weight: 800; color: {Styles.TEXT};"
+            f"font-family: 'Syne'; font-size: 26px; font-weight: 700; color: {Styles.TEXT};"
         )
         self.lbl_preview_sub = QLabel(t("preview.subtitle"))
         self.lbl_preview_sub.setStyleSheet(
-            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+            f"font-size: 13px; color: {Styles.TEXT_MUTED};"
         )
         self.lbl_preview_sub.setWordWrap(True)
         header_text.addWidget(self.lbl_preview_title)
         header_text.addWidget(self.lbl_preview_sub)
+        head_row.addLayout(header_text, stretch=1)
+        self.lbl_studio_pill = LamePill("", "info")
+        self.lbl_studio_pill.setVisible(False)
+        head_row.addWidget(self.lbl_studio_pill, alignment=Qt.AlignmentFlag.AlignTop)
+        page_layout.addLayout(head_row)
 
-        top_bar.addLayout(header_text)
-        top_bar.addStretch()
+        toolbar = LameFrame(card_spec)
+        tb_layout = QHBoxLayout(toolbar)
+        tb_layout.setContentsMargins(12, 8, 12, 8)
+        tb_layout.setSpacing(10)
 
-        self.btn_open_orig = QPushButton(t("preview.btn_open"))
-        self.btn_open_orig.setProperty("class", "secondary-btn")
+        self.btn_open_orig = LameButton()
+        self.btn_open_orig.set_role("neutral")
+        self.btn_open_orig.setProperty("class", "btn-sm")
+        self.btn_open_orig.setFixedHeight(34)
+        self.btn_open_orig.setText(t("preview.btn_open"))
         self.btn_open_orig.setIcon(
             Icons.get_icon(
                 "folder",
-                normal_color=Icons.DEFAULT_MUTED,
-                active_color="#FFFFFF",
-                size=16,
+                normal_color=Styles.TEXT_SUBTLE,
+                active_color=Styles.TEXT_SUBTLE,
+                size=14,
             )
         )
         self.btn_open_orig.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_open_orig.clicked.connect(self._browse_preview_file)
+        tb_layout.addWidget(self.btn_open_orig)
 
-        self.btn_export = QPushButton(t("preview.btn_save"))
-        self.btn_export.setObjectName("PrimaryBtn")
+        self.btn_export = LameButton()
+        self.btn_export.set_role("affirmative")
+        self.btn_export.setProperty("class", "btn-sm")
+        self.btn_export.setFixedHeight(34)
+        self.btn_export.setText(t("preview.btn_save"))
         self.btn_export.setIcon(
             Icons.get_icon(
-                "file", normal_color="#FFFFFF", active_color="#FFFFFF", size=16
+                "save", normal_color="#C4EEB2", active_color="#C4EEB2", size=14
             )
         )
         self.btn_export.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_export.clicked.connect(self._export_result_file)
+        tb_layout.addWidget(self.btn_export)
 
-        self.btn_burn_in = QPushButton(t("preview.btn_burn"))
+        self.btn_burn_in = LameButton()
+        self.btn_burn_in.set_role("mint")
+        self.btn_burn_in.setProperty("class", "btn-sm")
+        self.btn_burn_in.setFixedHeight(34)
+        self.btn_burn_in.setText(t("preview.btn_burn"))
         self.btn_burn_in.setIcon(
             Icons.get_icon(
-                "zap", normal_color=Styles.INFO, active_color=Styles.INFO, size=16
+                "flame", normal_color="#85D7AE", active_color="#85D7AE", size=14
             )
         )
         self.btn_burn_in.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_burn_in.setStyleSheet(f"""
-            QPushButton {{
-                background: rgba(255, 184, 106, 0.14);
-                color: {Styles.INFO};
-                border: 1px solid rgba(255, 184, 106, 0.55);
-                border-radius: 8px;
-                padding: 6px 14px;
-                font-weight: 700;
-                font-size: 12px;
-            }}
-            QPushButton:hover {{
-                background: rgba(255, 184, 106, 0.24);
-            }}
-        """)
         self.btn_burn_in.clicked.connect(self._open_burn_in_dialog)
+        tb_layout.addWidget(self.btn_burn_in)
+        tb_layout.addStretch()
 
-        top_bar.addWidget(self.btn_open_orig)
-        top_bar.addWidget(self.btn_export)
-        top_bar.addWidget(self.btn_burn_in)
-        page_layout.addLayout(top_bar)
-
-        toolbar = QFrame()
-        toolbar.setStyleSheet(f"""
-            QFrame {{
-                background: {Styles.SURFACE};
-                border: 1px solid {Styles.SURFACE_RAISED};
-                border-radius: 8px;
-            }}
-        """)
-        tb_layout = QHBoxLayout(toolbar)
-        tb_layout.setContentsMargins(10, 6, 10, 6)
-        tb_layout.setSpacing(14)
-
-        self.preview_search_input = QLineEdit()
+        self.preview_search_input = LameLineEdit()
         self.preview_search_input.setPlaceholderText(t("preview.search_placeholder"))
         self.preview_search_input.setClearButtonEnabled(True)
-        self.preview_search_input.setStyleSheet(f"""
-            QLineEdit {{
-                background: {Styles.SURFACE_RAISED};
-                border: 1px solid {Styles.BORDER};
-                border-radius: 6px;
-                color: {Styles.TEXT};
-                padding: 6px 12px;
-                font-size: 12px;
-            }}
-            QLineEdit:focus {{
-                border-color: {Styles.ACCENT};
-                background: #1A2234;
-            }}
-        """)
+        self.preview_search_input.setFixedSize(210, 34)
         self.preview_search_input.textChanged.connect(self._on_preview_search_changed)
         # Typing must not run a visibility pass over every cue per keystroke:
         # the counter updates immediately and the relayout is debounced (A3).
@@ -1210,25 +1202,14 @@ class MainWindow(QMainWindow):
         self._search_timer.setInterval(150)
         self._search_timer.timeout.connect(self._apply_preview_filter)
         self._pending_search = ""
-        tb_layout.addWidget(self.preview_search_input, stretch=2)
+        tb_layout.addWidget(self.preview_search_input)
 
-        self.lbl_preview_sub_counter = QLabel(t("preview.sub_count_zero"))
-        self.lbl_preview_sub_counter.setStyleSheet(f"""
-            QLabel {{
-                background: {Styles.SURFACE_RAISED};
-                color: {Styles.TEXT_MUTED};
-                font-size: 11px;
-                font-weight: 600;
-                padding: 4px 10px;
-                border-radius: 6px;
-                border: 1px solid {Styles.BORDER};
-            }}
-        """)
+        self.lbl_preview_sub_counter = LamePill(t("preview.sub_count_zero"), "neutral")
         tb_layout.addWidget(self.lbl_preview_sub_counter)
 
         self.lbl_autoscroll = QLabel(t("preview.autoscroll"))
         self.lbl_autoscroll.setStyleSheet(
-            f"font-size: 12px; font-weight: 600; color: {Styles.TEXT_SUBTLE};"
+            f"font-size: 11.5px; font-weight: 500; color: {Styles.TEXT_SUBTLE};"
         )
         tb_layout.addWidget(self.lbl_autoscroll)
         self.tgl_autoscroll = ModernToggle(checked=True)
@@ -1251,6 +1232,10 @@ class MainWindow(QMainWindow):
         """)
 
         self.video_player = VideoPreviewPlayer()
+        deck_card = LameFrame(card_spec)
+        deck_layout = QVBoxLayout(deck_card)
+        deck_layout.setContentsMargins(14, 14, 14, 14)
+        deck_layout.addWidget(self.video_player)
         self.diff_viewer = SubtitleDiffViewer()
 
         self.diff_viewer.subtitles_edited.connect(self._on_subtitles_edited)
@@ -1261,9 +1246,9 @@ class MainWindow(QMainWindow):
                 self._on_video_position_sync
             )
 
-        splitter.addWidget(self.video_player)
+        splitter.addWidget(deck_card)
         splitter.addWidget(self.diff_viewer)
-        splitter.setSizes([260, 420])
+        splitter.setSizes([252, 428])
         splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 3)
         splitter.setChildrenCollapsible(False)
@@ -1528,6 +1513,10 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(34, 26, 34, 30)
         layout.setSpacing(16)
 
+        head_row = QHBoxLayout()
+        head_row.setSpacing(12)
+        header_text = QVBoxLayout()
+        header_text.setSpacing(2)
         self.lbl_transcribe_title = QLabel(t("transcribe.title"))
         self.lbl_transcribe_title.setStyleSheet(
             f"font-family: 'Syne'; font-size: 26px; font-weight: 700; color: {Styles.TEXT};"
@@ -1537,84 +1526,194 @@ class MainWindow(QMainWindow):
             f"font-size: 13px; color: {Styles.TEXT_MUTED};"
         )
         self.lbl_transcribe_sub.setWordWrap(True)
-        layout.addWidget(self.lbl_transcribe_title)
-        layout.addWidget(self.lbl_transcribe_sub)
+        header_text.addWidget(self.lbl_transcribe_title)
+        header_text.addWidget(self.lbl_transcribe_sub)
+        head_row.addLayout(header_text, stretch=1)
+        self.lbl_transcribe_pill = LamePill(t("transcribe.pill_local"), "info")
+        head_row.addWidget(
+            self.lbl_transcribe_pill, alignment=Qt.AlignmentFlag.AlignTop
+        )
+        layout.addLayout(head_row)
 
         self.lbl_transcribe_avail = QLabel()
         self.lbl_transcribe_avail.setWordWrap(True)
         layout.addWidget(self.lbl_transcribe_avail)
 
-        file_card = QFrame()
-        file_card.setObjectName("CardContainer")
-        f_layout = QHBoxLayout(file_card)
-        f_layout.setContentsMargins(18, 14, 18, 14)
+        media_card = LameFrame(container_spec)
+        m_layout = QVBoxLayout(media_card)
+        m_layout.setContentsMargins(18, 16, 18, 16)
+        m_layout.setSpacing(14)
+        file_row = QHBoxLayout()
+        file_row.setSpacing(12)
+        file_row.addWidget(
+            _IconTile("transcribe", "#C4EEB2", size=40, fill="#224434", icon_size=19)
+        )
+        file_text = QVBoxLayout()
+        file_text.setSpacing(1)
         self.lbl_transcribe_file = QLabel(t("transcribe.no_file"))
         self.lbl_transcribe_file.setStyleSheet(
-            f"font-size: 13px; color: {Styles.TEXT_MUTED};"
+            f"font-size: 14px; font-weight: 600; color: {Styles.TEXT};"
         )
-        f_layout.addWidget(self.lbl_transcribe_file, stretch=1)
-        self.btn_choose_media = QPushButton(t("transcribe.btn_choose"))
-        self.btn_choose_media.setProperty("class", "secondary-btn")
+        file_text.addWidget(self.lbl_transcribe_file)
+        self.lbl_transcribe_file_meta = QLabel("")
+        self.lbl_transcribe_file_meta.setStyleSheet(
+            f"font-size: 11.8px; color: {Styles.TEXT_MUTED};"
+        )
+        file_text.addWidget(self.lbl_transcribe_file_meta)
+        file_row.addLayout(file_text, stretch=1)
+        self.btn_choose_media = LameButton()
+        self.btn_choose_media.set_role("neutral")
+        self.btn_choose_media.setProperty("class", "btn-sm")
+        self.btn_choose_media.setFixedHeight(34)
+        self.btn_choose_media.setText(t("transcribe.btn_choose"))
         self.btn_choose_media.setIcon(
             Icons.get_icon(
                 "folder",
-                normal_color=Icons.DEFAULT_MUTED,
-                active_color="#FFFFFF",
-                size=16,
+                normal_color=Styles.TEXT_SUBTLE,
+                active_color=Styles.TEXT_SUBTLE,
+                size=14,
             )
         )
         self.btn_choose_media.clicked.connect(self._choose_transcribe_file)
-        f_layout.addWidget(self.btn_choose_media)
-        layout.addWidget(file_card)
+        file_row.addWidget(self.btn_choose_media)
+        m_layout.addLayout(file_row)
+        self.wave_chamber = AcousticChamber(WaveformView(), glow_alpha=0.09)
+        self.wave_chamber.setFixedHeight(118)
+        m_layout.addWidget(self.wave_chamber)
+        layout.addWidget(media_card)
 
-        opts_card = QFrame()
-        opts_card.setObjectName("CardContainer")
-        o_layout = QGridLayout(opts_card)
-        o_layout.setContentsMargins(18, 14, 18, 14)
-        o_layout.setHorizontalSpacing(12)
-        o_layout.setVerticalSpacing(10)
-        self.lbl_transcribe_model = QLabel(t("transcribe.model"))
-        self.cb_transcribe_model = QComboBox()
-        self.cb_transcribe_model.addItems(
-            ["tiny", "base", "small", "medium", "large-v3", "turbo"]
-        )
-        self.cb_transcribe_model.setCurrentText("small")
-        self.lbl_transcribe_lang = QLabel(t("transcribe.language"))
-        self.cb_transcribe_lang = QComboBox()
+        opts_card = LameFrame(card_spec)
+        o_layout = QVBoxLayout(opts_card)
+        o_layout.setContentsMargins(18, 16, 18, 16)
+        o_layout.setSpacing(12)
+        self.lbl_transcribe_kicker = _make_kicker(t("transcribe.kicker_params"))
+        o_layout.addWidget(self.lbl_transcribe_kicker)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(12)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+
+        def _field(label_key: str) -> QLabel:
+            label = QLabel(t(label_key))
+            label.setStyleSheet(
+                f"font-size: 11.5px; font-weight: 600; color: {Styles.FIELD_LABEL_DARK};"
+            )
+            return label
+
+        def _field_group(label: QLabel, combo: LameComboBox) -> QWidget:
+            box = QWidget()
+            box_layout = QVBoxLayout(box)
+            box_layout.setContentsMargins(0, 0, 0, 0)
+            box_layout.setSpacing(6)
+            box_layout.addWidget(label)
+            box_layout.addWidget(combo)
+            return box
+
+        self.lbl_transcribe_model = _field("transcribe.model")
+        self.cb_transcribe_model = LameComboBox()
+        for code, name_key, tag in (
+            ("tiny", "transcribe.model_tiny", "75 MB"),
+            ("base", "transcribe.model_base", "142 MB"),
+            ("small", "transcribe.model_small", "466 MB"),
+            ("medium", "transcribe.model_medium", "1.5 GB"),
+            ("large-v3", "transcribe.model_large", "3.1 GB"),
+            ("turbo", "transcribe.model_turbo", "turbo"),
+        ):
+            self.cb_transcribe_model.addItem(t(name_key), code)
+            self.cb_transcribe_model.setItemData(
+                self.cb_transcribe_model.count() - 1, tag, Qt.ItemDataRole.UserRole + 1
+            )
+        self.cb_transcribe_model.setCurrentIndex(2)
+
+        self.lbl_transcribe_lang = _field("transcribe.language")
+        self.cb_transcribe_lang = LameComboBox()
         self.cb_transcribe_lang.addItem(t("home.lang_auto"), "auto")
         for lang in self.translation_service.SUPPORTED_LANGUAGES:
             self.cb_transcribe_lang.addItem(lang["name"], lang["code"])
-        self.lbl_transcribe_format = QLabel(t("transcribe.format"))
-        self.cb_transcribe_format = QComboBox()
-        self.cb_transcribe_format.addItems(["SRT (.srt)", "VTT (.vtt)"])
-        self.lbl_transcribe_device = QLabel(t("transcribe.device"))
-        self.cb_transcribe_device = QComboBox()
-        self.cb_transcribe_device.addItems(["auto", "cpu", "cuda"])
-        o_layout.addWidget(self.lbl_transcribe_model, 0, 0)
-        o_layout.addWidget(self.cb_transcribe_model, 0, 1)
-        o_layout.addWidget(self.lbl_transcribe_lang, 0, 2)
-        o_layout.addWidget(self.cb_transcribe_lang, 0, 3)
-        o_layout.addWidget(self.lbl_transcribe_format, 1, 0)
-        o_layout.addWidget(self.cb_transcribe_format, 1, 1)
-        o_layout.addWidget(self.lbl_transcribe_device, 1, 2)
-        o_layout.addWidget(self.cb_transcribe_device, 1, 3)
+
+        self.lbl_transcribe_format = _field("transcribe.format")
+        self.cb_transcribe_format = LameComboBox()
+        self.cb_transcribe_format.addItem(t("transcribe.fmt_srt_name"), "srt")
+        self.cb_transcribe_format.addItem(t("transcribe.fmt_vtt_name"), "vtt")
+
+        self.lbl_transcribe_device = _field("transcribe.device")
+        self.cb_transcribe_device = LameComboBox()
+        self.cb_transcribe_device.addItem(t("transcribe.device_auto"), "auto")
+        self.cb_transcribe_device.addItem(t("transcribe.device_cpu"), "cpu")
+        self.cb_transcribe_device.addItem(t("transcribe.device_cuda"), "cuda")
+
+        grid.addWidget(
+            _field_group(self.lbl_transcribe_model, self.cb_transcribe_model), 0, 0
+        )
+        grid.addWidget(
+            _field_group(self.lbl_transcribe_lang, self.cb_transcribe_lang), 0, 1
+        )
+        grid.addWidget(
+            _field_group(self.lbl_transcribe_format, self.cb_transcribe_format), 1, 0
+        )
+        grid.addWidget(
+            _field_group(self.lbl_transcribe_device, self.cb_transcribe_device), 1, 1
+        )
+        o_layout.addLayout(grid)
         layout.addWidget(opts_card)
 
-        self.btn_start_transcribe = QPushButton(t("transcribe.btn_start"))
-        self.btn_start_transcribe.setObjectName("PrimaryBtn")
+        for combo in (
+            self.cb_transcribe_model,
+            self.cb_transcribe_lang,
+            self.cb_transcribe_format,
+            self.cb_transcribe_device,
+        ):
+            combo.currentIndexChanged.connect(self._sync_transcribe_combo_tags)
+        self._sync_transcribe_combo_tags()
+
+        cta_row = QHBoxLayout()
+        cta_row.setSpacing(12)
+        self.btn_start_transcribe = LameButton()
+        self.btn_start_transcribe.set_role("affirmative")
+        self.btn_start_transcribe.setFixedHeight(44)
+        self.btn_start_transcribe.setText(t("transcribe.btn_start"))
         self.btn_start_transcribe.setIcon(
             Icons.get_icon(
-                "play", normal_color="#FFFFFF", active_color="#FFFFFF", size=16
+                "transcribe", normal_color="#C4EEB2", active_color="#C4EEB2", size=16
             )
         )
-        self.btn_start_transcribe.setMinimumHeight(46)
         self.btn_start_transcribe.clicked.connect(self._start_transcription)
-        layout.addWidget(self.btn_start_transcribe)
+        cta_row.addWidget(self.btn_start_transcribe)
+        cta_row.addStretch()
+        self.lbl_transcribe_cta_hint = QLabel(t("transcribe.cta_hint"))
+        self.lbl_transcribe_cta_hint.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_FAINT};"
+        )
+        cta_row.addWidget(self.lbl_transcribe_cta_hint)
+        layout.addLayout(cta_row)
 
         layout.addStretch()
         page_layout.addWidget(container)
         self._refresh_transcribe_availability()
         return page
+
+    def _sync_transcribe_combo_tags(self) -> None:
+        model_tag = self.cb_transcribe_model.currentData(Qt.ItemDataRole.UserRole + 1)
+        if model_tag == "turbo":
+            model_tag = f"1.6 GB · {t('transcribe.tag_fast')}"
+        self.cb_transcribe_model.set_code_tag(model_tag or "")
+        self.cb_transcribe_lang.set_code_tag(
+            self.cb_transcribe_lang.currentData() or ""
+        )
+        fmt = self.cb_transcribe_format.currentData() or "srt"
+        self.cb_transcribe_format.set_code_tag(f".{fmt}")
+        device = self.cb_transcribe_device.currentData() or "auto"
+        device_tag = {"auto": "auto", "cpu": "int8", "cuda": "fp16"}[device]
+        self.cb_transcribe_device.set_code_tag(device_tag)
+        device_name = {
+            "auto": t("transcribe.device_auto"),
+            "cpu": "CPU",
+            "cuda": "CUDA",
+        }[device]
+        self.lbl_transcribe_pill.setText(
+            f"{t('transcribe.pill_local')} · {device_name}"
+        )
 
     def _refresh_transcribe_availability(self) -> None:
         worker = getattr(self, "whisper_check_worker", None)
@@ -1626,24 +1725,11 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _on_transcribe_availability(self, available: bool) -> None:
-        try:
-            from ..services.transcription_whisper import WHISPER_MODELS
-
-            models = ", ".join(WHISPER_MODELS)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug(
-                "Could not read the Whisper model list (%s)", type(exc).__name__
-            )
-            models = "tiny, base, small, medium, large-v3, turbo"
         if available:
-            self.lbl_transcribe_avail.setText(
-                t(
-                    "transcribe.avail_ok",
-                    "Whisper available locally. Models: {models}. "
-                    "The model is downloaded once if it is not cached.",
-                    models=models,
-                )
-            )
+            # The header pill already says it; the loose line only speaks
+            # when Whisper is missing (critic M2 on 06-3).
+            self.lbl_transcribe_avail.setText("")
+            self.lbl_transcribe_avail.hide()
             self.btn_start_transcribe.setEnabled(True)
         else:
             self.lbl_transcribe_avail.setText(
@@ -1653,6 +1739,7 @@ class MainWindow(QMainWindow):
                     "Transcription is 100% local.",
                 )
             )
+            self.lbl_transcribe_avail.show()
             self.btn_start_transcribe.setEnabled(False)
 
     def _transcribe_media_filter(self) -> str:
@@ -1668,6 +1755,9 @@ class MainWindow(QMainWindow):
         if chosen:
             self.current_media_path = chosen
             self.lbl_transcribe_file.setText(os.path.basename(chosen))
+            size_mb = os.path.getsize(chosen) / (1024 * 1024)
+            ext = os.path.splitext(chosen)[1].lstrip(".").upper()
+            self.lbl_transcribe_file_meta.setText(f"{ext} · {size_mb:.1f} MB")
 
     def _start_transcription(self) -> None:
         # D6: one transcription at a time; a second start must not replace the
@@ -1695,9 +1785,9 @@ class MainWindow(QMainWindow):
                 str(exc),
             )
             return
-        model = self.cb_transcribe_model.currentText()
+        model = self.cb_transcribe_model.currentData() or "small"
         language = self.cb_transcribe_lang.currentData() or "auto"
-        device = self.cb_transcribe_device.currentText()
+        device = self.cb_transcribe_device.currentData() or "auto"
 
         self.transcribe_cancelled = False
         self.transcribe_modal = ProgressModal(self)
@@ -3162,6 +3252,14 @@ class MainWindow(QMainWindow):
         self.diff_viewer.filter_subtitles(self._pending_search)
 
     def _on_preview_count_changed(self, visible: int, total: int) -> None:
+        if hasattr(self, "lbl_studio_pill"):
+            translated = sum(
+                1 for item in self.diff_viewer.processed_items if item.text.strip()
+            )
+            self.lbl_studio_pill.setText(
+                t("preview.pill_counts", cues=total, translated=translated)
+            )
+            self.lbl_studio_pill.setVisible(total > 0)
         if total == 0:
             self.lbl_preview_sub_counter.setText(t("preview.sub_count_zero"))
         elif visible == total:
@@ -4071,6 +4169,7 @@ class MainWindow(QMainWindow):
             self.lbl_autoscroll.setText(t("preview.autoscroll"))
             self.diff_viewer.retranslate()
             self.video_player.retranslate()
+            self.diff_viewer.retranslate_header()
 
         if hasattr(self, "lbl_clean_title"):
             self.lbl_clean_title.setText(t("clean.title"))
@@ -4138,6 +4237,36 @@ class MainWindow(QMainWindow):
             self.lbl_transcribe_device.setText(t("transcribe.device"))
             self.btn_choose_media.setText(t("transcribe.btn_choose"))
             self.btn_start_transcribe.setText(t("transcribe.btn_start"))
+            self.lbl_transcribe_cta_hint.setText(t("transcribe.cta_hint"))
+            self.lbl_transcribe_kicker.setText(t("transcribe.kicker_params").upper())
+            for combo, keys in (
+                (
+                    self.cb_transcribe_model,
+                    (
+                        "transcribe.model_tiny",
+                        "transcribe.model_base",
+                        "transcribe.model_small",
+                        "transcribe.model_medium",
+                        "transcribe.model_large",
+                        "transcribe.model_turbo",
+                    ),
+                ),
+                (
+                    self.cb_transcribe_format,
+                    ("transcribe.fmt_srt_name", "transcribe.fmt_vtt_name"),
+                ),
+                (
+                    self.cb_transcribe_device,
+                    (
+                        "transcribe.device_auto",
+                        "transcribe.device_cpu",
+                        "transcribe.device_cuda",
+                    ),
+                ),
+            ):
+                for i, key in enumerate(keys):
+                    combo.setItemText(i, t(key))
+            self._sync_transcribe_combo_tags()
             self._refresh_transcribe_availability()
 
         if hasattr(self, "lbl_pipeline_title"):

@@ -3,6 +3,7 @@ Visual components in the house Verdigris design: opaque surfaces and
 Lamé superellipse shapes painted by application.ui.lame.
 """
 
+import math
 import os
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
@@ -12,6 +13,7 @@ from PyQt6.QtCore import (
     QEvent,
     QObject,
     QPoint,
+    QPointF,
     QRectF,
     QSize,
     Qt,
@@ -24,10 +26,13 @@ from PyQt6.QtGui import (
     QDropEvent,
     QFont,
     QKeyEvent,
+    QLinearGradient,
     QMouseEvent,
     QPainter,
+    QPainterPath,
     QPaintEvent,
     QPen,
+    QRadialGradient,
     QResizeEvent,
 )
 from PyQt6.QtWidgets import (
@@ -64,6 +69,8 @@ from .lame import (
     LameFrame,
     LamePill,
     LameSpec,
+    card_spec,
+    lame_path,
     paint_lame,
     sub_card_spec,
 )
@@ -670,11 +677,20 @@ def _count_cues(path: str) -> Optional[int]:
 class _IconTile(QWidget):
     """46px mint Lamé tile holding a centered design icon."""
 
-    def __init__(self, icon_name: str, color: str) -> None:
+    def __init__(
+        self,
+        icon_name: str,
+        color: str,
+        size: int = 46,
+        fill: Optional[str] = None,
+        icon_size: int = 21,
+    ) -> None:
         super().__init__()
-        self.setFixedSize(46, 46)
+        self.setFixedSize(size, size)
         self._icon_name = icon_name
         self._color = color
+        self._fill = fill
+        self._icon_size = icon_size
 
     def set_icon(self, icon_name: str, color: str) -> None:
         self._icon_name = icon_name
@@ -687,15 +703,14 @@ class _IconTile(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         dark = Styles.is_dark()
-        spec = LameSpec(
-            13,
-            3.7,
-            "#1D3831" if dark else "#D3EFE4",
-            None,
-        )
+        fill = self._fill or ("#1D3831" if dark else "#D3EFE4")
+        spec = LameSpec(13, 3.7, fill, None)
         paint_lame(painter, QRectF(self.rect()), spec)
-        pixmap = Icons.get_pixmap(self._icon_name, color=self._color, size=21)
-        painter.drawPixmap(12, 12, pixmap)
+        pixmap = Icons.get_pixmap(
+            self._icon_name, color=self._color, size=self._icon_size
+        )
+        offset = (self.width() - self._icon_size) // 2
+        painter.drawPixmap(offset, offset, pixmap)
         painter.end()
 
 
@@ -815,23 +830,22 @@ class SubtitleCard(QFrame):
 
     def _apply_style(self, active: bool) -> None:
         if active:
-            self.setStyleSheet(f"""
-                QFrame#SubtitleCard {{
-                    background-color: #1A1C38;
-                    border: 2px solid {Styles.ACCENT};
+            self.setStyleSheet("""
+                QFrame#SubtitleCard {
+                    background-color: rgba(34, 68, 52, 0.34);
+                    border: 1px solid #A5D48B;
                     border-radius: 8px;
-                }}
+                }
             """)
         else:
             self.setStyleSheet(f"""
                 QFrame#SubtitleCard {{
-                    background-color: {Styles.SURFACE_ALT};
+                    background-color: {Styles.SURFACE};
                     border: 1px solid {Styles.BORDER_SUBTLE};
                     border-radius: 8px;
                 }}
                 QFrame#SubtitleCard:hover {{
-                    border-color: {Styles.INFO};
-                    background-color: #141E33;
+                    border-color: {Styles.BORDER};
                 }}
             """)
 
@@ -850,19 +864,8 @@ class SubtitleCard(QFrame):
         meta_layout.setContentsMargins(0, 0, 0, 0)
         meta_layout.setSpacing(8)
 
-        idx_lbl = QLabel(f"#{self.edited_item.index}")
-        idx_lbl.setStyleSheet(f"""
-            QLabel {{
-                background: #295017;
-                color: {Styles.ACCENT_LIGHT};
-                font-weight: 800;
-                font-size: 11px;
-                padding: 2px 7px;
-                border-radius: 5px;
-                border: 1px solid #35591F;
-            }}
-        """)
-        meta_layout.addWidget(idx_lbl)
+        self.idx_pill = LamePill(f"#{self.edited_item.index}", "ok")
+        meta_layout.addWidget(self.idx_pill)
 
         time_str = self.edited_item.get_srt_time()
         time_lbl = QLabel(time_str)
@@ -880,25 +883,26 @@ class SubtitleCard(QFrame):
 
         self.btn_jump = QPushButton(t("preview.btn_jump"))
         self.btn_jump.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_jump.setStyleSheet(f"""
-            QPushButton {{
-                background: rgba(165, 212, 139, 0.15);
-                color: #A5B4FC;
-                border: 1px solid rgba(165, 212, 139, 0.35);
-                border-radius: 5px;
+        self.btn_jump.setStyleSheet("""
+            QPushButton {
+                background: #273136;
+                color: #C4D2CB;
+                border: 1px solid #2C363B;
+                border-radius: 6px;
                 padding: 3px 10px;
                 font-size: 11px;
                 font-weight: 600;
-            }}
-            QPushButton:hover {{
-                background: {Styles.PRIMARY};
-                color: #FFFFFF;
-                border-color: {Styles.PRIMARY};
-            }}
+            }
+            QPushButton:hover {
+                background: #242E33;
+            }
         """)
         self.btn_jump.clicked.connect(
             lambda: self.jump_clicked.emit(self.edited_item.start_ms)
         )
+        cps = self._cps()
+        self.cps_pill = LamePill(f"{cps:.1f}", "warn" if cps > 20 else "ok")
+        meta_layout.addWidget(self.cps_pill)
         meta_layout.addWidget(self.btn_jump)
 
         layout.addLayout(meta_layout)
@@ -939,7 +943,7 @@ class SubtitleCard(QFrame):
         right_col.setSpacing(3)
         self.lbl_edit_tag = QLabel(t("preview.tag_edit"))
         self.lbl_edit_tag.setStyleSheet(
-            f"font-size: 10px; font-weight: 700; color: {Styles.SUCCESS}; letter-spacing: 0.5px;"
+            f"font-size: 10px; font-weight: 700; color: {Styles.ACCENT}; letter-spacing: 0.5px;"
         )
         right_col.addWidget(self.lbl_edit_tag)
 
@@ -950,7 +954,7 @@ class SubtitleCard(QFrame):
         self.edit_text.setFixedHeight(max(40, min(140, line_count * 22 + 18)))
         self.edit_text.setStyleSheet(f"""
             QPlainTextEdit {{
-                background: #080D1A;
+                background: #13191D;
                 border: 1px solid {Styles.BORDER};
                 border-radius: 6px;
                 color: {Styles.TEXT};
@@ -958,8 +962,8 @@ class SubtitleCard(QFrame):
                 padding: 5px 7px;
             }}
             QPlainTextEdit:focus {{
-                border-color: {Styles.ACCENT};
-                background: #0E1528;
+                border-color: {Styles.PRIMARY};
+                background: #13191D;
             }}
         """)
         self.edit_text.textChanged.connect(self._on_text_changed)
@@ -968,11 +972,20 @@ class SubtitleCard(QFrame):
 
         layout.addLayout(body_layout)
 
+    def _cps(self) -> float:
+        duration_s = max(
+            0.001, (self.edited_item.end_ms - self.edited_item.start_ms) / 1000.0
+        )
+        return len(self.edited_item.text) / duration_s
+
     def _on_text_changed(self) -> None:
         new_text = self.edit_text.toPlainText()
         self.edited_item.text = new_text
         line_count = max(1, new_text.count("\n") + 1)
         self.edit_text.setFixedHeight(max(40, min(140, line_count * 22 + 18)))
+        cps = self._cps()
+        self.cps_pill.setText(f"{cps:.1f}")
+        self.cps_pill.set_kind("warn" if cps > 20 else "ok")
         self.text_changed.emit()
 
     def retranslate(self) -> None:
@@ -1030,6 +1043,22 @@ def _placeholder_height(text: str) -> int:
     return 16 + 24 + 6 + body
 
 
+class _TableHeaderBar(QWidget):
+    """Table header strip: #151B20 in dark, #EBF1EC in light."""
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        dark = Styles.is_dark()
+        painter.fillRect(self.rect(), QColor("#151B20" if dark else "#EBF1EC"))
+        painter.fillRect(
+            0,
+            self.height() - 1,
+            self.width(),
+            1,
+            QColor("#222B30" if dark else "#DCE5DF"),
+        )
+
+
 class SubtitleDiffViewer(QWidget):
     cue_selected = pyqtSignal(int)
     subtitles_edited = pyqtSignal(list)
@@ -1074,28 +1103,71 @@ class SubtitleDiffViewer(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        shell = LameFrame(card_spec)
+        shell_layout = QVBoxLayout(shell)
+        shell_layout.setContentsMargins(1, 1, 1, 1)
+        shell_layout.setSpacing(0)
+
+        self.header_bar = _TableHeaderBar()
+        self.header_bar.setFixedHeight(37)
+        header_layout = QHBoxLayout(self.header_bar)
+        header_layout.setContentsMargins(12, 0, 12, 0)
+        header_layout.setSpacing(8)
+        header_font = QFont()
+        header_font.setPointSizeF(10.5)
+        header_font.setWeight(QFont.Weight.Bold)
+        header_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.9)
+
+        def _header_label(
+            text: str, width: int = 0, align_right: bool = False
+        ) -> QLabel:
+            label = QLabel(text)
+            label.setFont(header_font)
+            label.setStyleSheet(f"color: {Styles.TEXT_FAINT};")
+            if width:
+                label.setFixedWidth(width)
+            if align_right:
+                label.setAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                )
+            return label
+
+        header_layout.addWidget(_header_label("#", 34))
+        self.hdr_timecode = _header_label(t("preview.col_timecode").upper(), 168)
+        header_layout.addWidget(self.hdr_timecode)
+        self.hdr_original = _header_label(t("preview.tag_orig").upper())
+        header_layout.addWidget(self.hdr_original, stretch=36)
+        self.hdr_translation = _header_label(t("preview.tag_edit").upper())
+        header_layout.addWidget(self.hdr_translation, stretch=64)
+        self.hdr_cps = _header_label(t("preview.col_cps"), 76, align_right=True)
+        header_layout.addWidget(self.hdr_cps)
+        shell_layout.addWidget(self.header_bar)
+
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet(f"""
-            QScrollArea {{
-                border: 1px solid {Styles.SURFACE_RAISED};
-                border-radius: 10px;
-                background-color: {Styles.SURFACE_DEEP};
-            }}
+        self.scroll_area.setStyleSheet("""
+            QScrollArea { border: none; background: transparent; }
         """)
 
         self.cards_container = QWidget()
         self.cards_container.setStyleSheet("background: transparent;")
         self.cards_layout = QVBoxLayout(self.cards_container)
-        self.cards_layout.setContentsMargins(8, 8, 8, 8)
+        self.cards_layout.setContentsMargins(12, 12, 12, 12)
         self.cards_layout.setSpacing(8)
         self.cards_layout.addStretch()
 
         self.scroll_area.setWidget(self.cards_container)
-        layout.addWidget(self.scroll_area)
+        shell_layout.addWidget(self.scroll_area)
+        layout.addWidget(shell)
         scroll_bar = self.scroll_area.verticalScrollBar()
         if scroll_bar is not None:
             scroll_bar.valueChanged.connect(self._on_scroll)
+
+    def retranslate_header(self) -> None:
+        self.hdr_timecode.setText(t("preview.col_timecode").upper())
+        self.hdr_original.setText(t("preview.tag_orig").upper())
+        self.hdr_translation.setText(t("preview.tag_edit").upper())
+        self.hdr_cps.setText(t("preview.col_cps"))
 
     def load_subtitles(
         self, original_items: List[SubtitleItem], processed_items: List[SubtitleItem]
@@ -1383,14 +1455,158 @@ class SubtitleDiffViewer(QWidget):
         return visible_count, total_count
 
 
+class _ChamberShade(QWidget):
+    """Transparent overlay painting the chamber's carved inner bevel."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect())
+        outer = lame_path(rect.width(), rect.height(), 13, 3.5)
+        inner_rect = rect.adjusted(7, 7, -7, -7)
+        inner = lame_path(inner_rect.width(), inner_rect.height(), 9, 3.5)
+        inner.translate(7, 7)
+        ring = QPainterPath()
+        ring.addPath(outer)
+        ring.addPath(inner)
+        gradient = QLinearGradient(0, 0, 0, rect.height())
+        gradient.setColorAt(0.0, QColor(5, 8, 11, 173))
+        gradient.setColorAt(0.5, QColor(5, 8, 11, 0))
+        gradient.setColorAt(1.0, QColor(165, 212, 139, 51))
+        painter.fillPath(ring, gradient)
+
+
+class AcousticChamber(QWidget):
+    """Concentric acoustic chamber: solid bezel, dark well, carved bevel.
+
+    Hosts one content widget inside the well (8 px inset). The design
+    fixes the chamber tones in both themes: bezel #242E33, well #13191D.
+    """
+
+    WELL_INSET = 8
+
+    def __init__(
+        self,
+        content: QWidget,
+        glow_alpha: float = 0.09,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._glow_alpha = glow_alpha
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(
+            self.WELL_INSET, self.WELL_INSET, self.WELL_INSET, self.WELL_INSET
+        )
+        layout.addWidget(content)
+        self._shade = _ChamberShade(self)
+        self._shade.raise_()
+
+    def resizeEvent(self, event: Optional[QResizeEvent]) -> None:
+        super().resizeEvent(event)
+        inset = self.WELL_INSET
+        self._shade.setGeometry(
+            inset,
+            inset,
+            max(0, self.width() - 2 * inset),
+            max(0, self.height() - 2 * inset),
+        )
+        self._shade.raise_()
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect())
+        bezel = LameSpec(
+            18,
+            3.7,
+            "#242E33",
+            (
+                "rgba(216,239,226,0.26)",
+                "rgba(133,215,174,0.12)",
+                "rgba(226,244,236,0.07)",
+            ),
+        )
+        paint_lame(painter, rect, bezel)
+        inset = float(self.WELL_INSET)
+        well_rect = rect.adjusted(inset, inset, -inset, -inset)
+        paint_lame(painter, well_rect, LameSpec(13, 3.5, "#13191D", None))
+        glow = QRadialGradient(
+            well_rect.center(), max(well_rect.width(), well_rect.height()) * 0.55
+        )
+        glow.setColorAt(0.0, QColor(165, 212, 139, int(self._glow_alpha * 255)))
+        glow.setColorAt(1.0, QColor(165, 212, 139, 0))
+        painter.fillPath(
+            lame_path(well_rect.width(), well_rect.height(), 13, 3.5).translated(
+                well_rect.x(), well_rect.y()
+            ),
+            glow,
+        )
+
+
+class WaveformView(QWidget):
+    """Stylized signal monitor for the Transcribe chamber well.
+
+    Paints the designed waveform (primary bars over a VAD band with a
+    time ruler) as a deterministic decoration of the signal seat.
+    """
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = float(self.width())
+        height = float(self.height())
+        if width <= 0 or height <= 0:
+            return
+        ruler_h = 14.0
+        wave_h = height - ruler_h
+        band_x0, band_x1 = width * 0.30, width * 0.62
+        painter.fillRect(
+            QRectF(band_x0, 4, band_x1 - band_x0, wave_h - 8),
+            QColor(133, 215, 174, 20),
+        )
+        pen = QPen(QColor(133, 215, 174, 89))
+        pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(pen)
+        painter.drawLine(QPointF(band_x0, 4), QPointF(band_x0, wave_h - 4))
+        painter.drawLine(QPointF(band_x1, 4), QPointF(band_x1, wave_h - 4))
+        painter.setPen(Qt.PenStyle.NoPen)
+        center = wave_h / 2.0
+        max_amp = wave_h / 2.0 - 8.0
+        x = 6.0
+        i = 0
+        while x < width - 6:
+            envelope = 0.35 + 0.65 * abs(math.sin(i * 0.045 + 0.6))
+            amp = (
+                (abs(math.sin(i * 0.55) * math.sin(i * 0.13 + 1.7)) * 0.75 + 0.25)
+                * max_amp
+                * envelope
+            )
+            in_band = band_x0 <= x <= band_x1
+            color = QColor(165, 212, 139, 235 if in_band else 170)
+            painter.setBrush(color)
+            painter.drawRoundedRect(QRectF(x, center - amp, 2.2, amp * 2), 1.1, 1.1)
+            x += 4.4
+            i += 1
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        tick_pen = QPen(QColor(168, 184, 178, 128))
+        painter.setPen(tick_pen)
+        painter.drawLine(QPointF(0, wave_h), QPointF(width, wave_h))
+        tx = 6.0
+        while tx < width - 6:
+            painter.drawLine(QPointF(tx, wave_h), QPointF(tx, wave_h + 5))
+            tx += 48.0
+
+
 class VideoPreviewPlayer(QFrame):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setStyleSheet(
-            f"background-color: {Styles.SURFACE_DEEP}; border-radius: 12px; "
-            f"border: 1px solid {Styles.BORDER_SUBTLE};"
-        )
-        self.setMinimumHeight(180)
+        self.setMinimumHeight(240)
         self.setAcceptDrops(True)
 
         if (
@@ -1403,6 +1619,7 @@ class VideoPreviewPlayer(QFrame):
             self.audio_output.setVolume(1.0)
             self.player.setAudioOutput(self.audio_output)
             self.player.tracksChanged.connect(self._on_tracks_changed)
+            self.player.metaDataChanged.connect(self._refresh_video_meta)
             self.player.mediaStatusChanged.connect(self._on_media_status_changed)
             self.player.errorOccurred.connect(self._on_media_error)
         else:
@@ -1416,16 +1633,18 @@ class VideoPreviewPlayer(QFrame):
         self._connect_signals()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(18)
 
         self.video_container = QWidget()
+        self.video_container.setStyleSheet("background: #13191D;")
         v_layout = QVBoxLayout(self.video_container)
         v_layout.setContentsMargins(0, 0, 0, 0)
 
         if MULTIMEDIA_AVAILABLE and QVideoWidget is not None:
             self.video_widget: Optional[QVideoWidget] = QVideoWidget()
+            self.video_widget.setStyleSheet("background: #13191D;")
             if self.player is not None:
                 self.player.setVideoOutput(self.video_widget)
             v_layout.addWidget(self.video_widget)
@@ -1438,13 +1657,12 @@ class VideoPreviewPlayer(QFrame):
         self.sub_overlay.setWordWrap(True)
         self.sub_overlay.setStyleSheet("""
             QLabel {
-                background: rgba(0, 0, 0, 0.88);
-                color: #FFFFFF;
-                font-size: 14px;
-                font-weight: 700;
-                padding: 6px 16px;
+                background: #182024;
+                color: #EDF4EE;
+                font-size: 12.5px;
+                font-weight: 600;
+                padding: 6px 14px;
                 border-radius: 8px;
-                border: 1px solid rgba(255, 255, 255, 0.2);
             }
         """)
         self.sub_overlay.mousePressEvent = lambda e: (  # type: ignore[method-assign]
@@ -1457,46 +1675,153 @@ class VideoPreviewPlayer(QFrame):
             )
             else None
         )
+        self.time_chip = QLabel("00:00:00.000", self.video_container)
+        self.time_chip.setStyleSheet("""
+            QLabel {
+                background: rgba(19, 25, 29, 0.85);
+                color: #C4D2CB;
+                font-family: monospace;
+                font-size: 10.5px;
+                padding: 2px 7px;
+                border-radius: 5px;
+            }
+        """)
 
         self.video_container.installEventFilter(self)
         if self.video_widget is not None:
             self.video_widget.installEventFilter(self)
-        layout.addWidget(self.video_container)
+        self.chamber = AcousticChamber(self.video_container, glow_alpha=0.06)
+        self.chamber.setFixedSize(420, 224)
+        layout.addWidget(self.chamber)
 
-        ctrl_layout = QHBoxLayout()
-        ctrl_layout.setContentsMargins(4, 0, 4, 0)
-        ctrl_layout.setSpacing(10)
+        deck = QVBoxLayout()
+        deck.setContentsMargins(0, 0, 0, 0)
+        deck.setSpacing(10)
 
-        self.play_btn = QPushButton()
-        self.play_btn.setFixedSize(32, 32)
-        self.play_btn.setEnabled(False)
-        self.play_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {Styles.PRIMARY};
-                color: white;
-                border: none;
-                border-radius: 16px;
-                font-size: 13px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{ background: {Styles.PRIMARY_HOVER}; }}
-        """)
-        self._sync_play_icon()
+        head_row = QHBoxLayout()
+        head_row.setSpacing(12)
+        head_text = QVBoxLayout()
+        head_text.setSpacing(2)
+        self.lbl_deck_kicker = QLabel(t("preview.kicker_signal"))
+        kicker_font = QFont()
+        kicker_font.setPointSizeF(10.5)
+        kicker_font.setWeight(QFont.Weight.DemiBold)
+        kicker_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.2)
+        self.lbl_deck_kicker.setFont(kicker_font)
+        self.lbl_deck_kicker.setStyleSheet(f"color: {Styles.PRIMARY};")
+        head_text.addWidget(self.lbl_deck_kicker)
+        self.lbl_video_name = QLabel(t("preview.deck_no_video"))
+        self.lbl_video_name.setStyleSheet(
+            f"font-size: 13.5px; font-weight: 600; color: {Styles.TEXT};"
+        )
+        head_text.addWidget(self.lbl_video_name)
+        self.lbl_video_meta = QLabel("")
+        self.lbl_video_meta.setStyleSheet(
+            f"font-size: 11.5px; color: {Styles.TEXT_FAINT}; font-family: monospace;"
+        )
+        head_text.addWidget(self.lbl_video_meta)
+        head_row.addLayout(head_text, stretch=1)
 
+        self.btn_load_video = LameButton()
+        self.btn_load_video.set_role("neutral")
+        self.btn_load_video.setText(t("preview.btn_load_video"))
+        self.btn_load_video.setProperty("class", "btn-sm")
+        self.btn_load_video.setFixedHeight(34)
+        self.btn_load_video.setIcon(
+            Icons.get_icon(
+                "video",
+                normal_color=Styles.TEXT_SUBTLE,
+                active_color=Styles.TEXT_SUBTLE,
+                size=14,
+            )
+        )
+        self.btn_load_video.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_load_video.setAccessibleName(t("preview.btn_load_video"))
+        self.btn_load_video.clicked.connect(self._browse_video)
+        head_row.addWidget(self.btn_load_video)
+        deck.addLayout(head_row)
+
+        seek_block = QVBoxLayout()
+        seek_block.setSpacing(7)
+        times_row = QHBoxLayout()
+        times_row.setContentsMargins(0, 0, 0, 0)
+        self.lbl_time_current = QLabel("00:00:00.000")
+        self.lbl_time_current.setStyleSheet(
+            f"font-family: monospace; font-size: 11.5px; font-weight: 600; "
+            f"color: {Styles.PRIMARY};"
+        )
+        times_row.addWidget(self.lbl_time_current)
+        self.lbl_time_cue = QLabel("")
+        self.lbl_time_cue.setStyleSheet(
+            f"font-family: monospace; font-size: 11.5px; color: {Styles.TEXT_FAINT};"
+        )
+        times_row.addWidget(self.lbl_time_cue)
+        times_row.addStretch()
+        self.lbl_time_total = QLabel("00:00:00.000")
+        self.lbl_time_total.setStyleSheet(
+            f"font-family: monospace; font-size: 11.5px; color: {Styles.HINT};"
+        )
+        times_row.addWidget(self.lbl_time_total)
+        seek_block.addLayout(times_row)
+
+        scrub_style = f"""
+            QSlider::groove:horizontal {{ height: 6px; background: #1E262B; border-radius: 3px; }}
+            QSlider::sub-page:horizontal {{ background: {Styles.PRIMARY}; border-radius: 3px; }}
+            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -3px 0; border-radius: 6px; background: #A5D48B; }}
+        """
         self.time_slider = QSlider(Qt.Orientation.Horizontal)
         self.time_slider.setAccessibleName(t("preview.seek_tooltip"))
         self.time_slider.setToolTip(t("preview.seek_tooltip"))
         self.time_slider.setEnabled(False)
-        self.time_slider.setStyleSheet(f"""
-            QSlider::groove:horizontal {{ height: 4px; background: {Styles.SURFACE_RAISED}; border-radius: 2px; }}
-            QSlider::sub-page:horizontal {{ background: {Styles.PRIMARY}; border-radius: 2px; }}
-            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; background: #FFFFFF; }}
-        """)
+        self.time_slider.setStyleSheet(scrub_style)
+        seek_block.addWidget(self.time_slider)
+        deck.addLayout(seek_block)
 
-        self.time_lbl = QLabel("00:00:00 / 00:00:00")
-        self.time_lbl.setStyleSheet(
-            f"color: {Styles.TEXT_MUTED}; font-size: 11px; font-family: monospace;"
+        ctrl_layout = QHBoxLayout()
+        ctrl_layout.setContentsMargins(0, 0, 0, 0)
+        ctrl_layout.setSpacing(7)
+
+        self.btn_skip_back = LameButton()
+        self.btn_skip_back.set_role("neutral")
+        self.btn_skip_back.setProperty("class", "btn-sm")
+        self.btn_skip_back.setFixedSize(32, 34)
+        self.btn_skip_back.setIcon(
+            Icons.get_icon(
+                "skip-back",
+                normal_color=Styles.TEXT_SUBTLE,
+                active_color=Styles.TEXT_SUBTLE,
+                size=14,
+            )
         )
+        self.btn_skip_back.setEnabled(False)
+        self.btn_skip_back.clicked.connect(lambda: self._seek_relative(-10_000))
+        ctrl_layout.addWidget(self.btn_skip_back)
+
+        self.play_btn = LameButton()
+        self.play_btn.set_role("affirmative")
+        self.play_btn.setProperty("class", "btn-sm")
+        self.play_btn.setMinimumWidth(86)
+        self.play_btn.setFixedHeight(34)
+        self.play_btn.setEnabled(False)
+        self._sync_play_icon()
+        ctrl_layout.addWidget(self.play_btn)
+
+        self.btn_skip_fwd = LameButton()
+        self.btn_skip_fwd.set_role("neutral")
+        self.btn_skip_fwd.setProperty("class", "btn-sm")
+        self.btn_skip_fwd.setFixedSize(32, 34)
+        self.btn_skip_fwd.setIcon(
+            Icons.get_icon(
+                "skip-fwd",
+                normal_color=Styles.TEXT_SUBTLE,
+                active_color=Styles.TEXT_SUBTLE,
+                size=14,
+            )
+        )
+        self.btn_skip_fwd.setEnabled(False)
+        self.btn_skip_fwd.clicked.connect(lambda: self._seek_relative(10_000))
+        ctrl_layout.addWidget(self.btn_skip_fwd)
+        ctrl_layout.addStretch()
 
         self.btn_mute = QPushButton()
         self.btn_mute.setFixedSize(28, 28)
@@ -1505,64 +1830,39 @@ class VideoPreviewPlayer(QFrame):
         self.btn_mute.setToolTip(t("preview.mute_tooltip"))
         self.btn_mute.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_mute.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: none;
-                font-size: 14px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.1);
-                border-radius: 4px;
-            }
+            QPushButton { background: transparent; border: none; }
+            QPushButton:hover { background: rgba(255, 255, 255, 0.08); border-radius: 6px; }
         """)
         self.btn_mute.clicked.connect(self._toggle_mute)
+        ctrl_layout.addWidget(self.btn_mute)
 
         self.vol_slider = QSlider(Qt.Orientation.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setEnabled(False)
         self.vol_slider.setValue(100)
-        self.vol_slider.setFixedWidth(70)
+        self.vol_slider.setFixedWidth(96)
         self.vol_slider.setAccessibleName(t("preview.volume_tooltip"))
         self.vol_slider.setToolTip(t("preview.volume_tooltip"))
-        self.vol_slider.setStyleSheet(f"""
-            QSlider::groove:horizontal {{ height: 4px; background: {Styles.SURFACE_RAISED}; border-radius: 2px; }}
-            QSlider::sub-page:horizontal {{ background: {Styles.SUCCESS}; border-radius: 2px; }}
-            QSlider::handle:horizontal {{ width: 10px; height: 10px; margin: -3px 0; border-radius: 5px; background: #FFFFFF; }}
-        """)
+        self.vol_slider.setStyleSheet(scrub_style)
         self.vol_slider.valueChanged.connect(self._on_volume_changed)
+        ctrl_layout.addWidget(self.vol_slider)
+
+        self.lbl_vol_pct = QLabel("100%")
+        self.lbl_vol_pct.setFixedWidth(34)
+        self.lbl_vol_pct.setStyleSheet(
+            f"font-family: monospace; font-size: 11px; color: {Styles.TEXT_FAINT};"
+        )
+        ctrl_layout.addWidget(self.lbl_vol_pct)
         self._update_mute_icon(self.vol_slider.value())
 
-        self.btn_load_video = QPushButton(t("preview.btn_load_video"))
-        self.btn_load_video.setCursor(Qt.CursorShape.PointingHandCursor)
-        # Accessible name set on creation: retranslate() is deferred, so set early to avoid unnamed controls.
-        self.btn_load_video.setAccessibleName(t("preview.btn_load_video"))
-        self.btn_load_video.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.15);
-                color: #E2E8F0;
-                border-radius: 6px;
-                padding: 4px 10px;
-                font-size: 11px;
-                font-weight: 600;
-            }
-            QPushButton:hover {
-                background: rgba(165, 212, 139, 0.25);
-                border-color: {Styles.PRIMARY};
-                color: #FFFFFF;
-            }
-        """)
-        self.btn_load_video.clicked.connect(self._browse_video)
-
-        ctrl_layout.addWidget(self.play_btn)
-        ctrl_layout.addWidget(self.time_slider)
-        ctrl_layout.addWidget(self.time_lbl)
-        ctrl_layout.addWidget(self.btn_mute)
-        ctrl_layout.addWidget(self.vol_slider)
-        ctrl_layout.addWidget(self.btn_load_video)
-        layout.addLayout(ctrl_layout)
+        deck.addLayout(ctrl_layout)
+        deck.addStretch()
+        layout.addLayout(deck, stretch=1)
 
     def retranslate(self) -> None:
+        self.lbl_deck_kicker.setText(t("preview.kicker_signal"))
+        if self.player is None or self.player.source().isEmpty():
+            self.lbl_video_name.setText(t("preview.deck_no_video"))
         self.btn_load_video.setText(t("preview.btn_load_video"))
         self.btn_load_video.setAccessibleName(t("preview.btn_load_video"))
         self.sub_overlay.setText(t("preview.overlay_hint"))
@@ -1607,6 +1907,8 @@ class VideoPreviewPlayer(QFrame):
             self.time_slider.setEnabled(False)
             self.btn_mute.setEnabled(False)
             self.vol_slider.setEnabled(False)
+            self.btn_skip_back.setEnabled(False)
+            self.btn_skip_fwd.setEnabled(False)
             return
         source = self.player.source()
         has_source = source.isValid() and not source.isEmpty() and not self._media_error
@@ -1615,6 +1917,8 @@ class VideoPreviewPlayer(QFrame):
         self.time_slider.setEnabled(has_source and has_duration)
         self.btn_mute.setEnabled(has_source)
         self.vol_slider.setEnabled(has_source)
+        self.btn_skip_back.setEnabled(has_source and has_duration)
+        self.btn_skip_fwd.setEnabled(has_source and has_duration)
 
     def _on_tracks_changed(self) -> None:
         if self.player is None:
@@ -1623,6 +1927,7 @@ class VideoPreviewPlayer(QFrame):
             self.player.setActiveAudioTrack(0)
 
     def _on_volume_changed(self, val: int) -> None:
+        self.lbl_vol_pct.setText(f"{val}%")
         vol = val / 100.0
         if self.audio_output is not None:
             self.audio_output.setVolume(vol)
@@ -1687,6 +1992,10 @@ class VideoPreviewPlayer(QFrame):
         lbl_y = max(8, h - lbl_h - 14)
         self.sub_overlay.setGeometry(lbl_x, lbl_y, lbl_w, lbl_h)
         self.sub_overlay.raise_()
+        self.time_chip.adjustSize()
+        chip = self.time_chip.sizeHint()
+        self.time_chip.setGeometry(10, 10, chip.width() + 4, chip.height())
+        self.time_chip.raise_()
 
     def resizeEvent(self, event: Optional[QResizeEvent]) -> None:
         super().resizeEvent(event)
@@ -1739,6 +2048,8 @@ class VideoPreviewPlayer(QFrame):
         self._media_error = False
         self._media_duration_ms = 0
         self.player.setSource(QUrl.fromLocalFile(video_path))
+        self.lbl_video_name.setText(os.path.basename(video_path))
+        self._refresh_video_meta()
         self.sub_overlay.setText(t("preview.video_loaded"))
         self._reposition_overlay()
         self.sub_overlay.show()
@@ -1778,12 +2089,13 @@ class VideoPreviewPlayer(QFrame):
         self.play_btn.setIcon(
             Icons.get_icon(
                 "pause" if playing else "play",
-                normal_color="#FFFFFF",
-                active_color="#FFFFFF",
-                size=16,
+                normal_color="#C4EEB2",
+                active_color="#C4EEB2",
+                size=14,
             )
         )
         tip = t("preview.pause_tooltip") if playing else t("preview.play_tooltip")
+        self.play_btn.setText(tip)
         self.play_btn.setToolTip(tip)
         self.play_btn.setAccessibleName(tip)
 
@@ -1805,12 +2117,23 @@ class VideoPreviewPlayer(QFrame):
         pos = self.player.position() if self.player is not None else 0
         self._update_time_label(pos, self._media_duration_ms)
         self._refresh_media_controls()
+        self._refresh_video_meta()
 
     def _on_position_changed(self, pos: int) -> None:
         self._refresh_media_controls()
         if not self.time_slider.isSliderDown():
             self.time_slider.setValue(pos)
         self._update_time_label(pos, self._media_duration_ms)
+        cue_idx = self._active_cue_index(pos)
+        if cue_idx is None:
+            self.lbl_time_cue.setText("")
+        else:
+            item = next(i for i in self.current_subtitles if i.index == cue_idx)
+            seconds = max(0.0, (item.end_ms - item.start_ms) / 1000.0)
+            self.lbl_time_cue.setText(
+                t("preview.time_cue", index=cue_idx, seconds=f"{seconds:.2f}")
+            )
+        self._refresh_video_meta()
 
         active_lines = []
         for item in self.current_subtitles:
@@ -1846,9 +2169,54 @@ class VideoPreviewPlayer(QFrame):
             self.player.setPosition(pos)
 
     def _update_time_label(self, pos: int, dur: int) -> None:
-        cur_str = self._format_ms(pos)
-        dur_str = self._format_ms(dur)
-        self.time_lbl.setText(f"{cur_str} / {dur_str}")
+        cur_str = self._format_ms_precise(pos)
+        self.lbl_time_current.setText(cur_str)
+        self.lbl_time_total.setText(self._format_ms_precise(dur))
+        self.time_chip.setText(cur_str)
+        self.time_chip.adjustSize()
+
+    def _format_ms_precise(self, ms: int) -> str:
+        return f"{self._format_ms(ms)}.{ms % 1000:03d}"
+
+    def _seek_relative(self, delta_ms: int) -> None:
+        if self.player is None or not self.time_slider.isEnabled():
+            return
+        target = max(0, min(self._media_duration_ms, self.player.position() + delta_ms))
+        self.player.setPosition(target)
+        self._on_position_changed(target)
+
+    def _refresh_video_meta(self) -> None:
+        parts: list[str] = []
+        if self.player is not None:
+            try:
+                from PyQt6.QtMultimedia import QMediaMetaData
+
+                meta = self.player.metaData()
+                resolution = meta.value(QMediaMetaData.Key.Resolution)
+                if resolution is not None and not resolution.isEmpty():
+                    parts.append(f"{resolution.width()}×{resolution.height()}")
+                fps = meta.value(QMediaMetaData.Key.VideoFrameRate)
+                if fps:
+                    parts.append(f"{fps:.3f} fps")
+                codec = meta.value(QMediaMetaData.Key.VideoCodec)
+                if codec:
+                    parts.append(str(codec))
+            except ImportError, OSError:
+                pass
+        if self._media_duration_ms > 0:
+            parts.append(self._format_ms(self._media_duration_ms))
+        cue = self._active_cue_index(
+            self.player.position() if self.player is not None else 0
+        )
+        if cue is not None:
+            parts.append(t("preview.meta_cue_active", index=cue))
+        self.lbl_video_meta.setText(" · ".join(parts))
+
+    def _active_cue_index(self, pos_ms: int) -> Optional[int]:
+        for item in self.current_subtitles:
+            if item.start_ms <= pos_ms <= item.end_ms:
+                return item.index
+        return None
 
     def _format_ms(self, ms: int) -> str:
         s = (ms // 1000) % 60

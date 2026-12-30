@@ -98,3 +98,56 @@ def test_primary_ctas_measure_44_when_shown(qtbot) -> None:
     assert window.btn_process.height() == 44
     assert window.btn_fast_clean.height() == 44
     assert window.btn_run_convert.height() == 44
+
+
+def test_transcribe_combos_carry_codes_and_tags(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.cb_transcribe_model.currentData() == "small"
+    assert window.cb_transcribe_model.currentText() == "Small"
+    assert window.cb_transcribe_format.currentData() == "srt"
+    window.cb_transcribe_device.setCurrentIndex(2)
+    assert window.cb_transcribe_device.currentData() == "cuda"
+    assert "CUDA" in window.lbl_transcribe_pill.text()
+
+
+def test_video_player_deck_layout(qtbot) -> None:
+    from application.ui.widgets import VideoPreviewPlayer
+
+    player = VideoPreviewPlayer()
+    qtbot.addWidget(player)
+    assert player.chamber.width() == 420
+    assert player.chamber.height() == 224
+    assert player.play_btn.text() != ""
+    assert player.play_btn.height() == 34
+    assert not player.btn_skip_back.isEnabled()
+    assert not player.btn_skip_fwd.isEnabled()
+    assert player.lbl_time_current.text().endswith(".000")
+
+
+def test_diff_viewer_header_and_cps_pills(qtbot) -> None:
+    from application.services.subtitle_service import SubtitleItem
+    from application.ui.widgets import SubtitleCard, SubtitleDiffViewer
+
+    viewer = SubtitleDiffViewer()
+    qtbot.addWidget(viewer)
+    assert viewer.header_bar.isVisibleTo(viewer) or viewer.header_bar is not None
+    assert viewer.hdr_cps.text() == "CPS"
+
+    slow = SubtitleItem(index=1, start_ms=0, end_ms=4000, text="short")
+    fast = SubtitleItem(index=2, start_ms=0, end_ms=1000, text="x" * 40)
+    assert SubtitleCard(slow, slow).cps_pill._kind == "ok"
+    assert SubtitleCard(fast, fast).cps_pill._kind == "warn"
+
+
+def test_cps_pill_refreshes_when_the_text_is_edited(qtbot) -> None:
+    from application.services.subtitle_service import SubtitleItem
+    from application.ui.widgets import SubtitleCard
+
+    item = SubtitleItem(index=1, start_ms=0, end_ms=1500, text="Cue text 1")
+    card = SubtitleCard(item, item)
+    qtbot.addWidget(card)
+    assert card.cps_pill._kind == "ok"
+    card.edit_text.setPlainText("x" * 120)
+    assert card.cps_pill._kind == "warn"
+    assert card.cps_pill.text() == "80.0"
