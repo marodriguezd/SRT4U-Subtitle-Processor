@@ -513,9 +513,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(980, 640)
         self._apply_initial_geometry()
 
-        self.dark_mode = True
-        self.theme_mode = "dark"
         self.config_service = ConfigService()
+        # Theme is restored before any widget exists, so the window is
+        # born already wearing the saved mode instead of flashing dark.
+        self.theme_mode = self._stored_theme_mode()
+        self.dark_mode = self._resolve_dark_mode(self.theme_mode)
         self.i18n = get_i18n(self.config_service)
         self.translation_service = TranslationService(self.config_service)
         self.subtitle_service = SubtitleService(self.translation_service)
@@ -909,16 +911,28 @@ class MainWindow(QMainWindow):
                 btn_style.unpolish(btn)
                 btn_style.polish(btn)
 
+    def _stored_theme_mode(self) -> str:
+        """Saved theme mode, with any unknown value falling back to dark."""
+        mode = self.config_service.get("theme_mode", "dark")
+        if mode in ("dark", "light", "auto"):
+            return str(mode)
+        return "dark"
+
+    @staticmethod
+    def _resolve_dark_mode(mode: str) -> bool:
+        """Effective dark flag for a theme mode; auto follows the OS scheme."""
+        if mode == "light":
+            return False
+        if mode == "dark":
+            return True
+        hints = QGuiApplication.styleHints()
+        scheme = hints.colorScheme() if hints is not None else Qt.ColorScheme.Dark
+        return scheme != Qt.ColorScheme.Light
+
     def _set_theme_mode(self, mode: str) -> None:
         self.theme_mode = mode
-        if mode == "dark":
-            self.dark_mode = True
-        elif mode == "light":
-            self.dark_mode = False
-        else:
-            hints = QGuiApplication.styleHints()
-            scheme = hints.colorScheme() if hints is not None else Qt.ColorScheme.Dark
-            self.dark_mode = scheme != Qt.ColorScheme.Light
+        self.dark_mode = self._resolve_dark_mode(mode)
+        self.config_service.set("theme_mode", mode)
         self._apply_theme()
         self._sync_theme_segmented()
 
@@ -1172,6 +1186,9 @@ class MainWindow(QMainWindow):
         self.toggle_preserve = ModernToggle(checked=True)
         self.toggle_clean = ModernToggle(checked=True)
         self.toggle_parallel = ModernToggle(checked=True)
+        # Translate/parallel used to be session-only (audit D6): persist on change.
+        self.toggle_translate.toggled.connect(self._persist_home_toggles)
+        self.toggle_parallel.toggled.connect(self._persist_home_toggles)
 
         self.card_translate = OptionCard(
             t("home.translate_title"), t("home.translate_desc"), self.toggle_translate
@@ -4223,6 +4240,13 @@ class MainWindow(QMainWindow):
         self.toggle_preserve.setChecked(
             bool(self.config_service.get("preserve_format", True))
         )
+        self.toggle_translate.setChecked(
+            bool(self.config_service.get("translate_enabled", True))
+        )
+        self.toggle_parallel.setChecked(
+            bool(self.config_service.get("parallel_enabled", True))
+        )
+        self._sync_theme_segmented()
 
     @staticmethod
     def _select_combo_data(combo: QComboBox, value: object) -> None:
@@ -4230,6 +4254,11 @@ class MainWindow(QMainWindow):
         index = combo.findData(value)
         if index >= 0:
             combo.setCurrentIndex(index)
+
+    def _persist_home_toggles(self) -> None:
+        """Persist the translate/parallel home toggles as soon as they change."""
+        self.config_service.set("translate_enabled", self.toggle_translate.isChecked())
+        self.config_service.set("parallel_enabled", self.toggle_parallel.isChecked())
 
     def _persist_home_options(self) -> None:
         """Persist home page configuration options selected by the user to disk."""
