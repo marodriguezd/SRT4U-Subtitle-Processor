@@ -527,15 +527,23 @@ class LamePill(QLabel):
     ) -> None:
         super().__init__(text, parent)
         self._kind = kind
+        self._dot = False
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
     def set_kind(self, kind: str) -> None:
         self._kind = kind
         self.update()
 
+    def set_dot(self, enabled: bool) -> None:
+        """Status dot painted left of the text in the kind's tone."""
+        self._dot = enabled
+        self.updateGeometry()
+        self.update()
+
     def sizeHint(self) -> QSize:
         hint = super().sizeHint()
-        return QSize(hint.width() + 22, max(22, hint.height() + 7))
+        extra = 30 if self._dot else 18
+        return QSize(hint.width() + extra, max(22, hint.height() + 7))
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         dark = Styles.is_dark()
@@ -545,6 +553,11 @@ class LamePill(QLabel):
         color = self._TEXT_COLORS.get(self._kind, self._TEXT_COLORS["neutral"])[
             0 if dark else 1
         ]
+        if self._dot:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(parse_color(color))
+            painter.drawEllipse(QRectF(10, self.height() / 2 - 3.5, 7, 7))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(parse_color(color))
         if self._kind == "code":
             font = QFont("JetBrains Mono", 10)
@@ -556,7 +569,7 @@ class LamePill(QLabel):
             font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
         painter.drawText(
-            self.rect().adjusted(9, 0, -9, 0),
+            self.rect().adjusted(19 if self._dot else 9, 0, -9, 0),
             Qt.AlignmentFlag.AlignCenter,
             self.text(),
         )
@@ -586,6 +599,18 @@ class LameComboBox(QComboBox):
         super().__init__(parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._code_tag = ""
+        self._status_dot = False
+        self._leading_icon = ""
+
+    def set_status_dot(self, enabled: bool) -> None:
+        """Mint dot inside the box, left of the text (live selectors)."""
+        self._status_dot = enabled
+        self.update()
+
+    def set_leading_icon(self, name: str) -> None:
+        """Small icon inside the box, left of the text."""
+        self._leading_icon = name
+        self.update()
 
     def set_code_tag(self, text: str) -> None:
         """Small mono tag shown at the right edge (the current value's code)."""
@@ -612,6 +637,21 @@ class LameComboBox(QComboBox):
             QStyle.SubControl.SC_ComboBoxEditField,
             self,
         )
+        if self._leading_icon:
+            from .icons import Icons
+
+            muted = Styles.TEXT_MUTED if dark else Styles.TEXT_MUTED_LIGHT
+            pixmap = Icons.get_pixmap(self._leading_icon, color=muted, size=14)
+            painter.drawPixmap(text_rect.x() + 1, int((self.height() - 14) / 2), pixmap)
+            text_rect.setLeft(text_rect.x() + 20)
+        if self._status_dot:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#85D7AE" if dark else "#146655"))
+            painter.drawEllipse(
+                QRectF(text_rect.x() + 1, self.height() / 2 - 3.5, 7, 7)
+            )
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            text_rect.setLeft(text_rect.x() + 13)
         painter.setPen(QColor(Styles.TEXT if dark else Styles.TEXT_MAIN_LIGHT))
         painter.setFont(self.font())
         display_text = self.currentText()
