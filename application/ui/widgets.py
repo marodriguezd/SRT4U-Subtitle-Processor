@@ -1,8 +1,6 @@
 """
-Visual components in the house Verdigris tint style, with high contrast
-and responsive layout. (Qt Widgets has no backdrop blur: the house
-"glass" is translucent tint over the window's own background — the
-named exception recorded in AGENTS.md section 4.)
+Visual components in the house Verdigris design: opaque surfaces and
+Lamé superellipse shapes painted by application.ui.lame.
 """
 
 import os
@@ -25,6 +23,7 @@ from PyQt6.QtGui import (
     QDragEnterEvent,
     QDropEvent,
     QFont,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -145,6 +144,149 @@ class LogoBadge(QWidget):
         p.setPen(QColor("#C4EEB2"))
         p.setFont(Styles.display_font(12, QFont.Weight.Bold))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "SRT")
+        p.end()
+
+
+class Divider(QWidget):
+    """One-pixel hairline in the sidebar divider tone of each theme."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(1)
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        p = QPainter(self)
+        color = "#242D32" if Styles.is_dark() else "#DCE5DF"
+        p.fillRect(self.rect(), QColor(color))
+        p.end()
+
+
+class NavButton(QPushButton):
+    """Sidebar destination: the active one paints its Lamé surface + pip."""
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        if self.property("active") == "true":
+            dark = Styles.is_dark()
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if dark:
+                spec = LameSpec(
+                    11,
+                    3.6,
+                    Styles.NAV_ACTIVE_BG_DARK,
+                    (
+                        "rgba(165,212,139,0.40)",
+                        "rgba(133,215,174,0.15)",
+                        "rgba(133,215,174,0.15)",
+                    ),
+                )
+                pip = "#A5D48B"
+            else:
+                spec = LameSpec(
+                    11,
+                    3.6,
+                    Styles.NAV_ACTIVE_BG_LIGHT,
+                    (
+                        "rgba(38,89,60,0.32)",
+                        "rgba(38,89,60,0.14)",
+                        "rgba(38,89,60,0.14)",
+                    ),
+                )
+                pip = "#26593C"
+            paint_lame(p, QRectF(self.rect()), spec)
+            pip_rect = QRectF(
+                self.width() - 14.0, (self.height() - 15.0) / 2.0, 3.0, 15.0
+            )
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(pip))
+            p.drawRoundedRect(pip_rect, 1.5, 1.5)
+            p.end()
+        super().paintEvent(event)
+
+
+class SidebarThemeSeg(QWidget):
+    """Two-option Dark/Light segmented control for the sidebar footer."""
+
+    mode_selected = pyqtSignal(str)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(32)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setAccessibleName("Theme")
+        self._dark_active = True
+        self._labels = ("Dark", "Light")
+
+    def keyPressEvent(self, event: Optional[QKeyEvent]) -> None:
+        if event is None:
+            return
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Space):
+            self.mode_selected.emit("light" if self._dark_active else "dark")
+        else:
+            super().keyPressEvent(event)
+
+    def set_dark_active(self, dark: bool) -> None:
+        self._dark_active = dark
+        self.update()
+
+    def set_labels(self, dark_text: str, light_text: str) -> None:
+        self._labels = (dark_text, light_text)
+        self.update()
+
+    def mousePressEvent(self, event: Optional[QMouseEvent]) -> None:
+        if event is None or event.button() != Qt.MouseButton.LeftButton:
+            return
+        if event.position().x() < self.width() / 2:
+            self.mode_selected.emit("dark")
+        else:
+            self.mode_selected.emit("light")
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        dark = Styles.is_dark()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if dark:
+            bg = LameSpec(10, 3.6, "#13191D", ("#2C363B",) * 3)
+            active = LameSpec(
+                8,
+                3.6,
+                "#224434",
+                (
+                    "rgba(165,212,139,0.38)",
+                    "rgba(133,215,174,0.14)",
+                    "rgba(133,215,174,0.14)",
+                ),
+            )
+            on_text, off_text = "#C4EEB2", "#8C9E97"
+        else:
+            bg = LameSpec(10, 3.6, "#EBF1EC", ("#C9D6CE",) * 3)
+            active = LameSpec(8, 3.6, "#FFFFFF", ("#C9D6CE",) * 3)
+            on_text, off_text = "#153827", "#53655E"
+        paint_lame(p, QRectF(self.rect()), bg)
+
+        half = self.width() / 2.0
+        active_idx = 0 if self._dark_active else 1
+        active_rect = QRectF(3.0 + active_idx * (half - 1.5), 3.0, half - 4.5, 26.0)
+        paint_lame(p, active_rect, active)
+
+        p.setFont(Styles.ui_font(11, QFont.Weight.DemiBold))
+        for idx, (icon_name, label) in enumerate(
+            (("moon", self._labels[0]), ("sun", self._labels[1]))
+        ):
+            is_on = idx == active_idx
+            color = on_text if is_on else off_text
+            cell = QRectF(idx * half, 0.0, half, 32.0)
+            pixmap = Icons.get_pixmap(icon_name, color=color, size=12)
+            content_w = 12 + 5 + p.fontMetrics().horizontalAdvance(label)
+            x = cell.x() + (cell.width() - content_w) / 2.0
+            p.drawPixmap(int(x), 10, pixmap)
+            p.setPen(QColor(color))
+            p.drawText(
+                QRectF(x + 17.0, 0.0, cell.width(), 32.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                label,
+            )
         p.end()
 
 

@@ -90,8 +90,12 @@ class Styles:
     # Sidebar icons calibrated for WCAG contrast in both themes
     NAV_ACTIVE_ICON_DARK = "#C4EEB2"
     NAV_ACTIVE_ICON_LIGHT = "#153827"
-    NAV_IDLE_ICON_DARK = "#B8C8C1"
-    NAV_IDLE_ICON_LIGHT = "#3D4E47"
+    NAV_IDLE_ICON_DARK = "#8EA099"
+    NAV_IDLE_ICON_LIGHT = "#53655E"
+    NAV_ACTIVE_BG_DARK = "#224434"
+    NAV_ACTIVE_BG_LIGHT = "#D7ECDF"
+    GROUP_LABEL_DARK = "#7C9089"
+    GROUP_LABEL_LIGHT = "#5C6F67"
 
     # Surfaces of permanently dark widgets (media player, video cards)
     PERMANENT_DARK_SURFACES = (SURFACE_DEEP,)
@@ -488,6 +492,7 @@ class Styles:
         accent = cls.INLINE_ACCENT_DARK if dark else cls.LIGHT_PRIMARY
         accent2 = cls.INLINE_ACCENT2_DARK if dark else cls.LIGHT_PRIMARY_HOVER
         success = cls.INLINE_SUCCESS_DARK if dark else cls.INLINE_SUCCESS_LIGHT
+        group_label = cls.GROUP_LABEL_DARK if dark else cls.GROUP_LABEL_LIGHT
 
         candidates = list(root.findChildren(QLabel)) + list(
             root.findChildren(QAbstractButton)
@@ -514,6 +519,7 @@ class Styles:
                 .replace(cls.INLINE_ACCENT_DARK, accent)
                 .replace(cls.INLINE_ACCENT2_DARK, accent2)
                 .replace(cls.INLINE_SUCCESS_DARK, success)
+                .replace(cls.GROUP_LABEL_DARK, group_label)
             )
             if new_sheet != sheet:
                 widget.setStyleSheet(new_sheet)
@@ -650,8 +656,8 @@ class Styles:
             font-size: 12.5px;
             font-weight: 500;
             text-align: left;
-            min-height: 34px;
-            max-height: 34px;
+            min-height: 32px;
+            max-height: 32px;
         }}
         QPushButton.nav-btn:hover {{
             background-color: {"rgba(255, 255, 255, 0.06)" if dark else "rgba(0, 0, 0, 0.04)"};
@@ -659,10 +665,10 @@ class Styles:
             border-color: {border};
         }}
         QPushButton.nav-btn[active="true"] {{
-            background-color: {nav_active_bg};
+            background-color: transparent;
             color: {nav_active_text};
             font-weight: 600;
-            border: 1px solid {nav_active_border};
+            border: 1px solid transparent;
         }}
 
         QFrame#CardContainer, QFrame.ModernCard {{

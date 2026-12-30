@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -60,20 +61,24 @@ from ..version import (
     APP_GITHUB_OWNER,
     APP_GITHUB_PROFILE_URL,
     APP_GITHUB_REPO_URL,
+    APP_VERSION,
 )
 from .burn_in_dialog import BurnInDialog, BurnInOptions, BurnInProgressModal
 from .file_dialogs import ask_open_file, ask_open_files, ask_save_file
 from .icons import Icons
-from .lame import HaloStack
+from .lame import HaloStack, LameButton
 from .message_boxes import ThemedMessageBox
 from .styles import Styles
 from .widgets import (
+    Divider,
     DropZone,
     LogoBadge,
     MetricCard,
     ModernToggle,
+    NavButton,
     OptionCard,
     ProgressModal,
+    SidebarThemeSeg,
     SubtitleDiffViewer,
     VideoPreviewPlayer,
 )
@@ -555,14 +560,13 @@ class MainWindow(QMainWindow):
 
         layout = QVBoxLayout(sidebar)
         layout.setContentsMargins(12, 16, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(0)
 
-        logo_layout = QHBoxLayout()
-        logo_layout.setSpacing(12)
-        logo_badge = LogoBadge()
-
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        brand_row.addWidget(LogoBadge())
         title_box = QVBoxLayout()
-        title_box.setSpacing(2)
+        title_box.setSpacing(1)
         app_title = QLabel("SRT4U")
         app_title.setStyleSheet(
             f"font-family: 'Syne'; font-size: 17px; font-weight: 800; color: {Styles.TEXT};"
@@ -571,61 +575,178 @@ class MainWindow(QMainWindow):
         self.lbl_app_sub.setStyleSheet(
             f"font-size: 11px; color: {Styles.TEXT_MUTED}; font-weight: 500;"
         )
-        app_sub = self.lbl_app_sub
         title_box.addWidget(app_title)
-        title_box.addWidget(app_sub)
+        title_box.addWidget(self.lbl_app_sub)
+        brand_row.addLayout(title_box)
+        brand_row.addStretch()
+        layout.addLayout(brand_row)
 
-        logo_layout.addWidget(logo_badge)
-        logo_layout.addLayout(title_box)
-        logo_layout.addStretch()
-
-        layout.addLayout(logo_layout)
-        layout.addSpacing(20)
+        layout.addSpacing(14)
+        layout.addWidget(Divider())
 
         self.nav_buttons: List[QPushButton] = []
-        nav_items = [
-            ("home", "nav.home", 0),
-            ("translate", "nav.translate", 1),
-            ("clean", "nav.clean", 2),
-            ("convert", "nav.convert", 3),
-            ("batch", "nav.batch", 4),
-            ("play", "nav.transcribe", 9),
-            ("zap", "nav.pipeline", 10),
-            ("clock", "nav.history", 8),
-            ("settings", "nav.settings", 5),
-            ("about", "nav.about", 7),
+        self.nav_group_labels: List[Tuple[QLabel, str]] = []
+        groups = [
+            (
+                "nav.group.workflow",
+                [
+                    ("home", "nav.home", 0),
+                    ("pipeline", "nav.pipeline", 10),
+                    ("transcribe", "nav.transcribe", 9),
+                    ("batch", "nav.batch", 4),
+                ],
+            ),
+            (
+                "nav.group.studio_tools",
+                [
+                    ("studio", "nav.translate", 1),
+                    ("clean", "nav.clean", 2),
+                    ("convert", "nav.convert", 3),
+                ],
+            ),
+            (
+                "nav.group.workspace",
+                [
+                    ("history", "nav.history", 8),
+                    ("settings", "nav.settings", 5),
+                    ("about", "nav.about", 7),
+                ],
+            ),
         ]
-
-        for icon_name, key, page_idx in nav_items:
-            btn = QPushButton(_nav_label(key))
-            btn.setProperty("class", "nav-btn")
-            btn.setProperty("page_index", page_idx)
-            btn.setProperty("icon_name", icon_name)
-            btn.setProperty("i18n_key", key)
-            btn.setIcon(
-                Icons.get_icon(
-                    icon_name,
-                    normal_color=(
-                        Styles.NAV_IDLE_ICON_DARK
-                        if self.dark_mode
-                        else Styles.NAV_IDLE_ICON_LIGHT
-                    ),
-                    active_color=(
-                        Styles.NAV_ACTIVE_ICON_DARK
-                        if self.dark_mode
-                        else Styles.NAV_ACTIVE_ICON_LIGHT
-                    ),
-                    size=18,
-                )
+        for group_key, items in groups:
+            group_label = QLabel(t(group_key).upper())
+            group_label.setStyleSheet(
+                "font-size: 9.5px; font-weight: 700; letter-spacing: 1.1px;"
+                f" color: {Styles.GROUP_LABEL_DARK}; padding-left: 11px;"
             )
-            btn.setIconSize(QSize(18, 18))
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda checked, idx=page_idx: self._switch_page(idx))
-            layout.addWidget(btn)
-            self.nav_buttons.append(btn)
+            group_label.setContentsMargins(0, 10, 0, 5)
+            group_label.setWordWrap(True)
+            layout.addWidget(group_label)
+            self.nav_group_labels.append((group_label, group_key))
+            for icon_name, key, page_idx in items:
+                btn = NavButton(_nav_label(key))
+                btn.setProperty("class", "nav-btn")
+                btn.setProperty("page_index", page_idx)
+                btn.setProperty("icon_name", icon_name)
+                btn.setProperty("i18n_key", key)
+                btn.setIcon(
+                    Icons.get_icon(
+                        icon_name,
+                        normal_color=(
+                            Styles.NAV_IDLE_ICON_DARK
+                            if self.dark_mode
+                            else Styles.NAV_IDLE_ICON_LIGHT
+                        ),
+                        active_color=(
+                            Styles.NAV_ACTIVE_ICON_DARK
+                            if self.dark_mode
+                            else Styles.NAV_ACTIVE_ICON_LIGHT
+                        ),
+                        size=15,
+                    )
+                )
+                btn.setIconSize(QSize(15, 15))
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.clicked.connect(
+                    lambda checked, idx=page_idx: self._switch_page(idx)
+                )
+                layout.addWidget(btn)
+                layout.addSpacing(2)
+                self.nav_buttons.append(btn)
 
         layout.addStretch()
+
+        footer_divider = Divider()
+        layout.addWidget(footer_divider)
+        util_row = QHBoxLayout()
+        util_row.setContentsMargins(0, 11, 0, 0)
+        util_row.setSpacing(8)
+        self.sidebar_theme_seg = SidebarThemeSeg()
+        self.sidebar_theme_seg.set_labels(
+            t("settings.theme_dark"), t("settings.theme_light")
+        )
+        self.sidebar_theme_seg.set_dark_active(self.dark_mode)
+        self.sidebar_theme_seg.mode_selected.connect(self._set_theme_mode)
+        util_row.addWidget(self.sidebar_theme_seg, 1)
+        self.btn_sidebar_lang = LameButton()
+        self.btn_sidebar_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_sidebar_lang.setFixedHeight(32)
+        self.btn_sidebar_lang.set_role("container")
+        lang_row = QHBoxLayout(self.btn_sidebar_lang)
+        lang_row.setContentsMargins(10, 0, 10, 0)
+        lang_row.setSpacing(5)
+        self.lbl_sidebar_lang_icon = QLabel()
+        self.lbl_sidebar_lang_icon.setPixmap(
+            Icons.get_pixmap("globe", color=Styles.ACCENT, size=12)
+        )
+        self.lbl_sidebar_lang = QLabel(self._sidebar_lang_code())
+        self.lbl_sidebar_lang.setStyleSheet(
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.TEXT_SUBTLE};"
+        )
+        lang_row.addWidget(self.lbl_sidebar_lang_icon)
+        lang_row.addWidget(self.lbl_sidebar_lang)
+        self.btn_sidebar_lang.clicked.connect(self._show_sidebar_lang_menu)
+        util_row.addWidget(self.btn_sidebar_lang)
+        layout.addLayout(util_row)
+
+        status_row = QHBoxLayout()
+        status_row.setContentsMargins(2, 10, 0, 0)
+        status_row.setSpacing(7)
+        self.lbl_engine_dot = QLabel()
+        self.lbl_engine_dot.setFixedSize(7, 7)
+        self.lbl_engine_dot.setStyleSheet(
+            f"background-color: {Styles.ACCENT}; border-radius: 3px;"
+        )
+        self.lbl_engine_status = QLabel(self._engine_status_text())
+        self.lbl_engine_status.setStyleSheet(
+            f"font-size: 10.5px; color: {Styles.TEXT_MUTED};"
+        )
+        status_row.addWidget(self.lbl_engine_dot)
+        self.lbl_engine_status.setWordWrap(True)
+        status_row.addWidget(self.lbl_engine_status, 1)
+        layout.addLayout(status_row)
         return sidebar
+
+    def _sidebar_lang_code(self) -> str:
+        configured = self.i18n.get_configured_language()
+        if configured == "auto":
+            configured = self.i18n.detect_system_language()
+        return configured.split("-")[0].upper()
+
+    def _engine_status_text(self) -> str:
+        return f"{t('sidebar.engine_ready')} · v{APP_VERSION}"
+
+    def _show_sidebar_lang_menu(self) -> None:
+        menu = QMenu(self)
+        configured = self.i18n.get_configured_language()
+        auto_action = menu.addAction(t("topbar.lang_auto"))
+        if auto_action is not None:
+            auto_action.setCheckable(True)
+            auto_action.setChecked(configured == "auto")
+            auto_action.triggered.connect(lambda: self._apply_language_choice("auto"))
+        for code, meta in self.i18n.SUPPORTED_LANGUAGES.items():
+            action = menu.addAction(str(meta["native"]))
+            if action is None:
+                continue
+            action.setCheckable(True)
+            action.setChecked(configured == code)
+            action.triggered.connect(
+                lambda _checked=False, c=code: self._apply_language_choice(c)
+            )
+        menu.exec(
+            self.btn_sidebar_lang.mapToGlobal(self.btn_sidebar_lang.rect().topLeft())
+        )
+
+    def _apply_language_choice(self, code: str) -> None:
+        self.i18n.set_language(code, save_to_config=True)
+        if hasattr(self, "cb_settings_lang"):
+            self.cb_settings_lang.blockSignals(True)
+            s_idx = self.cb_settings_lang.findData(code)
+            if s_idx >= 0:
+                self.cb_settings_lang.setCurrentIndex(s_idx)
+            self.cb_settings_lang.blockSignals(False)
+        self.lbl_sidebar_lang.setText(self._sidebar_lang_code())
+        self._refresh_effective_language()
 
     def _active_workers(self) -> List[QThread]:
         """Every background thread this window currently owns."""
@@ -718,19 +839,13 @@ class MainWindow(QMainWindow):
                         icon_name,
                         normal_color=color,
                         active_color=active_color,
-                        size=18,
+                        size=15,
                     )
                 )
             btn_style = btn.style()
             if btn_style is not None:
                 btn_style.unpolish(btn)
                 btn_style.polish(btn)
-
-    def _toggle_theme(self) -> None:
-        self.dark_mode = not self.dark_mode
-        self.theme_mode = "dark" if self.dark_mode else "light"
-        self._sync_theme_segmented()
-        self._apply_theme()
 
     def _set_theme_mode(self, mode: str) -> None:
         self.theme_mode = mode
@@ -756,16 +871,16 @@ class MainWindow(QMainWindow):
         # Active theme is registered in Styles so system dialogs and popups share the same colors.
         Styles.set_dark(self.dark_mode)
         Styles.retint_inline_text(self.central_widget, self.dark_mode)
-        if hasattr(self, "btn_theme"):
-            self.btn_theme.setIcon(
-                Icons.get_icon(
-                    "sun" if self.dark_mode else "moon",
-                    normal_color="#F8FAFC",
-                    active_color="#F8FAFC",
-                    size=18,
-                )
+        if hasattr(self, "sidebar_theme_seg"):
+            self.sidebar_theme_seg.set_dark_active(self.dark_mode)
+        if hasattr(self, "lbl_engine_dot"):
+            dot_color = "#85D7AE" if self.dark_mode else "#146655"
+            self.lbl_engine_dot.setStyleSheet(
+                f"background-color: {dot_color}; border-radius: 3px;"
             )
-            self.btn_theme.setIconSize(QSize(18, 18))
+            self.lbl_sidebar_lang_icon.setPixmap(
+                Icons.get_pixmap("globe", color=dot_color, size=12)
+            )
         # The main sheet lives on the application (audit D2, 2026-12-23), so
         # top-level dialogs inherit the cascade instead of re-declaring it.
         app: Optional[QApplication] = cast(
@@ -807,75 +922,8 @@ class MainWindow(QMainWindow):
         header_text.addWidget(self.lbl_home_title)
         header_text.addWidget(self.lbl_home_sub)
 
-        self.cb_top_lang = QComboBox()
-        self.cb_top_lang.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.cb_top_lang.setToolTip(t("topbar.lang_tooltip"))
-        self.cb_top_lang.setStyleSheet(f"""
-            QComboBox {{
-                background: {Styles.SURFACE_RAISED};
-                border: 1px solid {Styles.BORDER};
-                border-radius: 8px;
-                color: {Styles.TEXT};
-                padding: 4px 10px;
-                font-size: 12px;
-                font-weight: 600;
-                min-width: 140px;
-            }}
-            QComboBox:hover {{
-                border-color: {Styles.PRIMARY};
-            }}
-            QComboBox::drop-down {{ border: none; }}
-            QComboBox QAbstractItemView {{
-                background-color: {Styles.SURFACE};
-                color: {Styles.TEXT};
-                selection-background-color: {Styles.PRIMARY};
-                border: 1px solid {Styles.BORDER};
-                padding: 4px;
-            }}
-        """)
-        self.cb_top_lang.addItem(t("topbar.lang_auto"), "auto")
-        for code, meta in self.i18n.SUPPORTED_LANGUAGES.items():
-            self.cb_top_lang.addItem(meta["native"], code)
-
-        cfg_lang = self.i18n.get_configured_language()
-        top_idx = self.cb_top_lang.findData(cfg_lang)
-        if top_idx >= 0:
-            self.cb_top_lang.setCurrentIndex(top_idx)
-        self.cb_top_lang.currentIndexChanged.connect(self._on_top_lang_changed)
-
-        self.btn_theme = QPushButton()
-        self.btn_theme.setToolTip(t("topbar.theme_tooltip"))
-        self.btn_theme.setAccessibleName(t("topbar.theme_tooltip"))
-        self.btn_theme.setIcon(
-            Icons.get_icon(
-                "sun" if self.dark_mode else "moon",
-                normal_color="#F8FAFC",
-                active_color="#F8FAFC",
-                size=18,
-            )
-        )
-        self.btn_theme.setIconSize(QSize(18, 18))
-        self.btn_theme.setFixedSize(38, 38)
-        self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_theme.setStyleSheet(f"""
-            QPushButton {{
-                background: {Styles.SURFACE_RAISED};
-                border: 1px solid {Styles.BORDER};
-                border-radius: 19px;
-                font-size: 16px;
-                color: {Styles.TEXT};
-            }}
-            QPushButton:hover {{
-                background: {Styles.BORDER};
-                border-color: {Styles.PRIMARY};
-            }}
-        """)
-        self.btn_theme.clicked.connect(self._toggle_theme)
-
         header_row.addLayout(header_text)
         header_row.addStretch()
-        header_row.addWidget(self.cb_top_lang)
-        header_row.addWidget(self.btn_theme)
         layout.addLayout(header_row)
 
         self.drop_zone = DropZone()
@@ -3683,28 +3731,12 @@ class MainWindow(QMainWindow):
             f"• {t('about.restr_3')}"
         )
 
-    def _on_top_lang_changed(self, index: int) -> None:
-        code = self.cb_top_lang.currentData()
-        if code:
-            self.i18n.set_language(code, save_to_config=True)
-            if hasattr(self, "cb_settings_lang"):
-                self.cb_settings_lang.blockSignals(True)
-                s_idx = self.cb_settings_lang.findData(code)
-                if s_idx >= 0:
-                    self.cb_settings_lang.setCurrentIndex(s_idx)
-                self.cb_settings_lang.blockSignals(False)
-            self._refresh_effective_language()
-
     def _on_settings_lang_changed(self, index: int) -> None:
         code = self.cb_settings_lang.currentData()
         if code:
             self.i18n.set_language(code, save_to_config=True)
-            if hasattr(self, "cb_top_lang"):
-                self.cb_top_lang.blockSignals(True)
-                t_idx = self.cb_top_lang.findData(code)
-                if t_idx >= 0:
-                    self.cb_top_lang.setCurrentIndex(t_idx)
-                self.cb_top_lang.blockSignals(False)
+            if hasattr(self, "lbl_sidebar_lang"):
+                self.lbl_sidebar_lang.setText(self._sidebar_lang_code())
             self._refresh_effective_language()
 
     def _refresh_effective_language(self) -> None:
@@ -3726,30 +3758,32 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, "lbl_lang_effective"):
             self.lbl_lang_effective.setText(t(key, language=language))
-        if hasattr(self, "cb_top_lang"):
-            tooltip_key = (
-                "topbar.lang_tooltip_effective" if configured == "auto" else None
-            )
-            if tooltip_key:
-                self.cb_top_lang.setToolTip(t(tooltip_key, language=language))
+        if hasattr(self, "btn_sidebar_lang"):
+            if configured == "auto":
+                self.btn_sidebar_lang.setToolTip(
+                    t("topbar.lang_tooltip_effective", language=language)
+                )
             else:
-                self.cb_top_lang.setToolTip(t("topbar.lang_tooltip"))
+                self.btn_sidebar_lang.setToolTip(t("topbar.lang_tooltip"))
 
     def retranslate_ui(self) -> None:
         self.setWindowTitle(t("about.title"))
         if hasattr(self, "lbl_app_sub"):
             self.lbl_app_sub.setText(t("app.subtitle"))
-        if hasattr(self, "btn_theme"):
-            self.btn_theme.setToolTip(t("topbar.theme_tooltip"))
-            self.btn_theme.setAccessibleName(t("topbar.theme_tooltip"))
         if hasattr(self, "cb_source_lang"):
             self.cb_source_lang.setItemText(0, t("home.lang_auto"))
         if hasattr(self, "cb_engine"):
             self.cb_engine.setItemText(0, t("home.engine_deepl"))
             self.cb_engine.setItemText(1, t("home.engine_google"))
             self.cb_engine.setItemText(2, t("home.engine_openai"))
-        if hasattr(self, "cb_top_lang"):
-            self.cb_top_lang.setItemText(0, t("topbar.lang_auto"))
+        if hasattr(self, "nav_group_labels"):
+            for label_widget, group_key in self.nav_group_labels:
+                label_widget.setText(t(group_key).upper())
+            self.lbl_engine_status.setText(self._engine_status_text())
+            self.lbl_sidebar_lang.setText(self._sidebar_lang_code())
+            self.sidebar_theme_seg.set_labels(
+                t("settings.theme_dark"), t("settings.theme_light")
+            )
         if hasattr(self, "cb_settings_lang"):
             self.cb_settings_lang.setItemText(0, t("settings.lang_auto"))
         self._refresh_effective_language()
