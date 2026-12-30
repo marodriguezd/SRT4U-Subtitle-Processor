@@ -1,9 +1,23 @@
-"""Regression tests for the Neon Home/Clean/Convert screens."""
+"""Regression tests for the Neon screens (foundations through PR5)."""
 
+import pytest
+
+from application.services.i18n_service import get_i18n
+from application.ui.lame import LameButton, LameFrame
 from application.ui.main_window import MainWindow
 from application.ui.widgets import DropZone
 
 SAMPLE_SRT = "1\n00:00:01,000 --> 00:00:02,000\nHola\n\n2\n00:00:03,000 --> 00:00:04,000\nMundo\n"
+
+
+@pytest.fixture(autouse=True)
+def _english_ui():
+    # Other suites leave the shared i18n singleton in another language.
+    service = get_i18n()
+    previous = service.current_language
+    service.set_language("en", save_to_config=False)
+    yield
+    service.set_language(previous, save_to_config=False)
 
 
 def test_dropzone_empty_and_loaded_states(qtbot, tmp_path) -> None:
@@ -151,3 +165,177 @@ def test_cps_pill_refreshes_when_the_text_is_edited(qtbot) -> None:
     card.edit_text.setPlainText("x" * 120)
     assert card.cps_pill._kind == "warn"
     assert card.cps_pill.text() == "80.0"
+
+
+def test_page_titles_match_the_preview(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.lbl_history_title.text() == "Execution History"
+    assert window.lbl_pipeline_title.text() == "Automated Pipeline"
+    assert window.lbl_transcribe_title.text() == "Transcribe"
+    assert window.lbl_about_title.text() == "About SRT4U"
+    assert window.lbl_convert_title.text() == "Convert Format"
+
+
+def test_batch_toolbar_and_progress_pill(qtbot, tmp_path, monkeypatch) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.btn_cancel_batch._role == "danger"
+    assert window.btn_start_batch._role == "affirmative"
+    assert window.lbl_batch_pill.text().startswith("0 of 0")
+
+    sample = tmp_path / "demo.srt"
+    sample.write_text(SAMPLE_SRT, encoding="utf-8")
+    monkeypatch.setattr(
+        "application.ui.main_window.ask_open_files",
+        lambda *args, **kwargs: [str(sample)],
+    )
+    window._add_batch_files()
+    assert window.batch_table.rowCount() == 1
+    assert window.lbl_batch_pill.text().startswith("0 of 1")
+    # The path survives behind the two-line name cell for the worker.
+    item = window.batch_table.item(0, 0)
+    assert item is not None and item.text() == str(sample)
+
+    window._batch_files = [str(sample)]
+    window._on_batch_row_finished(0, object(), None)
+    assert window._batch_done_count == 1
+    assert window.lbl_batch_pill.text().startswith("1 of 1")
+    window._clear_batch_table()
+    assert window.lbl_batch_pill.text().startswith("0 of 0")
+
+
+def test_history_rows_fill_duration_fallback_and_actions(qtbot, monkeypatch) -> None:
+    rows = [
+        {
+            "timestamp": "2026-12-30T10:00:00",
+            "file_path": "/tmp/demo.srt",
+            "operation": "process",
+            "requested_provider": "google",
+            "duration_ms": None,
+            "success": True,
+            "fallback_used": False,
+            "parse_issues": None,
+        },
+        {
+            "timestamp": "2026-12-30T11:00:00",
+            "file_path": "/tmp/other.srt",
+            "operation": "pipeline",
+            "requested_provider": "deepl",
+            "duration_ms": 90_000,
+            "success": True,
+            "fallback_used": True,
+            "parse_issues": 3,
+        },
+    ]
+
+    class FakeStore:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def recent_runs(self, limit=100):
+            return rows
+
+    monkeypatch.setattr("application.services.history_store.HistoryStore", FakeStore)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._refresh_history()
+    table = window.history_table
+    assert table.columnCount() == 9
+    assert table.item(0, 4) is not None and table.item(0, 4).text() == "—"
+    assert table.item(1, 4) is not None and table.item(1, 4).text() == "1m 30s"
+    assert table.item(0, 6) is not None and table.item(0, 6).text() == "—"
+    assert table.item(0, 7) is not None and table.item(0, 7).text() == "0"
+    assert table.item(1, 7) is not None and table.item(1, 7).text() == "3"
+    actions = table.cellWidget(0, 8)
+    assert actions is not None
+    buttons = actions.findChildren(LameButton)
+    assert len(buttons) == 2
+    assert window.lbl_history_pill.text().startswith("2")
+
+
+def test_pipeline_ribbon_follows_the_toggles(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.lbl_pipeline_pill.text().startswith("5 of 8")
+    burn_pill = window._ribbon_entries[7][0]
+    assert "off" in burn_pill.text()
+    window.toggle_pipeline_burn.setChecked(True)
+    assert "off" not in burn_pill.text()
+    assert window.lbl_pipeline_pill.text().startswith("6 of 8")
+    window.toggle_pipeline_clean.setChecked(False)
+    assert window.lbl_pipeline_pill.text().startswith("5 of 8")
+
+
+def test_pipeline_combos_carry_codes_not_raw_values(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.cb_pipeline_model.currentData() == "small"
+    assert window.cb_pipeline_model.currentText() != "small"
+    assert window.cb_pipeline_provider.currentData() == "google"
+    assert window.cb_pipeline_provider.currentText() == "Google Translate"
+    assert window.cb_pipeline_format.currentData() == "srt"
+
+
+def test_completed_qa_dashboard_and_score(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._set_completed_qa(
+        0,
+        2,
+        24.5,
+        1,
+        avg_cps=16.4,
+        cps_violations=2,
+        max_chars=44,
+        line_violations=1,
+        total_words=5120,
+        avg_cue_s=2.8,
+        coverage=97.0,
+        min_gap_ms=92,
+        tags_valid=100.0,
+        fallbacks=0,
+    )
+    assert window.lbl_qa_score.text().endswith("96 / 100")
+    assert window.lbl_qa_reading_value.text() == "16.4 CPS"
+    assert window.lbl_qa_tags_value.text() == "100 % valid"
+    assert window._band_stats[1][0].text() == "5120"
+    assert window._band_stats[3][0].text() == "92 ms"
+    assert window.lbl_completed_fallbacks.text().startswith("0")
+    window._set_completed_qa(1, 0, 10.0, 0)
+    assert window.lbl_qa_score.text().endswith("90 / 100")
+
+
+def test_settings_eye_toggle_lives_inside_the_key_field(qtbot) -> None:
+    from PyQt6.QtWidgets import QLineEdit
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.txt_deepl_key.echoMode() == QLineEdit.EchoMode.Password
+    frame = window.btn_toggle_deepl_key.parent()
+    assert isinstance(frame, LameFrame)
+    window.btn_toggle_deepl_key.click()
+    assert window.txt_deepl_key.echoMode() == QLineEdit.EchoMode.Normal
+
+
+def test_analytics_band_metrics_are_measured_not_proxied() -> None:
+    from application.services.subtitle_analytics import SubtitleAnalyticsService
+    from application.services.subtitle_service import SubtitleItem
+
+    items = [
+        SubtitleItem(index=1, start_ms=0, end_ms=1000, text="One"),
+        SubtitleItem(index=2, start_ms=9000, end_ms=10000, text="Two"),
+    ]
+    analytics = SubtitleAnalyticsService().analyze(items)
+    assert analytics.timing.sum_cue_duration_ms == 2000
+    assert analytics.timing.min_gap_ms == 8000
+    coverage = (
+        100.0
+        * analytics.timing.sum_cue_duration_ms
+        / max(1, analytics.timing.total_duration_ms)
+    )
+    assert coverage == 20.0
+    assert analytics.quality.tags_valid_percent == 100.0

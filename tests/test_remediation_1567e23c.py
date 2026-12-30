@@ -947,11 +947,11 @@ def test_p1_gui_history_exposes_parse_issue_column(qtbot, qapp):
     try:
         # The header label is locale-dependent; assert the column exists and
         # carries the recorded count regardless of language.
-        assert window.history_table.columnCount() == 8
+        assert window.history_table.columnCount() == 9
         with HistoryStore() as store:
             store.record_run("process", file_path="x.srt", parse_issues=3)
         window._refresh_history()
-        item = window.history_table.item(0, window.history_table.columnCount() - 1)
+        item = window.history_table.item(0, window.history_table.columnCount() - 2)
         assert item is not None and item.text() == "3"
     finally:
         window.deleteLater()

@@ -790,7 +790,8 @@ def test_pipeline_page_wired(qtbot, qapp):
     assert win.stack.count() == 11
     win._switch_page(10)
     assert win.stack.currentIndex() == 10
-    assert win.cb_pipeline_model.currentText() == "small"
+    assert win.cb_pipeline_model.currentData() == "small"
+    assert win.cb_pipeline_model.currentText() == "Small"
     assert win.toggle_pipeline_clean.isChecked()
     assert not win.toggle_pipeline_translate.isChecked()
     assert win.toggle_pipeline_qa.isChecked()
