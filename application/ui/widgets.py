@@ -45,6 +45,8 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSlider,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
@@ -75,6 +77,37 @@ from .lame import (
     sub_card_spec,
 )
 from .styles import Styles, sync_minimum_size
+
+
+class PillHolder(QWidget):
+    """Cell-widget holder that paints the table row's bottom hairline."""
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        color = "#222B30" if Styles.is_dark() else "#DCE5DF"
+        painter.setPen(QPen(QColor(color), 1))
+        y = self.height() - 1
+        painter.drawLine(0, y, self.width(), y)
+        painter.end()
+
+
+class RowBorderDelegate(QStyledItemDelegate):
+    """Draws only the bottom hairline per row (no vertical grid lines)."""
+
+    def paint(
+        self,
+        painter: Optional[QPainter],
+        option: QStyleOptionViewItem,
+        index: object,
+    ) -> None:
+        super().paint(painter, option, index)  # type: ignore[arg-type]
+        if painter is None:
+            return
+        color = "#222B30" if Styles.is_dark() else "#DCE5DF"
+        painter.setPen(QPen(QColor(color), 1))
+        rect = option.rect
+        painter.drawLine(rect.left(), rect.bottom(), rect.right(), rect.bottom())
 
 
 class ModernToggle(QAbstractButton):
@@ -753,50 +786,48 @@ class OptionCard(LameFrame):
         self.d_lbl.setText(description)
 
 
-class MetricCard(QFrame):
+class MetricCard(LameFrame):
+    """Summary metric per the design: label, big value, hint below."""
+
     def __init__(
         self,
         icon_str: str,
         value_str: str,
         label_str: str,
         parent: Optional[QWidget] = None,
+        value_color: str = "",
     ) -> None:
-        super().__init__(parent)
-        self.setObjectName("CardContainer")
+        super().__init__(card_spec, parent)
         layout = QVBoxLayout(self)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.setSpacing(6)
-
-        self.icon_lbl = QLabel()
-        self.icon_lbl.setStyleSheet("background: transparent;")
-        self.icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.set_icon(icon_str)
-
-        self.value_lbl = QLabel(value_str)
-        self.value_lbl.setStyleSheet(
-            f"font-size: 24px; font-weight: 800; color: {Styles.TEXT};"
-        )
-        self.value_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(4)
 
         self.desc_lbl = QLabel(label_str)
-        self.desc_lbl.setStyleSheet(f"font-size: 12px; color: {Styles.TEXT_MUTED};")
-        self.desc_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        layout.addWidget(self.icon_lbl)
-        layout.addWidget(self.value_lbl)
+        self.desc_lbl.setStyleSheet(
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.TEXT_MUTED};"
+        )
+        self.value_lbl = QLabel(value_str)
+        color = value_color or Styles.TEXT
+        self.value_lbl.setStyleSheet(
+            f"font-size: 28px; font-weight: 700; color: {color};"
+        )
+        self.hint_lbl = QLabel()
+        self.hint_lbl.setStyleSheet(f"font-size: 11px; color: {Styles.TEXT_FAINT};")
         layout.addWidget(self.desc_lbl)
+        layout.addWidget(self.value_lbl)
+        layout.addWidget(self.hint_lbl)
 
     def set_icon(self, icon_str: str) -> None:
-        icon_name = _METRIC_ICONS.get(icon_str, "file")
-        self.icon_lbl.setPixmap(
-            Icons.get_pixmap(icon_name, color=Styles.PRIMARY, size=24)
-        )
+        """Kept for API compatibility; the design shows no icon here."""
 
     def set_value(self, val: str) -> None:
         self.value_lbl.setText(val)
 
     def set_label(self, lbl: str) -> None:
         self.desc_lbl.setText(lbl)
+
+    def set_hint(self, hint: str) -> None:
+        self.hint_lbl.setText(hint)
 
 
 _METRIC_ICONS = {

@@ -597,6 +597,13 @@ class Styles:
             padding: 0 12px;
             font-size: 12.5px;
         }}
+        QPushButton.btn-icon {{
+            min-height: 26px;
+            max-height: 26px;
+            min-width: 26px;
+            max-width: 26px;
+            padding: 0;
+        }}
         QPushButton.seg-btn {{
             background-color: transparent;
             border: 1px solid transparent;

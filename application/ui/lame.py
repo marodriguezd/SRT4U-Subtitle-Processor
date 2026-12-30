@@ -188,6 +188,33 @@ def well_spec(dark: bool) -> LameSpec:
     )
 
 
+def confirm_spec(dark: bool) -> LameSpec:
+    """Success banner surface: the design's confirm well with green strokes."""
+    return _spec(
+        dark,
+        LameSpec(
+            18,
+            3.7,
+            "#162E22",
+            (
+                "rgba(165,212,139,0.40)",
+                "rgba(133,215,174,0.15)",
+                "rgba(133,215,174,0.15)",
+            ),
+        ),
+        LameSpec(
+            18,
+            3.7,
+            "#D7ECDF",
+            (
+                "rgba(38,89,60,0.32)",
+                "rgba(38,89,60,0.14)",
+                "rgba(38,89,60,0.14)",
+            ),
+        ),
+    )
+
+
 def input_spec(dark: bool, focused: bool = False) -> LameSpec:
     stroke = ("#A5D48B", "#A5D48B", "#A5D48B") if focused else None
     if dark:
