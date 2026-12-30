@@ -937,7 +937,12 @@ class MainWindow(QMainWindow):
             )
         # The global sheet overrides fixed heights set before it (critic M-02):
         # re-assert the design's 44px primary CTAs now that the sheet landed.
-        for attr in ("btn_process", "btn_fast_clean", "btn_run_convert"):
+        for attr in (
+            "btn_process",
+            "btn_fast_clean",
+            "btn_run_convert",
+            "btn_start_transcribe",
+        ):
             cta = getattr(self, attr, None)
             if cta is not None:
                 cta.setFixedHeight(44)
@@ -1131,7 +1136,7 @@ class MainWindow(QMainWindow):
         head_row.addLayout(header_text, stretch=1)
         self.lbl_studio_pill = LamePill("", "info")
         self.lbl_studio_pill.setVisible(False)
-        head_row.addWidget(self.lbl_studio_pill)
+        head_row.addWidget(self.lbl_studio_pill, alignment=Qt.AlignmentFlag.AlignTop)
         page_layout.addLayout(head_row)
 
         toolbar = LameFrame(card_spec)
@@ -1525,7 +1530,9 @@ class MainWindow(QMainWindow):
         header_text.addWidget(self.lbl_transcribe_sub)
         head_row.addLayout(header_text, stretch=1)
         self.lbl_transcribe_pill = LamePill(t("transcribe.pill_local"), "info")
-        head_row.addWidget(self.lbl_transcribe_pill)
+        head_row.addWidget(
+            self.lbl_transcribe_pill, alignment=Qt.AlignmentFlag.AlignTop
+        )
         layout.addLayout(head_row)
 
         self.lbl_transcribe_avail = QLabel()
@@ -1718,24 +1725,11 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _on_transcribe_availability(self, available: bool) -> None:
-        try:
-            from ..services.transcription_whisper import WHISPER_MODELS
-
-            models = ", ".join(WHISPER_MODELS)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug(
-                "Could not read the Whisper model list (%s)", type(exc).__name__
-            )
-            models = "tiny, base, small, medium, large-v3, turbo"
         if available:
-            self.lbl_transcribe_avail.setText(
-                t(
-                    "transcribe.avail_ok",
-                    "Whisper available locally. Models: {models}. "
-                    "The model is downloaded once if it is not cached.",
-                    models=models,
-                )
-            )
+            # The header pill already says it; the loose line only speaks
+            # when Whisper is missing (critic M2 on 06-3).
+            self.lbl_transcribe_avail.setText("")
+            self.lbl_transcribe_avail.hide()
             self.btn_start_transcribe.setEnabled(True)
         else:
             self.lbl_transcribe_avail.setText(
@@ -1745,6 +1739,7 @@ class MainWindow(QMainWindow):
                     "Transcription is 100% local.",
                 )
             )
+            self.lbl_transcribe_avail.show()
             self.btn_start_transcribe.setEnabled(False)
 
     def _transcribe_media_filter(self) -> str:

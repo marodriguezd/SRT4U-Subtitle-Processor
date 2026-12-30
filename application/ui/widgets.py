@@ -900,10 +900,7 @@ class SubtitleCard(QFrame):
         self.btn_jump.clicked.connect(
             lambda: self.jump_clicked.emit(self.edited_item.start_ms)
         )
-        duration_s = max(
-            0.001, (self.edited_item.end_ms - self.edited_item.start_ms) / 1000.0
-        )
-        cps = len(self.edited_item.text) / duration_s
+        cps = self._cps()
         self.cps_pill = LamePill(f"{cps:.1f}", "warn" if cps > 20 else "ok")
         meta_layout.addWidget(self.cps_pill)
         meta_layout.addWidget(self.btn_jump)
@@ -975,11 +972,20 @@ class SubtitleCard(QFrame):
 
         layout.addLayout(body_layout)
 
+    def _cps(self) -> float:
+        duration_s = max(
+            0.001, (self.edited_item.end_ms - self.edited_item.start_ms) / 1000.0
+        )
+        return len(self.edited_item.text) / duration_s
+
     def _on_text_changed(self) -> None:
         new_text = self.edit_text.toPlainText()
         self.edited_item.text = new_text
         line_count = max(1, new_text.count("\n") + 1)
         self.edit_text.setFixedHeight(max(40, min(140, line_count * 22 + 18)))
+        cps = self._cps()
+        self.cps_pill.setText(f"{cps:.1f}")
+        self.cps_pill.set_kind("warn" if cps > 20 else "ok")
         self.text_changed.emit()
 
     def retranslate(self) -> None:
@@ -1761,7 +1767,7 @@ class VideoPreviewPlayer(QFrame):
         scrub_style = f"""
             QSlider::groove:horizontal {{ height: 6px; background: #1E262B; border-radius: 3px; }}
             QSlider::sub-page:horizontal {{ background: {Styles.PRIMARY}; border-radius: 3px; }}
-            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -3px 0; border-radius: 6px; background: #EDF4EE; }}
+            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -3px 0; border-radius: 6px; background: #A5D48B; }}
         """
         self.time_slider = QSlider(Qt.Orientation.Horizontal)
         self.time_slider.setAccessibleName(t("preview.seek_tooltip"))

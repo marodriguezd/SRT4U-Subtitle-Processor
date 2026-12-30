@@ -99,6 +99,7 @@ def test_primary_ctas_measure_44_when_shown(qtbot) -> None:
     assert window.btn_fast_clean.height() == 44
     assert window.btn_run_convert.height() == 44
 
+
 def test_transcribe_combos_carry_codes_and_tags(qtbot) -> None:
     window = MainWindow()
     qtbot.addWidget(window)
@@ -137,3 +138,16 @@ def test_diff_viewer_header_and_cps_pills(qtbot) -> None:
     fast = SubtitleItem(index=2, start_ms=0, end_ms=1000, text="x" * 40)
     assert SubtitleCard(slow, slow).cps_pill._kind == "ok"
     assert SubtitleCard(fast, fast).cps_pill._kind == "warn"
+
+
+def test_cps_pill_refreshes_when_the_text_is_edited(qtbot) -> None:
+    from application.services.subtitle_service import SubtitleItem
+    from application.ui.widgets import SubtitleCard
+
+    item = SubtitleItem(index=1, start_ms=0, end_ms=1500, text="Cue text 1")
+    card = SubtitleCard(item, item)
+    qtbot.addWidget(card)
+    assert card.cps_pill._kind == "ok"
+    card.edit_text.setPlainText("x" * 120)
+    assert card.cps_pill._kind == "warn"
+    assert card.cps_pill.text() == "80.0"
