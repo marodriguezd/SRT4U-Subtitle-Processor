@@ -620,6 +620,7 @@ class MainWindow(QMainWindow):
                 f" color: {Styles.GROUP_LABEL_DARK}; padding-left: 11px;"
             )
             group_label.setContentsMargins(0, 10, 0, 5)
+            group_label.setWordWrap(True)
             layout.addWidget(group_label)
             self.nav_group_labels.append((group_label, group_key))
             for icon_name, key, page_idx in items:
@@ -701,8 +702,8 @@ class MainWindow(QMainWindow):
             f"font-size: 10.5px; color: {Styles.TEXT_MUTED};"
         )
         status_row.addWidget(self.lbl_engine_dot)
-        status_row.addWidget(self.lbl_engine_status)
-        status_row.addStretch()
+        self.lbl_engine_status.setWordWrap(True)
+        status_row.addWidget(self.lbl_engine_status, 1)
         layout.addLayout(status_row)
         return sidebar
 
