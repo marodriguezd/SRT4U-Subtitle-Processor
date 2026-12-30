@@ -25,15 +25,15 @@ def sync_minimum_size(dialog: QDialog, floor: QSize) -> None:
 
 
 class Styles:
-    # Verdigris dark tint palette, sampled from Project Mountain's real render;
-    # secondary tones are M3 derivations from that seed scheme.
+    # Verdigris Acustico tokens, taken verbatim from the approved design
+    # preview (dark "Nocturno" scale N0-N3 plus well, light "Mineral").
     BG_DARK_GRADIENT = "#11131A"
-    SIDEBAR_DARK = "rgba(36, 40, 43, 0.85)"
-    CARD_DARK = "rgba(26, 27, 35, 0.97)"
-    CARD_BORDER_DARK = "rgba(84, 85, 96, 0.45)"
+    SIDEBAR_DARK = "#1A1B23"
+    CARD_DARK = "#1A1B23"
+    CARD_BORDER_DARK = "#2C363B"
     CARD_BORDER_HOVER_DARK = "rgba(165, 212, 139, 0.55)"
-    TEXT_MAIN_DARK = "#FFFFFF"
-    TEXT_MUTED_DARK = "#C4C5D6"
+    TEXT_MAIN_DARK = "#EDF4EE"
+    TEXT_MUTED_DARK = "#C4D2CB"
     PRIMARY = "#A5D48B"
     PRIMARY_HOVER = "#93CB78"
     PRIMARY_LIGHT = "#224434"
@@ -41,39 +41,43 @@ class Styles:
     ACCENT_HOVER = "#6BC496"
     ACCENT_LIGHT = "#C0F0A5"
     SUCCESS = "#85D7AE"
-    DANGER = "#FFB4AB"
+    DANGER = "#F2746B"
     INFO = "#FFB86A"
 
     # Surfaces and borders shared across dialogs and dark panels
     SURFACE = "#11131A"
-    SURFACE_DEEP = "#0A0B10"
+    SURFACE_DEEP = "#0D1016"
     SURFACE_ALT = "#1A1B23"
-    SURFACE_RAISED = "#24282B"
-    BORDER = "#545560"
-    BORDER_SUBTLE = "#3A3B46"
+    SURFACE_RAISED = "#242E33"
+    SURFACE_CONTAINER = "#1E262B"
+    SURFACE_WELL = "#13191D"
+    SURFACE_SUB = "#1B2327"
+    BORDER = "#2C363B"
+    BORDER_SUBTLE = "#222B30"
+    OUTLINE = "#6E827B"
+    HINT = "#8C9E97"
 
-    TEXT = "#FFFFFF"
-    TEXT_SUBTLE = "#C4C5D6"
-    TEXT_MUTED = "#A6A7BC"
-    TEXT_FAINT = "#83849A"
+    TEXT = "#EDF4EE"
+    TEXT_SUBTLE = "#C4D2CB"
+    TEXT_MUTED = "#A8B8B2"
+    TEXT_FAINT = "#8C9E97"
 
-    # Light tint palette; primary tones are the M3 light derivation of the
-    # Verdigris seed (no sampled light render exists yet).
+    # Light "Mineral" palette from the same design preview.
     BG_LIGHT_GRADIENT = "#F2F5F0"
-    SIDEBAR_LIGHT = "rgba(255, 255, 255, 0.85)"
-    CARD_LIGHT = "rgba(255, 255, 255, 0.88)"
-    CARD_BORDER_LIGHT = "rgba(213, 220, 228, 0.95)"
-    TEXT_MAIN_LIGHT = "#111827"
-    TEXT_SUBTLE_LIGHT = "#334155"
-    TEXT_MUTED_LIGHT = "#64748B"
-    LIGHT_PRIMARY = "#43652F"
-    LIGHT_PRIMARY_HOVER = "#37571F"
+    SIDEBAR_LIGHT = "#F9FBF8"
+    CARD_LIGHT = "#FFFFFF"
+    CARD_BORDER_LIGHT = "#C9D6CE"
+    TEXT_MAIN_LIGHT = "#16201C"
+    TEXT_SUBTLE_LIGHT = "#2E3E37"
+    TEXT_MUTED_LIGHT = "#465750"
+    LIGHT_PRIMARY = "#26593C"
+    LIGHT_PRIMARY_HOVER = "#1D4A30"
     NAV_ACTIVE_BG_LIGHT = "#D7ECDF"
 
     # Text colors used by inline view styles (dark theme)
-    INLINE_TEXT_DARK = "#FFFFFF"
-    INLINE_MUTED_DARK = "#C4C5D6"
-    INLINE_SUBTLE_DARK = "#A6A7BC"
+    INLINE_TEXT_DARK = "#EDF4EE"
+    INLINE_MUTED_DARK = "#C4D2CB"
+    INLINE_SUBTLE_DARK = "#A8B8B2"
     INLINE_ACCENT_DARK = "#A5D48B"
     INLINE_ACCENT2_DARK = "#85D7AE"
     INLINE_SUCCESS_DARK = "#85D7AE"
@@ -86,8 +90,8 @@ class Styles:
     # Sidebar icons calibrated for WCAG contrast in both themes
     NAV_ACTIVE_ICON_DARK = "#C4EEB2"
     NAV_ACTIVE_ICON_LIGHT = "#153827"
-    NAV_IDLE_ICON_DARK = "#A6A7BC"
-    NAV_IDLE_ICON_LIGHT = "#64748B"
+    NAV_IDLE_ICON_DARK = "#B8C8C1"
+    NAV_IDLE_ICON_LIGHT = "#3D4E47"
 
     # Surfaces of permanently dark widgets (media player, video cards)
     PERMANENT_DARK_SURFACES = (SURFACE_DEEP,)
@@ -97,7 +101,17 @@ class Styles:
 
     DISPLAY_FAMILY = "Syne"
     TEXT_FAMILY = "Inter"
-    _BUNDLED_FONT_FILES = ("Syne.ttf", "Inter.ttf")
+    # Qt ignores the variation axes of the bundled variable fonts, so
+    # static instances ship alongside as real family styles.
+    _BUNDLED_FONT_FILES = (
+        "Syne.ttf",
+        "Syne-Bold.ttf",
+        "Syne-ExtraBold.ttf",
+        "Inter.ttf",
+        "Inter-Medium.ttf",
+        "Inter-SemiBold.ttf",
+        "Inter-Bold.ttf",
+    )
     _bundled_fonts_loaded = False
 
     @classmethod
@@ -201,17 +215,17 @@ class Styles:
             }
         return {
             "bg": "#FFFFFF",
-            "surface": "#F8FAFC",
-            "surface_alt": "#F1F5F9",
-            "raised": "#E9EDF2",
-            "border": "#CBD5E1",
-            "border_subtle": "#E2E8F0",
+            "surface": "#F2F5F0",
+            "surface_alt": "#F9FBF8",
+            "raised": "#E2EAE4",
+            "border": "#C9D6CE",
+            "border_subtle": "#DCE5DF",
             "text": cls.TEXT_MAIN_LIGHT,
             "subtle": cls.TEXT_SUBTLE_LIGHT,
             "muted": cls.TEXT_MUTED_LIGHT,
-            "faint": "#94A3B8",
-            "accent": cls.LIGHT_PRIMARY,
-            "accent_hover": cls.LIGHT_PRIMARY_HOVER,
+            "faint": "#53655E",
+            "accent": "#146655",
+            "accent_hover": "#0C3C32",
             "on_accent": "#FFFFFF",
             "primary": cls.LIGHT_PRIMARY,
             "primary_hover": cls.LIGHT_PRIMARY_HOVER,
@@ -522,18 +536,23 @@ class Styles:
         sidebar_bg = cls.SIDEBAR_DARK if dark else cls.SIDEBAR_LIGHT
         card_bg = cls.CARD_DARK if dark else cls.CARD_LIGHT
         border = cls.CARD_BORDER_DARK if dark else cls.CARD_BORDER_LIGHT
-        border_hover = cls.CARD_BORDER_HOVER_DARK if dark else "#CBD5E1"
+        border_hover = cls.CARD_BORDER_HOVER_DARK if dark else "#A9BFAF"
         nav_active_text = (
             cls.NAV_ACTIVE_TEXT_DARK if dark else cls.NAV_ACTIVE_TEXT_LIGHT
         )
         text = cls.TEXT_MAIN_DARK if dark else cls.TEXT_MAIN_LIGHT
         muted = cls.TEXT_MUTED_DARK if dark else cls.TEXT_MUTED_LIGHT
-        drop_bg = "rgba(26, 27, 35, 0.55)" if dark else "rgba(255, 255, 255, 0.6)"
-        drop_border = "rgba(165, 212, 139, 0.5)" if dark else "#79A95C"
+        nav_idle = "#B8C8C1" if dark else "#3D4E47"
+        drop_bg = "#13191D" if dark else "#FFFFFF"
+        drop_border = "#2C363B" if dark else "#C9D6CE"
         nav_active_bg = cls.PRIMARY_LIGHT if dark else cls.NAV_ACTIVE_BG_LIGHT
         nav_active_border = (
             "rgba(165, 212, 139, 0.40)" if dark else "rgba(38, 89, 60, 0.32)"
         )
+        secondary_bg = "#273136" if dark else "#E2EAE4"
+        well_bg = "#13191D" if dark else "#FFFFFF"
+        header_bg = "#151B20" if dark else "#EBF1EC"
+        scrollbar = "#35444C" if dark else "#B7C6BC"
 
         return f"""
         QMainWindow, QWidget#CentralWidget {{
@@ -547,19 +566,20 @@ class Styles:
         }}
 
         QPushButton {{
-            background-color: {card_bg};
+            background-color: {secondary_bg};
             color: {text};
             border: 1px solid {border};
             border-radius: 10px;
-            padding: 8px 16px;
+            padding: 0 18px;
             font-size: 13px;
             font-weight: 600;
+            min-height: 38px;
         }}
         QPushButton:hover {{
             border-color: {cls.PRIMARY};
         }}
         QPushButton:pressed {{
-            background-color: {sidebar_bg};
+            background-color: {card_bg};
         }}
         QPushButton:disabled {{
             color: {muted};
@@ -567,14 +587,16 @@ class Styles:
         }}
         QPushButton.seg-btn {{
             background-color: transparent;
-            border-radius: 8px;
-            padding: 6px 14px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            padding: 0 14px;
             font-weight: 600;
+            min-height: 32px;
         }}
         QPushButton.seg-btn:checked {{
-            background-color: rgba(165, 212, 139, 0.16);
-            color: {cls.PRIMARY};
-            border-color: {cls.PRIMARY};
+            background-color: #224434;
+            color: {"#C4EEB2" if dark else "#153827"};
+            border-color: {nav_active_border};
         }}
 
         QScrollBar:vertical {{
@@ -583,18 +605,18 @@ class Styles:
             margin: 0;
         }}
         QScrollBar::handle:vertical {{
-            background: {border};
+            background: {scrollbar};
             border-radius: 5px;
             min-height: 32px;
         }}
         QScrollBar::handle:vertical:hover {{ background: {muted}; }}
         QScrollBar:horizontal {{
-            background: transparent;
+            background: {well_bg};
             height: 10px;
             margin: 0;
         }}
         QScrollBar::handle:horizontal {{
-            background: {border};
+            background: {scrollbar};
             border-radius: 5px;
             min-width: 32px;
         }}
@@ -603,16 +625,16 @@ class Styles:
         QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
         QLabel.pill-ok, QLabel.pill-warn, QLabel.pill-err, QLabel.pill-info, QLabel.pill-neutral {{
-            border-radius: 8px;
-            padding: 3px 10px;
+            border-radius: 7px;
+            padding: 3px 9px;
             font-size: 11px;
-            font-weight: 700;
+            font-weight: 600;
         }}
-        QLabel.pill-ok {{ background-color: rgba(165, 212, 139, 0.16); color: {cls.PRIMARY}; }}
-        QLabel.pill-warn {{ background-color: rgba(255, 184, 106, 0.16); color: #FFB86A; }}
-        QLabel.pill-err {{ background-color: rgba(248, 113, 113, 0.16); color: #F87171; }}
-        QLabel.pill-info {{ background-color: rgba(133, 215, 174, 0.16); color: {cls.ACCENT}; }}
-        QLabel.pill-neutral {{ background-color: rgba(148, 163, 184, 0.16); color: {muted}; }}
+        QLabel.pill-ok {{ background-color: {"#1D3831" if dark else "#D3EFE4"}; color: {"#B4EED1" if dark else "#0C3C32"}; }}
+        QLabel.pill-warn {{ background-color: {"#33251B" if dark else "#F8E8D4"}; color: {"#FFE0BC" if dark else "#452403"}; }}
+        QLabel.pill-err {{ background-color: {"#2E1E22" if dark else "#FADEDC"}; color: {"#F4948C" if dark else "#5C1512"}; }}
+        QLabel.pill-info {{ background-color: {"#253330" if dark else "#EBF1EC"}; color: {"#85D7AE" if dark else "#146655"}; }}
+        QLabel.pill-neutral {{ background-color: {"#1E262B" if dark else "#EBF1EC"}; color: {muted}; }}
 
         QWidget#Sidebar {{
             background-color: {sidebar_bg};
@@ -621,13 +643,15 @@ class Styles:
 
         QPushButton.nav-btn {{
             background-color: transparent;
-            color: {muted};
+            color: {nav_idle};
             border: 1px solid transparent;
-            border-radius: 10px;
-            padding: 10px 14px;
-            font-size: 13px;
+            border-radius: 11px;
+            padding: 0 11px;
+            font-size: 12.5px;
             font-weight: 500;
             text-align: left;
+            min-height: 34px;
+            max-height: 34px;
         }}
         QPushButton.nav-btn:hover {{
             background-color: {"rgba(255, 255, 255, 0.06)" if dark else "rgba(0, 0, 0, 0.04)"};
@@ -652,8 +676,8 @@ class Styles:
 
         QFrame#DropZone {{
             background-color: {drop_bg};
-            border: 2px dashed {drop_border};
-            border-radius: 16px;
+            border: 1.4px dashed {drop_border};
+            border-radius: 18px;
         }}
         QFrame#DropZone:hover {{
             background-color: {"rgba(165, 212, 139, 0.18)" if dark else "rgba(67, 101, 47, 0.08)"};
@@ -661,13 +685,13 @@ class Styles:
         }}
 
         QComboBox {{
-            background-color: {card_bg};
+            background-color: {well_bg};
             border: 1px solid {border};
-            border-radius: 8px;
-            padding: 8px 12px;
+            border-radius: 12px;
+            padding: 0 12px;
             font-size: 13px;
             color: {text};
-            min-height: 24px;
+            min-height: 38px;
         }}
         QComboBox:hover {{
             border-color: {cls.PRIMARY};
@@ -693,17 +717,17 @@ class Styles:
             background-color: #224434;
             color: {"#C4EEB2" if dark else "#E6F8DE"};
             border: 1px solid {"rgba(165, 212, 139, 0.42)" if dark else "rgba(38, 89, 60, 0.35)"};
-            border-radius: 12px;
-            padding: 12px 24px;
-            font-size: 15px;
+            border-radius: 13px;
+            padding: 0 22px;
+            font-size: 13.5px;
             font-weight: 700;
-            min-height: 24px;
+            min-height: 42px;
         }}
         QPushButton#PrimaryBtn:hover {{
             background-color: #2A5440;
         }}
         QPushButton#PrimaryBtn:pressed {{
-            background-color: {"#1A3629" if dark else "#14291E"};
+            background-color: {"#2A5440" if dark else "#1A3629"};
         }}
         QPushButton#PrimaryBtn:disabled {{
             background-color: {"#1E2D27" if dark else "#D7E1DA"};
@@ -711,43 +735,46 @@ class Styles:
         }}
 
         QPushButton.secondary-btn {{
-            background-color: {"rgba(255, 255, 255, 0.06)" if dark else "#FFFFFF"};
+            background-color: {secondary_bg};
             border: 1px solid {border};
             border-radius: 10px;
-            padding: 8px 16px;
+            padding: 0 18px;
             font-size: 13px;
-            font-weight: 500;
+            font-weight: 600;
             color: {text};
+            min-height: 38px;
         }}
         QPushButton.secondary-btn:hover {{
-            background-color: {"rgba(255, 255, 255, 0.12)" if dark else "#F8FAFC"};
+            background-color: {"#2C363B" if dark else "#D7E1DA"};
             border-color: {cls.PRIMARY};
         }}
 
         QLineEdit {{
-            background-color: {card_bg};
+            background-color: {well_bg};
             border: 1px solid {border};
-            border-radius: 8px;
-            padding: 8px 12px;
+            border-radius: 12px;
+            padding: 0 12px;
             font-size: 13px;
             color: {text};
+            min-height: 38px;
         }}
         QLineEdit:focus {{
             border-color: {cls.PRIMARY};
         }}
 
         QTableWidget {{
-            background-color: {card_bg};
-            border: 1px solid {border};
-            border-radius: 8px;
+            background-color: transparent;
+            border: none;
             color: {text};
-            gridline-color: {border};
+            gridline-color: {"#222B30" if dark else "#DCE5DF"};
         }}
         QHeaderView::section {{
-            background-color: {"rgba(26, 27, 35, 0.9)" if dark else "#E9EDF2"};
+            background-color: {header_bg};
             color: {muted};
-            padding: 8px;
+            padding: 10px 12px;
             border: none;
-            font-weight: 600;
+            border-bottom: 1px solid {border};
+            font-size: 10.5px;
+            font-weight: 700;
         }}
         """

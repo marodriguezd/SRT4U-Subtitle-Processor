@@ -1,0 +1,549 @@
+"""
+Lamé superellipse surfaces painted with QPainter, replicating the design
+preview's squircle engine: |x/rx|^n + |y/ry|^n = 1 sampled at 14 points
+per quadrant, fill plus an optional vertical-gradient stroke (the zenith
+hairline). QSS only draws circular arcs, so every designed surface in
+the app is one of the painted widgets defined here.
+"""
+
+import math
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPalette,
+    QPen,
+    QRadialGradient,
+)
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QStackedWidget,
+    QStyle,
+    QStyleOptionButton,
+    QStyleOptionComboBox,
+    QWidget,
+)
+
+from .styles import Styles
+
+_SAMPLES = 14
+
+
+def lame_path(
+    width: float,
+    height: float,
+    radius: float,
+    exponent: float,
+    inset: float = 0.0,
+) -> QPainterPath:
+    """Superellipse path for a rect, sampled exactly like the preview JS."""
+    x0 = inset
+    y0 = inset
+    iw = max(2.0, width - inset * 2)
+    ih = max(2.0, height - inset * 2)
+    # The preview clamps both radii by the same value (rx == ry always).
+    rx = ry = min(radius, iw / 2, ih / 2)
+    exp = 2.0 / exponent
+    points: List[Tuple[float, float]] = []
+
+    def quadrant(cx: float, cy: float, fx: float, fy: float, swap: bool) -> None:
+        for i in range(_SAMPLES + 1):
+            t = (i / _SAMPLES) * (math.pi / 2)
+            s = math.sin(t) ** exp
+            c = math.cos(t) ** exp
+            if swap:
+                s, c = c, s
+            points.append((cx + fx * rx * s, cy + fy * ry * c))
+
+    quadrant(x0 + iw - rx, y0 + ry, 1.0, -1.0, False)
+    quadrant(x0 + iw - rx, y0 + ih - ry, 1.0, 1.0, True)
+    quadrant(x0 + rx, y0 + ih - ry, -1.0, 1.0, False)
+    quadrant(x0 + rx, y0 + ry, -1.0, -1.0, True)
+
+    path = QPainterPath()
+    path.moveTo(points[0][0], points[0][1])
+    for px, py in points[1:]:
+        path.lineTo(px, py)
+    path.closeSubpath()
+    return path
+
+
+def _brush_for_stops(rect: QRectF, stops: Tuple[str, str, str]) -> QBrush:
+    """Solid brush when all stops match, else the zenith vertical gradient."""
+    if stops[0] == stops[1] == stops[2]:
+        return QBrush(QColor(stops[0]))
+    gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+    gradient.setColorAt(0.0, QColor(stops[0]))
+    gradient.setColorAt(0.55, QColor(stops[1]))
+    gradient.setColorAt(1.0, QColor(stops[2]))
+    return QBrush(gradient)
+
+
+@dataclass(frozen=True)
+class LameSpec:
+    """One painted surface: geometry plus fill and stroke stops."""
+
+    radius: float
+    exponent: float
+    fill: Optional[str]
+    stroke: Optional[Tuple[str, str, str]] = None
+    stroke_width: float = 1.05
+    dash: Optional[Tuple[float, ...]] = None
+
+
+def paint_lame(
+    painter: QPainter,
+    rect: QRectF,
+    spec: LameSpec,
+) -> None:
+    """Fill and stroke a Lamé surface inside ``rect``."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    fill_path = lame_path(rect.width(), rect.height(), spec.radius, spec.exponent)
+    fill_path.translate(rect.topLeft())
+    if spec.fill is not None:
+        painter.fillPath(fill_path, QBrush(QColor(spec.fill)))
+    if spec.stroke is None:
+        return
+    inset = spec.stroke_width / 2
+    stroke_path = lame_path(
+        rect.width(), rect.height(), spec.radius, spec.exponent, inset
+    )
+    stroke_path.translate(rect.topLeft())
+    pen = QPen(
+        _brush_for_stops(rect, spec.stroke),
+        spec.stroke_width,
+        Qt.PenStyle.DashLine if spec.dash else Qt.PenStyle.SolidLine,
+    )
+    if spec.dash:
+        pen.setDashPattern(list(spec.dash))
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(stroke_path)
+
+
+def _spec(
+    dark: bool,
+    dark_spec: LameSpec,
+    light_spec: LameSpec,
+) -> LameSpec:
+    return dark_spec if dark else light_spec
+
+
+# Card and container surfaces (design radii: cards 18/16, sub-cards 13,
+# wells 12), with the zenith stop on the stroke where the preview has it.
+def card_spec(dark: bool) -> LameSpec:
+    return _spec(
+        dark,
+        LameSpec(18, 3.7, "#1A1B23", ("#2C363B", "#2C363B", "#2C363B")),
+        LameSpec(18, 3.7, "#F9FBF8", ("#D4DFD8", "#D4DFD8", "#D4DFD8")),
+    )
+
+
+def card_white_spec(dark: bool) -> LameSpec:
+    return _spec(
+        dark,
+        LameSpec(16, 3.7, "#1A1B23", ("#2C363B", "#2C363B", "#2C363B")),
+        LameSpec(16, 3.7, "#FFFFFF", ("#CEDAD3", "#CEDAD3", "#CEDAD3")),
+    )
+
+
+def container_spec(dark: bool) -> LameSpec:
+    return _spec(
+        dark,
+        LameSpec(
+            16,
+            3.7,
+            "#1E262B",
+            ("rgba(216,239,226,0.14)", "#2C363B", "#2C363B"),
+        ),
+        LameSpec(16, 3.7, "#EBF1EC", ("#C9D6CE", "#C9D6CE", "#C9D6CE")),
+    )
+
+
+def sub_card_spec(dark: bool) -> LameSpec:
+    return _spec(
+        dark,
+        LameSpec(13, 3.7, "#1E262B", ("#2C363B", "#2C363B", "#2C363B")),
+        LameSpec(13, 3.7, "#EBF1EC", ("#C9D6CE", "#C9D6CE", "#C9D6CE")),
+    )
+
+
+def well_spec(dark: bool) -> LameSpec:
+    return _spec(
+        dark,
+        LameSpec(12, 3.7, "#13191D", ("#2C363B", "#2C363B", "#2C363B")),
+        LameSpec(12, 3.7, "#FFFFFF", ("#C9D6CE", "#C9D6CE", "#C9D6CE")),
+    )
+
+
+def input_spec(dark: bool, focused: bool = False) -> LameSpec:
+    stroke = ("#A5D48B", "#A5D48B", "#A5D48B") if focused else None
+    if dark:
+        return LameSpec(
+            12,
+            3.7,
+            "#13191D",
+            stroke or ("#2C363B", "#2C363B", "#2C363B"),
+        )
+    return LameSpec(
+        12,
+        3.7,
+        "#FFFFFF",
+        stroke or ("#C9D6CE", "#C9D6CE", "#C9D6CE"),
+    )
+
+
+class LameFrame(QWidget):
+    """A container whose background is a painted Lamé surface."""
+
+    def __init__(
+        self,
+        spec_fn: object,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._spec_fn = spec_fn  # callable(dark: bool) -> LameSpec
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+
+    def set_spec_fn(self, spec_fn: object) -> None:
+        self._spec_fn = spec_fn
+        self.update()
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        spec = self._spec_fn(Styles.is_dark())  # type: ignore[operator]
+        paint_lame(painter, QRectF(self.rect()), spec)
+        painter.end()
+
+
+class LameButton(QPushButton):
+    """Push button painted as a Lamé surface in every state."""
+
+    def __init__(
+        self,
+        role: str = "secondary",
+        text: str = "",
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(text, parent)
+        self._role = role
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def set_role(self, role: str) -> None:
+        self._role = role
+        self.update()
+
+    def _state(self) -> str:
+        if not self.isEnabled():
+            return "disabled"
+        if self.isDown():
+            return "pressed"
+        if self.isCheckable() and self.isChecked():
+            return "checked"
+        if self.underMouse():
+            return "hover"
+        return "normal"
+
+    # Label colours per role from the design tokens (dark, light).
+    _ROLE_TEXT = {
+        "affirmative": ("#C4EEB2", "#E6F8DE"),
+        "mint": ("#B4EED1", "#0C3C32"),
+        "danger": ("#F4948C", "#AF302B"),
+    }
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        dark = Styles.is_dark()
+        state = self._state()
+        spec = button_spec(self._role, dark, state)
+        paint_lame(painter, QRectF(self.rect()), spec)
+        if self.hasFocus():
+            focus = LameSpec(
+                spec.radius,
+                spec.exponent,
+                None,
+                ("#A5D48B", "#A5D48B", "#A5D48B"),
+            )
+            paint_lame(painter, QRectF(self.rect()), focus)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.state &= ~QStyle.StateFlag.State_HasFocus
+        if state == "disabled" and self._role == "affirmative":
+            option.palette.setColor(
+                QPalette.ColorRole.ButtonText,
+                QColor("#6D8779" if dark else "#60726A"),
+            )
+        elif self._role in self._ROLE_TEXT:
+            option.palette.setColor(
+                QPalette.ColorRole.ButtonText,
+                QColor(self._ROLE_TEXT[self._role][0 if dark else 1]),
+            )
+        style = self.style()
+        if style is not None:
+            style.drawControl(
+                QStyle.ControlElement.CE_PushButtonLabel, option, painter, self
+            )
+        painter.end()
+
+
+def button_spec(role: str, dark: bool, state: str) -> LameSpec:
+    """Lamé spec for a button role in a given interaction state."""
+    if role == "affirmative":
+        if state == "disabled":
+            return _spec(
+                dark,
+                LameSpec(
+                    13,
+                    3.7,
+                    "#1E2D27",
+                    (
+                        "rgba(165,212,139,0.15)",
+                        "rgba(165,212,139,0.15)",
+                        "rgba(165,212,139,0.15)",
+                    ),
+                ),
+                LameSpec(13, 3.7, "#D7E1DA", ("#C9D6CE", "#C9D6CE", "#C9D6CE")),
+            )
+        fill = "#2A5440" if state in ("hover", "pressed") else "#224434"
+        if not dark and state == "pressed":
+            fill = "#1A3629"
+        return LameSpec(
+            13,
+            3.7,
+            fill,
+            (
+                "rgba(165,212,139,0.42)",
+                "rgba(133,215,174,0.16)",
+                "rgba(133,215,174,0.16)",
+            ),
+        )
+    if role == "danger":
+        return _spec(
+            dark,
+            LameSpec(
+                10,
+                3.7,
+                "#2E1E22",
+                (
+                    "rgba(242,116,107,0.36)",
+                    "rgba(242,116,107,0.36)",
+                    "rgba(242,116,107,0.36)",
+                ),
+            ),
+            LameSpec(10, 3.7, "#FADEDC", ("#E5B3B0", "#E5B3B0", "#E5B3B0")),
+        )
+    if role == "mint":
+        return _spec(
+            dark,
+            LameSpec(
+                10,
+                3.7,
+                "#1D3831",
+                (
+                    "rgba(133,215,174,0.34)",
+                    "rgba(133,215,174,0.34)",
+                    "rgba(133,215,174,0.34)",
+                ),
+            ),
+            LameSpec(
+                10,
+                3.7,
+                "#D3EFE4",
+                (
+                    "rgba(20,102,85,0.28)",
+                    "rgba(20,102,85,0.12)",
+                    "rgba(20,102,85,0.12)",
+                ),
+            ),
+        )
+    if role == "seg":
+        if state == "checked":
+            return _spec(
+                dark,
+                LameSpec(
+                    10,
+                    3.7,
+                    "#224434",
+                    (
+                        "rgba(165,212,139,0.40)",
+                        "rgba(133,215,174,0.15)",
+                        "rgba(133,215,174,0.15)",
+                    ),
+                ),
+                LameSpec(
+                    10,
+                    3.7,
+                    "#D7ECDF",
+                    ("#B9D2C2", "#B9D2C2", "#B9D2C2"),
+                ),
+            )
+        return _spec(
+            dark,
+            LameSpec(
+                10,
+                3.7,
+                "#273136",
+                (
+                    "rgba(212,237,224,0.17)",
+                    "rgba(212,237,224,0.06)",
+                    "rgba(212,237,224,0.06)",
+                ),
+            ),
+            LameSpec(10, 3.7, "#E2EAE4", ("#C3D2C9", "#C3D2C9", "#C3D2C9")),
+        )
+    # secondary
+    fill = "#273136"
+    if state == "hover":
+        fill = "#2C363B" if dark else "#D7E1DA"
+    elif state == "pressed":
+        fill = "#1E262B" if dark else "#C9D6CE"
+    elif not dark:
+        fill = "#E2EAE4"
+    return LameSpec(
+        10,
+        3.7,
+        fill,
+        (
+            "rgba(212,237,224,0.17)" if dark else "#C3D2C9",
+            "rgba(212,237,224,0.06)" if dark else "#C3D2C9",
+            "rgba(212,237,224,0.06)" if dark else "#C3D2C9",
+        ),
+    )
+
+
+class LamePill(QLabel):
+    """Status pill: Lamé background with the label text on top."""
+
+    def __init__(
+        self,
+        kind: str = "neutral",
+        text: str = "",
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(text, parent)
+        self._kind = kind
+
+    def set_kind(self, kind: str) -> None:
+        self._kind = kind
+        self.update()
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        paint_lame(
+            painter, QRectF(self.rect()), pill_spec(self._kind, Styles.is_dark())
+        )
+        painter.end()
+        super().paintEvent(event)
+
+
+def pill_spec(kind: str, dark: bool) -> LameSpec:
+    """Lamé spec for the status pill kinds used across the app."""
+    fills = {
+        "ok": ("#1D3831", "#D3EFE4"),
+        "affirmative": ("#224434", "#D7ECDF"),
+        "warn": ("#33251B", "#F8E8D4"),
+        "err": ("#2E1E22", "#FADEDC"),
+        "info": ("#253330", "#EBF1EC"),
+        "neutral": ("#1E262B", "#EBF1EC"),
+    }
+    fill = fills.get(kind, fills["neutral"])[0 if dark else 1]
+    return LameSpec(7, 3.6, fill, None)
+
+
+class LameComboBox(QComboBox):
+    """Combo box with a painted Lamé well frame and a tinted chevron."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        dark = Styles.is_dark()
+        paint_lame(
+            painter,
+            QRectF(self.rect()),
+            input_spec(dark, self.hasFocus()),
+        )
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        style = self.style()
+        if style is None:
+            painter.end()
+            return
+        text_rect = style.subControlRect(
+            QStyle.ComplexControl.CC_ComboBox,
+            option,
+            QStyle.SubControl.SC_ComboBoxEditField,
+            self,
+        )
+        painter.setPen(QColor(Styles.TEXT if dark else Styles.TEXT_MAIN_LIGHT))
+        painter.setFont(self.font())
+        painter.drawText(
+            text_rect,
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            self.currentText(),
+        )
+        chevron = "#8C9E97" if dark else "#53655E"
+        pen = QPen(QColor(chevron), 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        cx = self.width() - 16
+        cy = self.height() / 2
+        painter.drawLine(QPointF(cx - 4, cy - 2.2), QPointF(cx, cy + 2.2))
+        painter.drawLine(QPointF(cx + 4, cy - 2.2), QPointF(cx, cy + 2.2))
+        painter.end()
+
+
+class LameLineEdit(QLineEdit):
+    """Line edit whose frame is a painted Lamé well; text uses Qt's own."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setStyleSheet("background: transparent; border: none;")
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        paint_lame(
+            painter,
+            QRectF(self.rect()),
+            input_spec(Styles.is_dark(), self.hasFocus()),
+        )
+        painter.end()
+        super().paintEvent(event)
+
+
+class HaloStack(QStackedWidget):
+    """Content stack that paints the canvas plus the zenith radial halo."""
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        painter = QPainter(self)
+        dark = Styles.is_dark()
+        painter.fillRect(self.rect(), QColor(Styles.SURFACE if dark else "#F2F5F0"))
+        w = max(1.0, float(self.width()))
+        h = max(1.0, float(self.height()))
+        # CSS: radial-gradient(ellipse 68% 36% at 42% 0%, tint 0%, clear 100%)
+        cx, cy = 0.42 * w, 0.0
+        rx, ry = 0.68 * w, 0.36 * h
+        tint = QColor(165, 212, 139, 11) if dark else QColor(38, 89, 60, 9)
+        radial = QRadialGradient(QPointF(cx, cy), rx)
+        radial.setColorAt(0.0, tint)
+        radial.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.save()
+        painter.translate(cx, cy)
+        painter.scale(1.0, ry / rx)
+        painter.translate(-cx, -cy)
+        painter.fillRect(QRectF(0, -ry, w, h + ry), QBrush(radial))
+        painter.restore()
+        painter.end()
+        super().paintEvent(event)
