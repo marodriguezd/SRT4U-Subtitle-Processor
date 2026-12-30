@@ -565,7 +565,14 @@ class DropZone(QFrame):
 
         self.current_subtitle_path: Optional[str] = None
         self.current_video_path: Optional[str] = None
+        self._empty_icon = "upload"
         self._setup_ui()
+
+    def set_empty_icon(self, name: str) -> None:
+        """Icon shown on the tile while no file is loaded."""
+        self._empty_icon = name
+        if not self.current_subtitle_path:
+            self.icon_tile.set_icon(name, self._tile_colors()[1])
 
     def _setup_ui(self) -> None:
         layout = QHBoxLayout(self)
@@ -661,7 +668,7 @@ class DropZone(QFrame):
     def refresh_theme(self) -> None:
         fill, color = self._tile_colors()
         self.icon_tile.set_fill(fill)
-        name = "file-text" if self.current_subtitle_path else "upload"
+        name = "file-text" if self.current_subtitle_path else self._empty_icon
         self.icon_tile.set_icon(name, color)
         neutral = Styles.TEXT_SUBTLE if Styles.is_dark() else Styles.TEXT_SUBTLE_LIGHT
         self.btn_browse.setIcon(
@@ -673,7 +680,7 @@ class DropZone(QFrame):
 
     def retranslate(self) -> None:
         if not self.current_subtitle_path:
-            self.icon_tile.set_icon("upload", self._tile_colors()[1])
+            self.icon_tile.set_icon(self._empty_icon, self._tile_colors()[1])
             self._full_name = t("dropzone.title")
             self.title_label.setText(self._full_name)
             self.formats_label.setText(t("dropzone.formats"))
@@ -901,7 +908,12 @@ class SelectableOption(LameFrame):
             Icons.get_pixmap("check", color=Styles.PRIMARY, size=14)
         )
         self.check_lbl.hide()
+        self._refresh_check_icon()
         layout.addWidget(self.check_lbl)
+
+    def _refresh_check_icon(self) -> None:
+        color = Styles.PRIMARY if Styles.is_dark() else "#26593C"
+        self.check_lbl.setPixmap(Icons.get_pixmap("check", color=color, size=14))
 
     def isChecked(self) -> bool:
         return self._checked
@@ -932,6 +944,7 @@ class SelectableOption(LameFrame):
         self.icon_lbl.setPixmap(
             Icons.get_pixmap(self._icon_name, color=icon_color, size=16)
         )
+        self._refresh_check_icon()
         self.check_lbl.setVisible(checked)
 
     def setText(self, text: str) -> None:

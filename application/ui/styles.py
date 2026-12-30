@@ -671,7 +671,7 @@ class Styles:
 
         QWidget#Sidebar {{
             background-color: {sidebar_bg};
-            border-right: 1px solid {border};
+            border-right: 1px solid {"#2C363B" if dark else "#D4DFD8"};
         }}
 
         QPushButton.nav-btn {{

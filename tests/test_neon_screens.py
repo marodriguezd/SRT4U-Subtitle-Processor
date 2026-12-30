@@ -469,3 +469,51 @@ def test_convert_idle_state_keeps_pill_and_note(qtbot) -> None:
     assert not window.lbl_convert_pill.isHidden()
     assert window.lbl_convert_pill.text() != ""
     assert "*_processed.vtt" in window.lbl_convert_output_note.text()
+
+
+def test_status_dots_live_inside_the_combos(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.cb_engine._status_dot is True
+    assert window.cb_transcribe_device._status_dot is True
+    assert window.cb_pipeline_provider._status_dot is True
+    assert window.cb_settings_lang._leading_icon == "globe"
+    assert window.lbl_home_pill._dot is True
+    # The selector grids keep their three balanced columns.
+    window.resize(1600, 1000)
+    window.show()
+    qtbot.wait(50)
+    widths = [
+        window.cb_source_lang.width(),
+        window.cb_target_lang.width(),
+        window.cb_engine.width(),
+    ]
+    assert max(widths) - min(widths) <= 12
+
+
+def test_pipeline_ribbon_fits_one_row(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(1600, 1000)
+    window.show()
+    window._switch_page(10)
+    qtbot.wait(50)
+    pairs = [pill.parent() for pill, *_ in window._ribbon_entries]
+    total = sum(pair.sizeHint().width() for pair in pairs) + 5 * (len(pairs) - 1)
+    ribbon = pairs[0].parent()
+    inner = ribbon.width() - 20
+    rows = {pair.mapTo(window, pair.rect().topLeft()).y() for pair in pairs}
+    if total <= inner:
+        # With the bundled Inter the whole ribbon fits the designed row.
+        assert len(rows) == 1
+    else:
+        # Wider fallback fonts (CI) may wrap, but never past two rows and
+        # never splitting a pill from its arrow (pairs are single items).
+        assert len(rows) <= 2
+
+
+def test_clean_dropzone_tile_uses_the_clean_icon(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.clean_drop_zone._empty_icon == "clean"
+    assert window.drop_zone._empty_icon == "upload"

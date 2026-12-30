@@ -72,6 +72,7 @@ from .lame import (
     LameFrame,
     LameLineEdit,
     LamePill,
+    LameSpec,
     button_spec,
     card_spec,
     card_white_spec,
@@ -129,14 +130,6 @@ def _left_align_header(table: QTableWidget) -> None:
             item.setTextAlignment(
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             )
-
-
-def _make_status_dot() -> QLabel:
-    """Small mint dot the preview places beside live selectors."""
-    dot = QLabel()
-    dot.setFixedSize(7, 7)
-    dot.setStyleSheet("background-color: #85D7AE; border-radius: 3px;")
-    return dot
 
 
 _KNOWN_HISTORY_OPS = {
@@ -973,6 +966,10 @@ class MainWindow(QMainWindow):
             player.refresh_theme()
         if hasattr(self, "rb_deepl_free") and hasattr(self, "rb_deepl_pro"):
             self._select_deepl_plan(self.rb_deepl_pro.isChecked())
+        if hasattr(self, "btn_toggle_deepl_key"):
+            self._sync_api_key_toggle(self.btn_toggle_deepl_key, self.txt_deepl_key)
+        if hasattr(self, "btn_toggle_openai_key"):
+            self._sync_api_key_toggle(self.btn_toggle_openai_key, self.txt_openai_key)
         subtle = Styles.TEXT_SUBTLE if self.dark_mode else Styles.TEXT_SUBTLE_LIGHT
         open_orig = getattr(self, "btn_open_orig", None)
         if open_orig is not None:
@@ -1003,13 +1000,17 @@ class MainWindow(QMainWindow):
             "lbl_home_output_note",
             "lbl_pipeline_cta_note",
             "lbl_convert_output_note",
+            "lbl_clean_output_note",
         ):
             note = getattr(self, note_attr, None)
             if note is not None:
-                note.setStyleSheet(
-                    "font-family: 'JetBrains Mono'; font-size: 11.5px;"
-                    f" color: {hint_text};"
-                )
+                # A real monospace is chosen via the font style hint: the
+                # bundled set has no mono face to name in a stylesheet.
+                mono = QFont("JetBrains Mono")
+                mono.setStyleHint(QFont.StyleHint.Monospace)
+                mono.setPixelSize(12)
+                note.setFont(mono)
+                note.setStyleSheet(f"font-size: 11.5px; color: {hint_text};")
         if hasattr(self, "lbl_engine_dot"):
             dot_color = "#85D7AE" if self.dark_mode else "#146655"
             self.lbl_engine_dot.setStyleSheet(
@@ -1081,6 +1082,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_home_pill = LamePill(t("home.pill_local"))
         self.lbl_home_pill.set_kind("ready")
+        self.lbl_home_pill.set_dot(True)
         header_row.addLayout(header_text, stretch=1)
         header_row.addWidget(self.lbl_home_pill, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(header_row)
@@ -1134,13 +1136,9 @@ class MainWindow(QMainWindow):
         self.cb_engine.addItem(t("home.engine_deepl"), "deepl")
         self.cb_engine.addItem(t("home.engine_google"), "google")
         self.cb_engine.addItem(t("home.engine_openai"), "openai")
-        engine_label_row = QHBoxLayout()
-        engine_label_row.setSpacing(6)
-        engine_label_row.addWidget(_make_status_dot())
-        engine_label_row.addWidget(self.lbl_engine)
-        engine_label_row.addStretch()
-        engine_box.addLayout(engine_label_row)
+        engine_box.addWidget(self.lbl_engine)
         engine_box.addWidget(self.cb_engine)
+        self.cb_engine.set_status_dot(True)
 
         sel_layout.addLayout(src_box)
         sel_layout.addLayout(tgt_box)
@@ -1246,7 +1244,7 @@ class MainWindow(QMainWindow):
         )
         page_layout.addLayout(head_row)
 
-        toolbar = LameFrame(card_white_spec)
+        toolbar = LameFrame(card_spec)
         tb_layout = QHBoxLayout(toolbar)
         tb_layout.setContentsMargins(12, 8, 12, 8)
         tb_layout.setSpacing(10)
@@ -1403,6 +1401,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(clean_header)
 
         self.clean_drop_zone = DropZone()
+        self.clean_drop_zone.set_empty_icon("clean")
         self.clean_drop_zone.file_dropped.connect(self._on_file_selected)
         layout.addWidget(self.clean_drop_zone)
 
@@ -1776,20 +1775,6 @@ class MainWindow(QMainWindow):
 
         self.lbl_transcribe_device = _field("transcribe.device")
 
-        def _dotted_group(label: QLabel, combo: LameComboBox) -> QWidget:
-            box = QWidget()
-            box_layout = QVBoxLayout(box)
-            box_layout.setContentsMargins(0, 0, 0, 0)
-            box_layout.setSpacing(6)
-            label_row = QHBoxLayout()
-            label_row.setSpacing(6)
-            label_row.addWidget(_make_status_dot())
-            label_row.addWidget(label)
-            label_row.addStretch()
-            box_layout.addLayout(label_row)
-            box_layout.addWidget(combo)
-            return box
-
         self.cb_transcribe_device = LameComboBox()
         self.cb_transcribe_device.addItem(t("transcribe.device_auto"), "auto")
         self.cb_transcribe_device.addItem(t("transcribe.device_cpu"), "cpu")
@@ -1805,9 +1790,7 @@ class MainWindow(QMainWindow):
             _field_group(self.lbl_transcribe_format, self.cb_transcribe_format), 1, 0
         )
         grid.addWidget(
-            _dotted_group(self.lbl_transcribe_device, self.cb_transcribe_device),
-            1,
-            1,
+            _field_group(self.lbl_transcribe_device, self.cb_transcribe_device), 1, 1
         )
         o_layout.addLayout(grid)
         layout.addWidget(opts_card)
@@ -1859,8 +1842,7 @@ class MainWindow(QMainWindow):
         fmt = self.cb_transcribe_format.currentData() or "srt"
         self.cb_transcribe_format.set_code_tag(f".{fmt}")
         device = self.cb_transcribe_device.currentData() or "auto"
-        device_tag = {"auto": "auto", "cpu": "int8", "cuda": "fp16"}[device]
-        self.cb_transcribe_device.set_code_tag(device_tag)
+        self.cb_transcribe_device.set_status_dot(True)
         device_name = {
             "auto": t("transcribe.device_auto"),
             "cpu": "CPU",
@@ -2119,8 +2101,8 @@ class MainWindow(QMainWindow):
         self.toggle_pipeline_burn = ModernToggle(checked=False)
 
         ribbon = LameFrame(card_spec)
-        ribbon_layout = FlowLayout(ribbon, spacing=7)
-        ribbon_layout.setContentsMargins(16, 12, 16, 12)
+        ribbon_layout = FlowLayout(ribbon, spacing=5)
+        ribbon_layout.setContentsMargins(10, 12, 10, 12)
         ribbon_defs: list[tuple[str, Optional[ModernToggle], str]] = [
             ("pipeline.step_transcribe", None, "affirmative"),
             ("pipeline.step_clean", self.toggle_pipeline_clean, ""),
@@ -2140,7 +2122,7 @@ class MainWindow(QMainWindow):
             pair = QWidget()
             pair_layout = QHBoxLayout(pair)
             pair_layout.setContentsMargins(0, 0, 0, 0)
-            pair_layout.setSpacing(7)
+            pair_layout.setSpacing(5)
             pair_layout.addWidget(pill)
             if position < len(ribbon_defs) - 1:
                 arrow = QLabel("→")
@@ -2238,22 +2220,8 @@ class MainWindow(QMainWindow):
         self.cb_pipeline_target.setCurrentIndex(self.cb_pipeline_target.findData("en"))
         self.lbl_pipeline_provider = QLabel(t("pipeline.provider"))
 
-        def dotted_group(label: QLabel, combo: LameComboBox) -> QWidget:
-            group = QWidget()
-            group_layout = QVBoxLayout(group)
-            group_layout.setContentsMargins(0, 0, 0, 0)
-            group_layout.setSpacing(6)
-            label.setStyleSheet(field_style)
-            label_row = QHBoxLayout()
-            label_row.setSpacing(6)
-            label_row.addWidget(_make_status_dot())
-            label_row.addWidget(label)
-            label_row.addStretch()
-            group_layout.addLayout(label_row)
-            group_layout.addWidget(combo)
-            return group
-
         self.cb_pipeline_provider = LameComboBox()
+        self.cb_pipeline_provider.set_status_dot(True)
         for name_key, code in [
             ("pipeline.provider_google", "google"),
             ("pipeline.provider_deepl", "deepl"),
@@ -2282,7 +2250,7 @@ class MainWindow(QMainWindow):
         grid_bottom = QGridLayout()
         grid_bottom.setHorizontalSpacing(14)
         grid_bottom.addWidget(
-            dotted_group(self.lbl_pipeline_provider, self.cb_pipeline_provider), 0, 0
+            field_group(self.lbl_pipeline_provider, self.cb_pipeline_provider), 0, 0
         )
         grid_bottom.addWidget(
             field_group(self.lbl_pipeline_format, self.cb_pipeline_format), 0, 1
@@ -2374,15 +2342,15 @@ class MainWindow(QMainWindow):
             label = t(key)
             if toggle is None:
                 pill.set_kind(always_kind)
-                pill.setText(f"{position + 1} · {label}")
+                pill.setText(f"{position + 1}. {label}")
                 active += 1
             elif toggle.isChecked():
                 pill.set_kind("affirmative")
-                pill.setText(f"{position + 1} · {label}")
+                pill.setText(f"{position + 1}. {label}")
                 active += 1
             else:
                 pill.set_kind("neutral")
-                pill.setText(f"{position + 1} · {label} · {t('pipeline.stage_off')}")
+                pill.setText(f"{position + 1}. {label} ({t('pipeline.stage_off')})")
         self.lbl_pipeline_pill.setText(
             t("pipeline.pill_stages", active=active, total=len(self._ribbon_entries))
         )
@@ -2750,23 +2718,33 @@ class MainWindow(QMainWindow):
         )
         self.batch_table.setMinimumHeight(240)
         shell_layout.addWidget(self.batch_table)
-        self.batch_empty_hint_frame = LameFrame(well_spec)
+        self.batch_empty_hint_frame = LameFrame(
+            lambda dark: LameSpec(
+                12,
+                3.7,
+                "#151B20" if dark else "#EBF1EC",
+                ("#222B30", "#222B30", "#222B30")
+                if dark
+                else ("#DCE5DF", "#DCE5DF", "#DCE5DF"),
+            )
+        )
         hint_layout = QHBoxLayout(self.batch_empty_hint_frame)
         hint_layout.setContentsMargins(12, 10, 12, 10)
         hint_layout.setSpacing(10)
         hint_icon = QLabel()
-        hint_icon.setPixmap(
-            Icons.get_pixmap("upload", color=Styles.TEXT_MUTED, size=15)
-        )
+        hint_icon.setPixmap(Icons.get_pixmap("upload", color=Styles.ACCENT, size=15))
         hint_layout.addWidget(hint_icon)
-        self.lbl_batch_empty_hint = QLabel(
-            f"{t('batch.empty_hint_drag')}\n{t('batch.empty_hint_rules')}"
-        )
+        self.lbl_batch_empty_hint = QLabel(t("batch.empty_hint_drag"))
         self.lbl_batch_empty_hint.setStyleSheet(
             f"font-size: 12px; color: {Styles.TEXT_MUTED};"
         )
-        self.lbl_batch_empty_hint.setWordWrap(True)
-        hint_layout.addWidget(self.lbl_batch_empty_hint, stretch=1)
+        hint_layout.addWidget(self.lbl_batch_empty_hint)
+        hint_layout.addStretch()
+        self.lbl_batch_empty_rules = QLabel(t("batch.empty_hint_rules"))
+        self.lbl_batch_empty_rules.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        )
+        hint_layout.addWidget(self.lbl_batch_empty_rules)
         shell_layout.addWidget(self.batch_empty_hint_frame)
         layout.addWidget(table_shell)
         self._batch_done_count = 0
@@ -2801,7 +2779,10 @@ class MainWindow(QMainWindow):
             frame = getattr(self, "batch_empty_hint_frame", None)
             if frame is not None:
                 frame.setVisible(self.batch_table.rowCount() == 0)
-            hint.setText(f"{t('batch.empty_hint_drag')}\n{t('batch.empty_hint_rules')}")
+            hint.setText(t("batch.empty_hint_drag"))
+            rules = getattr(self, "lbl_batch_empty_rules", None)
+            if rules is not None:
+                rules.setText(t("batch.empty_hint_rules"))
 
     def _select_deepl_plan(self, pro: bool) -> None:
         """Check one DeepL plan card and refresh the endpoint chrome."""
@@ -2856,10 +2837,11 @@ class MainWindow(QMainWindow):
         is_hidden = field.echoMode() == QLineEdit.EchoMode.Password
         icon_name = "eye" if is_hidden else "eye_off"
         label = t("settings.show_api_key" if is_hidden else "settings.hide_api_key")
+        eye_color = "#A8B8B2" if Styles.is_dark() else "#465750"
         button.setIcon(
             Icons.get_icon(
                 icon_name,
-                normal_color=Icons.DEFAULT_MUTED,
+                normal_color=eye_color,
                 active_color="#FFFFFF",
                 size=16,
             )
@@ -2983,14 +2965,15 @@ class MainWindow(QMainWindow):
             self._on_settings_lang_changed
         )
         self.cb_settings_lang.set_code_tag(str(cfg_lang))
+        self.cb_settings_lang.set_leading_icon("globe")
         lang_layout.addWidget(self.cb_settings_lang)
-        lang_layout.addWidget(self.lbl_lang_effective)
 
         settings_grid = QGridLayout()
         settings_grid.setHorizontalSpacing(18)
         settings_grid.addWidget(theme_group, 0, 0)
         settings_grid.addWidget(lang_group, 0, 1)
         l_layout.addLayout(settings_grid)
+        l_layout.addWidget(self.lbl_lang_effective)
         layout.addWidget(lang_card)
 
         deepl_card = LameFrame(card_spec)
@@ -4371,7 +4354,13 @@ class MainWindow(QMainWindow):
         return page
 
     def _set_cell_pill(
-        self, table: QTableWidget, row: int, column: int, text: str, kind: str
+        self,
+        table: QTableWidget,
+        row: int,
+        column: int,
+        text: str,
+        kind: str,
+        dot: bool = False,
     ) -> None:
         # A replaced cell widget is not deleted by setCellWidget and would
         # linger at its old geometry; remove it explicitly first.
@@ -4379,14 +4368,22 @@ class MainWindow(QMainWindow):
         if old is not None:
             table.removeCellWidget(row, column)
             old.deleteLater()
-        table.setCellWidget(row, column, self._make_pill(text, kind))
+        table.setCellWidget(row, column, self._make_pill(text, kind, dot))
 
     @staticmethod
-    def _make_pill(text: str, kind: str) -> QWidget:
+    def _make_pill(text: str, kind: str, dot: bool = False) -> QWidget:
         holder = PillHolder()
         holder_layout = QHBoxLayout(holder)
         holder_layout.setContentsMargins(6, 3, 6, 3)
         holder_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        if dot:
+            dot_color = "#85D7AE" if Styles.is_dark() else "#146655"
+            dot_label = QLabel()
+            dot_label.setFixedSize(7, 7)
+            dot_label.setStyleSheet(
+                f"background-color: {dot_color}; border-radius: 3px;"
+            )
+            holder_layout.addWidget(dot_label)
         label = QLabel(text)
         label.setProperty("class", kind)
         holder_layout.addWidget(label)
@@ -4443,7 +4440,11 @@ class MainWindow(QMainWindow):
                 duration_text = f"{duration / 1000:.1f} s"
             else:
                 duration_text = f"{duration} ms"
-            self.history_table.setItem(index, 4, QTableWidgetItem(duration_text))
+            duration_item = QTableWidgetItem(duration_text)
+            duration_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            self.history_table.setItem(index, 4, duration_item)
             status_text = (
                 "OK"
                 if row.get("success")
@@ -4455,6 +4456,7 @@ class MainWindow(QMainWindow):
                 5,
                 status_text,
                 "pill-ok" if row.get("success") else "pill-err",
+                dot=True,
             )
             if row.get("fallback_used"):
                 self._set_cell_pill(
