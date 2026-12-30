@@ -611,7 +611,11 @@ def test_history_page_renders_recent_runs(qtbot, qapp, tmp_path, monkeypatch):
         window._switch_page(8)
         window._refresh_history()
         assert window.history_table.rowCount() == 1
-        assert window.history_table.item(0, 2).text() == "process"
+        from application.services.i18n_service import t
+
+        # The operation cell shows the localized display name, not the raw code.
+        assert window.history_table.item(0, 2).text() == t("history.op_process")
+        assert window.history_table.item(0, 3).text() == t("pipeline.provider_google")
         assert window.lbl_history_empty.isVisible() is False
     finally:
         window.close()

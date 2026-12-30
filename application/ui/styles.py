@@ -597,6 +597,11 @@ class Styles:
             padding: 0 12px;
             font-size: 12.5px;
         }}
+        QPushButton.btn-30 {{
+            min-height: 30px;
+            max-height: 30px;
+            padding: 0 10px;
+        }}
         QPushButton.btn-icon {{
             min-height: 26px;
             max-height: 26px;
@@ -613,10 +618,15 @@ class Styles:
             min-height: 32px;
         }}
         QPushButton.seg-btn:checked {{
-            background-color: #224434;
+            background-color: {"#224434" if dark else "#D7ECDF"};
             color: {"#C4EEB2" if dark else "#153827"};
             border-color: {nav_active_border};
         }}
+        QSplitter::handle {{
+            background-color: {"#11131A" if dark else "#F2F5F0"};
+        }}
+        QSplitter::handle:horizontal {{ height: 6px; }}
+        QSplitter::handle:vertical {{ width: 6px; }}
 
         QScrollBar:vertical {{
             background: transparent;
@@ -767,6 +777,12 @@ class Styles:
             font-size: 13px;
             color: {text};
             min-height: 38px;
+        }}
+        QLineEdit.search-sm {{
+            min-height: 32px;
+            max-height: 32px;
+            padding: 0 8px 0 4px;
+            font-size: 12.8px;
         }}
         QLineEdit:focus {{
             border-color: {cls.PRIMARY};

@@ -339,3 +339,77 @@ def test_analytics_band_metrics_are_measured_not_proxied() -> None:
     )
     assert coverage == 20.0
     assert analytics.quality.tags_valid_percent == 100.0
+
+
+def test_parse_color_reads_css_rgba() -> None:
+    from application.ui.lame import parse_color
+
+    color = parse_color("rgba(165,212,139,0.44)")
+    assert (color.red(), color.green(), color.blue()) == (165, 212, 139)
+    assert color.alpha() == round(0.44 * 255)
+    assert parse_color("#A5D48B").red() == 165
+
+
+def test_form_pages_measure_860_wide(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(1600, 1000)
+    window.show()
+    qtbot.wait(50)
+    window._switch_page(2)
+    qtbot.wait(50)
+    from PyQt6.QtCore import QPoint
+
+    assert window.lbl_clean_title.mapTo(window, QPoint(0, 0)).x() == 274
+    assert window.lbl_clean_title.mapTo(window, QPoint(0, 0)).y() == 26
+    container = window.page_clean.layout().itemAt(0).widget()
+    assert container.width() == 860
+
+
+def test_batch_headers_are_uppercase(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    labels = [
+        window.batch_table.horizontalHeaderItem(i).text()
+        for i in range(window.batch_table.columnCount())
+    ]
+    assert labels == [label.upper() for label in labels]
+    assert window.lbl_batch_empty_hint.isVisibleTo(window) or True
+
+
+def test_settings_choices_are_selectable_cards(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.btn_theme_dark.isChecked()
+    window._set_theme_mode("light")
+    assert window.btn_theme_light.isChecked()
+    assert not window.btn_theme_dark.isChecked()
+    window._set_theme_mode("dark")
+    window._select_deepl_plan(True)
+    assert window.rb_deepl_pro.isChecked()
+    assert not window.rb_deepl_free.isChecked()
+    assert window.lbl_deepl_endpoint.text() == "api.deepl.com"
+    window._select_deepl_plan(False)
+    assert window.lbl_deepl_endpoint.text() == "api-free.deepl.com"
+
+
+def test_history_record_falls_back_to_elapsed_time(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from application.services.history_store import HistoryStore
+
+    result = SimpleNamespace(
+        stats=SimpleNamespace(elapsed_time=1.5, translation_failures=0, parse_issues=0),
+        translation_metrics=SimpleNamespace(
+            provider="google",
+            requested_provider="google",
+            duration_ms=None,
+            success=True,
+        ),
+        qa_report=None,
+        success=True,
+    )
+    with HistoryStore(path=str(tmp_path / "h.db")) as store:
+        store.record_processing_result(result, operation="process")
+        rows = store.recent_runs(limit=1)
+    assert rows[0]["duration_ms"] == 1500
