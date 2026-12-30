@@ -72,6 +72,7 @@ from .lame import (
     LameComboBox,
     LameFrame,
     LamePill,
+    button_spec,
     card_spec,
     container_spec,
     sub_card_spec,
@@ -909,6 +910,8 @@ class MainWindow(QMainWindow):
             self.lbl_sidebar_lang_icon.setPixmap(
                 Icons.get_pixmap("globe", color=dot_color, size=12)
             )
+        if hasattr(self, "convert_matrix_frames"):
+            self._refresh_convert_chrome()
         # The main sheet lives on the application (audit D2, 2026-12-23), so
         # top-level dialogs inherit the cascade instead of re-declaring it.
         app: Optional[QApplication] = cast(
@@ -920,6 +923,12 @@ class MainWindow(QMainWindow):
                 + "\n"
                 + Styles.tooltip_qss(self.dark_mode)
             )
+        # The global sheet overrides fixed heights set before it (critic M-02):
+        # re-assert the design's 44px primary CTAs now that the sheet landed.
+        for attr in ("btn_process", "btn_fast_clean", "btn_run_convert"):
+            cta = getattr(self, attr, None)
+            if cta is not None:
+                cta.setFixedHeight(44)
         self._switch_page(self.stack.currentIndex())
 
     def _build_home_page(self) -> QWidget:
@@ -1450,6 +1459,7 @@ class MainWindow(QMainWindow):
         matrix_row = QHBoxLayout()
         matrix_row.setSpacing(10)
         self.convert_matrix_cards: List[Tuple[QLabel, QLabel]] = []
+        self.convert_matrix_frames: List[LameFrame] = []
         for ext_label, desc_key in (
             (".SRT", "convert.fmt_srt_desc"),
             (".VTT", "convert.fmt_vtt_desc"),
@@ -1472,6 +1482,7 @@ class MainWindow(QMainWindow):
             cell_layout.addWidget(desc_widget)
             matrix_row.addWidget(cell)
             self.convert_matrix_cards.append((ext_widget, desc_widget))
+            self.convert_matrix_frames.append(cell)
         c_outer.addLayout(matrix_row)
         layout.addWidget(conv_card)
 
@@ -2732,6 +2743,10 @@ class MainWindow(QMainWindow):
     def _on_file_selected(self, subtitle_path: str, video_path: str) -> None:
         # DropZone tracks its own video path; MainWindow only needs the subtitle.
         self.current_subtitle_path = subtitle_path
+        # Keep all three drop zones showing the same file (critic M-03).
+        for zone in (self.drop_zone, self.clean_drop_zone, self.convert_drop_zone):
+            if zone.current_subtitle_path != subtitle_path:
+                zone.show_file(subtitle_path, video_path or None)
         self.btn_fast_clean.setEnabled(True)
         self.lbl_clean_cta_hint.hide()
         self.btn_run_convert.setEnabled(True)
@@ -2744,6 +2759,34 @@ class MainWindow(QMainWindow):
         path = self.current_subtitle_path
         target = str(self.cb_convert_format.currentData() or "srt")
         self.cb_convert_format.set_code_tag(f".{target}")
+        # Highlight the selected format's matrix cell (critic M-01).
+        dark = Styles.is_dark()
+        for (ext_widget, desc_widget), frame, code in zip(
+            self.convert_matrix_cards,
+            self.convert_matrix_frames,
+            ("srt", "vtt", "ass", "txt"),
+            strict=True,
+        ):
+            if code == target:
+                frame.set_spec_fn(lambda d: button_spec("affirmative", d, "normal"))
+                ext_widget.setStyleSheet(
+                    "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+                    f" font-size: 12px; font-weight: 700;"
+                    f" color: {'#C4EEB2' if dark else '#153827'};"
+                )
+                desc_widget.setStyleSheet(
+                    f"font-size: 11px; color: {'#C4EEB2' if dark else '#153827'};"
+                )
+            else:
+                frame.set_spec_fn(container_spec)
+                ext_widget.setStyleSheet(
+                    "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+                    f" font-size: 12px; font-weight: 700; color: {Styles.TEXT};"
+                )
+                desc_widget.setStyleSheet(
+                    f"font-size: 11px; color: {Styles.TEXT_MUTED};"
+                )
+            frame.update()
         if not path:
             self.lbl_convert_pill.hide()
             self.lbl_convert_output_note.setText("")
@@ -3239,7 +3282,8 @@ class MainWindow(QMainWindow):
             return
         if self._heavy_worker_running():
             return
-        self.current_subtitle_path = path
+        # Route through the shared entry so Clean/Convert enable too (H-01).
+        self._on_file_selected(path, "")
         fmt = self.subtitle_service.detect_format("", path)
         self._io_worker = SubtitleLoadWorker(self.subtitle_service, path, fmt)
         self._io_worker.completed.connect(self._on_preview_loaded)

@@ -47,3 +47,54 @@ def test_convert_combo_carries_format_codes(qtbot) -> None:
     assert codes == ["srt", "vtt", "ass", "txt"]
     window.cb_convert_format.setCurrentIndex(2)
     assert window.cb_convert_format.currentData() == "ass"
+
+
+def test_browse_preview_enables_clean_and_convert(qtbot, tmp_path, monkeypatch) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    sample = tmp_path / "demo.srt"
+    sample.write_text(SAMPLE_SRT, encoding="utf-8")
+    monkeypatch.setattr(
+        "application.ui.main_window.ask_open_file",
+        lambda *args, **kwargs: str(sample),
+    )
+    window._browse_preview_file()
+    assert window.current_subtitle_path == str(sample)
+    assert window.btn_fast_clean.isEnabled()
+    assert window.btn_run_convert.isEnabled()
+    assert not window.lbl_convert_pill.isHidden()
+    # Drain the load worker before the fixture tears the window down.
+    qtbot.waitUntil(lambda: not window._io_worker.isRunning(), timeout=5000)
+
+
+def test_drop_zones_sync_across_pages(qtbot, tmp_path) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    sample = tmp_path / "demo.srt"
+    sample.write_text(SAMPLE_SRT, encoding="utf-8")
+    window.drop_zone.set_file(str(sample))
+    assert window.clean_drop_zone.title_label.text() == "demo.srt"
+    assert window.convert_drop_zone.title_label.text() == "demo.srt"
+    assert window.clean_drop_zone.current_subtitle_path == str(sample)
+
+
+def test_convert_matrix_highlights_the_selected_format(qtbot) -> None:
+    from application.ui.lame import container_spec
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    # Default target is VTT (index 1).
+    assert window.convert_matrix_frames[1]._spec_fn is not container_spec
+    assert window.convert_matrix_frames[0]._spec_fn is container_spec
+    window.cb_convert_format.setCurrentIndex(0)
+    assert window.convert_matrix_frames[0]._spec_fn is not container_spec
+    assert window.convert_matrix_frames[1]._spec_fn is container_spec
+
+
+def test_primary_ctas_measure_44_when_shown(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    assert window.btn_process.height() == 44
+    assert window.btn_fast_clean.height() == 44
+    assert window.btn_run_convert.height() == 44

@@ -587,12 +587,16 @@ class DropZone(QFrame):
             self.set_file(file_path)
 
     def set_file(self, file_path: str, video_path: Optional[str] = None) -> None:
+        self.show_file(file_path, video_path)
+        self.file_dropped.emit(
+            self.current_subtitle_path or "", self.current_video_path or ""
+        )
+
+    def show_file(self, file_path: str, video_path: Optional[str] = None) -> None:
+        """Display a file without emitting file_dropped (cross-page sync)."""
         self.current_subtitle_path = file_path
         self.current_video_path = video_path or self._find_matching_video(file_path)
         self.retranslate()
-        self.file_dropped.emit(
-            self.current_subtitle_path, self.current_video_path or ""
-        )
 
     def _find_matching_video(self, sub_path: str) -> Optional[str]:
         base, _ = os.path.splitext(sub_path)
