@@ -498,12 +498,18 @@ def test_pipeline_ribbon_fits_one_row(qtbot) -> None:
     window.show()
     window._switch_page(10)
     qtbot.wait(50)
-    pill = window._ribbon_entries[-1][0]
-    first = window._ribbon_entries[0][0]
-    assert (
-        pill.mapTo(window, pill.rect().topLeft()).y()
-        == first.mapTo(window, first.rect().topLeft()).y()
-    )
+    pairs = [pill.parent() for pill, *_ in window._ribbon_entries]
+    total = sum(pair.sizeHint().width() for pair in pairs) + 5 * (len(pairs) - 1)
+    ribbon = pairs[0].parent()
+    inner = ribbon.width() - 20
+    rows = {pair.mapTo(window, pair.rect().topLeft()).y() for pair in pairs}
+    if total <= inner:
+        # With the bundled Inter the whole ribbon fits the designed row.
+        assert len(rows) == 1
+    else:
+        # Wider fallback fonts (CI) may wrap, but never past two rows and
+        # never splitting a pill from its arrow (pairs are single items).
+        assert len(rows) <= 2
 
 
 def test_clean_dropzone_tile_uses_the_clean_icon(qtbot) -> None:
