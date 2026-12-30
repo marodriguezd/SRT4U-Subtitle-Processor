@@ -23,6 +23,9 @@ class ConfigService:
         "preferred_engine": "google",
         "auto_clean": True,
         "preserve_format": True,
+        "translate_enabled": True,
+        "parallel_enabled": True,
+        "theme_mode": "dark",
         "ui_language": "auto",
     }
 
