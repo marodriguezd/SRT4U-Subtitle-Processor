@@ -4,6 +4,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Callable, List, Optional, Tuple
 
 from ..logging_setup import get_logger
@@ -175,6 +176,38 @@ def parse_timestamp_to_ms(time_str: str) -> int:
     :class:`ValueError`.
     """
     return timestamps.parse_timestamp_to_ms(time_str)
+
+
+def parse_scale_factor(text: str) -> Fraction:
+    """Parse an exact decimal scale factor such as ``"1.0427083"``.
+
+    The factor stays a rational so retiming arithmetic is exact: no
+    float ever enters a timestamp. Non-positive or unparseable input
+    raises :class:`ValueError`.
+    """
+    try:
+        factor = Fraction(str(text).strip())
+    except (ValueError, ZeroDivisionError) as exc:
+        raise ValueError(f"invalid scale factor: {text!r}") from exc
+    if factor <= 0:
+        raise ValueError(f"the scale factor must be positive: {text!r}")
+    return factor
+
+
+def fps_conversion_factor(source_fps: str, target_fps: str) -> Fraction:
+    """Exact scale factor converting timings from one framerate to another.
+
+    Fps values are exact decimals (``"23.976"`` means 23.976 itself),
+    so the factor is the exact ratio of the two rates.
+    """
+    return parse_scale_factor(target_fps) / parse_scale_factor(source_fps)
+
+
+def _retimed_ms(ms: int, shift_ms: int, scale: Optional[Fraction]) -> int:
+    """One retimed timestamp: scaled half-up, then shifted, clamped at zero."""
+    if scale is not None:
+        ms = (2 * ms * scale.numerator + scale.denominator) // (2 * scale.denominator)
+    return max(0, ms + shift_ms)
 
 
 @dataclass
@@ -782,6 +815,42 @@ class SubtitleService:
             return True
         return False
 
+    def retime_subtitles(
+        self,
+        items: List[SubtitleItem],
+        shift_ms: int = 0,
+        scale: Optional[Fraction] = None,
+    ) -> List[SubtitleItem]:
+        """Shift and/or scale every cue time; text, style and order are kept.
+
+        Scaling applies first, in exact rational arithmetic rounded
+        half-up to whole milliseconds, and the shift is expressed in
+        the scaled timeline. No cue is dropped and no time goes
+        negative: a cue shifted before zero starts at 0, the same
+        clamp the renderers apply, and a positive duration the
+        transform collapses keeps 1 ms, the smallest duration QA
+        accepts as valid.
+        """
+        if scale is not None and scale <= 0:
+            raise ValueError("the scale factor must be positive")
+        retimed: List[SubtitleItem] = []
+        for item in items:
+            start = _retimed_ms(item.start_ms, shift_ms, scale)
+            end = _retimed_ms(item.end_ms, shift_ms, scale)
+            if item.end_ms > item.start_ms and end <= start:
+                end = start + 1
+            retimed.append(
+                SubtitleItem(
+                    index=item.index,
+                    start_ms=start,
+                    end_ms=end,
+                    text=item.text,
+                    style=item.style,
+                    extra=item.extra,
+                )
+            )
+        return retimed
+
     def clean_subtitles(
         self, items: List[SubtitleItem]
     ) -> Tuple[List[SubtitleItem], int, int]:
@@ -1173,6 +1242,8 @@ class SubtitleService:
         engine: str = "google",
         target_format: Optional[str] = None,
         parallel: bool = True,
+        shift_ms: int = 0,
+        scale_factor: Optional[Fraction] = None,
         progress_callback: Optional[Callable[[str, object], None]] = None,
         cancel_event: Optional[threading.Event] = None,
     ) -> ProcessingResult:
@@ -1208,8 +1279,16 @@ class SubtitleService:
         deleted_lines_count = 0
         check_cancelled()
 
+        # The engine contract has no retiming step, so a retimed job
+        # always takes the Python path, like a translated one.
+        retiming = shift_ms != 0 or (scale_factor is not None and scale_factor != 1)
         self.last_engine_used = False
-        if not do_translate and not parse_issues and source_format in WIRED_FORMATS:
+        if (
+            not do_translate
+            and not retiming
+            and not parse_issues
+            and source_format in WIRED_FORMATS
+        ):
             engine_result = self._try_engine_path(
                 file_path=file_path,
                 source_format=source_format,
@@ -1222,6 +1301,12 @@ class SubtitleService:
             )
             if engine_result is not None:
                 return engine_result
+
+        if retiming:
+            current_items = self.retime_subtitles(
+                current_items, shift_ms=shift_ms, scale=scale_factor
+            )
+            check_cancelled()
 
         if do_clean:
             if progress_callback:

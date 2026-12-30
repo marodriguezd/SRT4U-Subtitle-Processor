@@ -3,7 +3,8 @@ import os
 import sys
 import threading
 import time
-from typing import List, Optional, Tuple, TypeGuard, Union, cast
+from fractions import Fraction
+from typing import Dict, List, Optional, Tuple, TypeGuard, Union, cast
 
 from PyQt6.QtCore import QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QCloseEvent, QDesktopServices, QFont, QGuiApplication
@@ -46,6 +47,8 @@ from ..services.subtitle_service import (
     SubtitleItem,
     SubtitleService,
     ensure_local_subtitle_size,
+    fps_conversion_factor,
+    parse_scale_factor,
     read_subtitle_file,
 )
 from ..services.transcription_models import TranscriptionResult
@@ -199,6 +202,8 @@ class ProcessWorker(QThread):
         engine: str = "google",
         target_format: Optional[str] = None,
         parallel: bool = True,
+        shift_ms: int = 0,
+        scale_factor: Optional[Fraction] = None,
     ) -> None:
         super().__init__()
         self.service = service
@@ -210,6 +215,8 @@ class ProcessWorker(QThread):
         self.engine = engine
         self.target_format = target_format
         self.parallel = parallel
+        self.shift_ms = shift_ms
+        self.scale_factor = scale_factor
         self.cancel_event = threading.Event()
 
     def cancel(self) -> None:
@@ -229,6 +236,8 @@ class ProcessWorker(QThread):
                 engine=self.engine,
                 target_format=self.target_format,
                 parallel=self.parallel,
+                shift_ms=self.shift_ms,
+                scale_factor=self.scale_factor,
                 progress_callback=callback,
                 cancel_event=self.cancel_event,
             )
@@ -1667,6 +1676,90 @@ class MainWindow(QMainWindow):
         self.cb_convert_format.currentIndexChanged.connect(
             lambda _i: self._refresh_convert_chrome()
         )
+
+        retime_card = LameFrame(card_spec)
+        r_outer = QVBoxLayout(retime_card)
+        r_outer.setContentsMargins(18, 16, 18, 16)
+        r_outer.setSpacing(12)
+        self.lbl_retime_kicker = _make_kicker(t("retime.kicker"))
+        r_outer.addWidget(self.lbl_retime_kicker)
+        field_style = (
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.FIELD_LABEL_DARK};"
+        )
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(10)
+        self.lbl_retime_mode = QLabel(t("retime.mode_label"))
+        self.lbl_retime_mode.setStyleSheet(field_style)
+        mode_row.addWidget(self.lbl_retime_mode)
+        self.cb_retime_mode = LameComboBox()
+        for mode_key, mode_code in (
+            ("retime.mode_fps", "fps"),
+            ("retime.mode_shift", "shift"),
+            ("retime.mode_scale", "scale"),
+        ):
+            self.cb_retime_mode.addItem(t(mode_key), mode_code)
+        self.cb_retime_mode.setFixedWidth(340)
+        mode_row.addWidget(self.cb_retime_mode)
+        mode_row.addStretch()
+        r_outer.addLayout(mode_row)
+
+        self.retime_rows: Dict[str, QWidget] = {}
+        self.retime_fields: Dict[str, QLineEdit] = {}
+        self.retime_field_labels: Dict[str, QLabel] = {}
+        for mode_code, fields in (
+            ("shift", (("retime.shift_label", "shift_ms", "1000"),)),
+            ("scale", (("retime.scale_label", "scale", "1.0427083"),)),
+            (
+                "fps",
+                (
+                    ("retime.fps_from_label", "fps_from", "23.976"),
+                    ("retime.fps_to_label", "fps_to", "25"),
+                ),
+            ),
+        ):
+            row_widget = QWidget()
+            row_layout = QHBoxLayout(row_widget)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(10)
+            for label_key, field_name, example in fields:
+                field_label = QLabel(t(label_key))
+                field_label.setStyleSheet(field_style)
+                row_layout.addWidget(field_label)
+                field = QLineEdit()
+                field.setPlaceholderText(example)
+                field.setFixedWidth(160)
+                row_layout.addWidget(field)
+                self.retime_fields[field_name] = field
+                self.retime_field_labels[field_name] = field_label
+            row_layout.addStretch()
+            self.retime_rows[mode_code] = row_widget
+            r_outer.addWidget(row_widget)
+        self.retime_fields["fps_from"].setText("23.976")
+        self.retime_fields["fps_to"].setText("25")
+        self.cb_retime_mode.currentIndexChanged.connect(
+            lambda _i: self._sync_retime_mode()
+        )
+        self._sync_retime_mode()
+        layout.addWidget(retime_card)
+
+        retime_cta_row = QHBoxLayout()
+        retime_cta_row.setSpacing(12)
+        self.btn_run_retime = LameButton(t("retime.btn_apply"))
+        self.btn_run_retime.set_role("affirmative")
+        self.btn_run_retime.setProperty("class", "btn-lg")
+        self.btn_run_retime.setFixedHeight(44)
+        self.btn_run_retime.setIcon(
+            Icons.get_icon(
+                "clock", normal_color="#C4EEB2", active_color="#C4EEB2", size=15
+            )
+        )
+        self.btn_run_retime.setIconSize(QSize(15, 15))
+        self.btn_run_retime.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_run_retime.setEnabled(False)
+        self.btn_run_retime.clicked.connect(self._run_retiming)
+        retime_cta_row.addWidget(self.btn_run_retime)
+        retime_cta_row.addStretch()
+        layout.addLayout(retime_cta_row)
 
         layout.addStretch()
         page_layout.addWidget(container)
@@ -3382,6 +3475,7 @@ class MainWindow(QMainWindow):
             if zone.current_subtitle_path != subtitle_path:
                 zone.show_file(subtitle_path, video_path or None)
         self.btn_fast_clean.setEnabled(True)
+        self.btn_run_retime.setEnabled(True)
         self.lbl_clean_cta_hint.hide()
         self.btn_run_convert.setEnabled(True)
         self._refresh_convert_chrome()
@@ -3810,6 +3904,64 @@ class MainWindow(QMainWindow):
             service=self.subtitle_service,
             file_path=self.current_subtitle_path,
             do_clean=True,
+        )
+        self.worker.step_updated.connect(self._on_worker_step)
+        self.worker.completed.connect(self._on_processing_completed)
+        self.worker.failed.connect(self._on_processing_failed)
+        self.worker.cancelled.connect(self._on_processing_cancelled)
+        self.start_process_time = time.time()
+        self.worker.start()
+
+    def _sync_retime_mode(self) -> None:
+        mode = str(self.cb_retime_mode.currentData() or "fps")
+        for code, row in self.retime_rows.items():
+            row.setVisible(code == mode)
+
+    def _run_retiming(self) -> None:
+        if self._heavy_worker_running():
+            return
+        if not self.current_subtitle_path or not os.path.exists(
+            self.current_subtitle_path
+        ):
+            ThemedMessageBox.warning(
+                self, t("alert.file_req_title"), t("alert.file_req_desc")
+            )
+            return
+        mode = str(self.cb_retime_mode.currentData() or "fps")
+        shift_ms = 0
+        scale_factor: Optional[Fraction] = None
+        try:
+            if mode == "shift":
+                shift_ms = int(self.retime_fields["shift_ms"].text().strip())
+            elif mode == "scale":
+                scale_factor = parse_scale_factor(self.retime_fields["scale"].text())
+            else:
+                scale_factor = fps_conversion_factor(
+                    self.retime_fields["fps_from"].text(),
+                    self.retime_fields["fps_to"].text(),
+                )
+        except ValueError:
+            ThemedMessageBox.warning(
+                self, t("retime.invalid_title"), t("retime.invalid_desc")
+            )
+            return
+        if shift_ms == 0 and (scale_factor is None or scale_factor == 1):
+            ThemedMessageBox.warning(
+                self, t("retime.invalid_title"), t("retime.invalid_desc")
+            )
+            return
+
+        # Same feedback as the other heavy flows: modal, steps, cancel.
+        self.modal = ProgressModal(self)
+        self.modal.cancelled.connect(self._cancel_worker)
+        self.modal.show()
+
+        self.worker = ProcessWorker(
+            service=self.subtitle_service,
+            file_path=self.current_subtitle_path,
+            do_clean=False,
+            shift_ms=shift_ms,
+            scale_factor=scale_factor,
         )
         self.worker.step_updated.connect(self._on_worker_step)
         self.worker.completed.connect(self._on_processing_completed)
@@ -5082,6 +5234,20 @@ class MainWindow(QMainWindow):
             ):
                 desc_widget.setText(t(desc_key))
             self.btn_run_convert.setText(t("convert.btn_convert"))
+            self.lbl_retime_kicker.setText(t("retime.kicker").upper())
+            self.lbl_retime_mode.setText(t("retime.mode_label"))
+            for idx, mode_key in enumerate(
+                ("retime.mode_fps", "retime.mode_shift", "retime.mode_scale")
+            ):
+                self.cb_retime_mode.setItemText(idx, t(mode_key))
+            for field_name, label_key in (
+                ("shift_ms", "retime.shift_label"),
+                ("scale", "retime.scale_label"),
+                ("fps_from", "retime.fps_from_label"),
+                ("fps_to", "retime.fps_to_label"),
+            ):
+                self.retime_field_labels[field_name].setText(t(label_key))
+            self.btn_run_retime.setText(t("retime.btn_apply"))
             self._refresh_convert_chrome()
             self.convert_drop_zone.retranslate()
 

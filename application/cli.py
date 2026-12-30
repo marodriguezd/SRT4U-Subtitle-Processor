@@ -6,6 +6,7 @@ import io
 import ipaddress
 import json
 import sys
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, cast
 
@@ -13,7 +14,11 @@ from .services.atomic_write import atomic_write_text
 from .services.history_store import record_result_safely, record_safely
 from .services.subtitle_analytics import SubtitleAnalytics
 from .services.subtitle_qa import QAReport
-from .services.subtitle_service import SubtitleService
+from .services.subtitle_service import (
+    SubtitleService,
+    fps_conversion_factor,
+    parse_scale_factor,
+)
 from .services.translation_providers import ProviderRegistry
 from .version import APP_VERSION
 
@@ -31,6 +36,10 @@ PIPELINE_OPTIONS = {
     "target_format",
     "convert_to",
     "parallel",
+    "shift_ms",
+    "scale",
+    "fps_from",
+    "fps_to",
 }
 
 
@@ -106,6 +115,27 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=None,
         help="disable parallel translation",
+    )
+    process.add_argument(
+        "--shift-ms",
+        type=int,
+        default=None,
+        help="shift every cue by this many milliseconds (may be negative)",
+    )
+    process.add_argument(
+        "--scale",
+        default=None,
+        help="scale every timestamp by this exact decimal factor (e.g. 1.0427083)",
+    )
+    process.add_argument(
+        "--fps-from",
+        default=None,
+        help="source framerate of a framerate conversion (exact decimal, e.g. 23.976)",
+    )
+    process.add_argument(
+        "--fps-to",
+        default=None,
+        help="target framerate of a framerate conversion (exact decimal, e.g. 25)",
     )
     process.add_argument(
         "--stats",
@@ -456,6 +486,10 @@ def _resolve_options(
         "target_language": args.target_language,
         "engine": args.engine,
         "target_format": args.target_format,
+        "shift_ms": args.shift_ms,
+        "scale": args.scale,
+        "fps_from": args.fps_from,
+        "fps_to": args.fps_to,
     }
     for key, value in cli_options.items():
         if value is not None:
@@ -486,7 +520,43 @@ def _resolve_options(
         options["target_language"], str
     ):
         parser.error("'target_language' must be a language code")
+    shift_ms = options.get("shift_ms", 0)
+    if isinstance(shift_ms, bool) or not isinstance(shift_ms, int):
+        parser.error("'shift_ms' must be an integer number of milliseconds")
+    options["shift_ms"] = shift_ms
+    options["scale_factor"] = _resolve_scale_factor(options, parser)
     return options
+
+
+def _decimal_text(value: Any, key: str) -> str:
+    """Render a CLI/preset decimal (string or JSON number) as exact text."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError(f"'{key}' must be a decimal number")
+    return str(value)
+
+
+def _resolve_scale_factor(
+    options: Dict[str, Any], parser: argparse.ArgumentParser
+) -> Optional[Fraction]:
+    """Resolve the retiming scale from 'scale' or the fps pair, never both."""
+    scale = options.get("scale")
+    fps_from = options.get("fps_from")
+    fps_to = options.get("fps_to")
+    if scale is not None and (fps_from is not None or fps_to is not None):
+        parser.error("use either 'scale' or the 'fps_from'/'fps_to' pair, not both")
+    if (fps_from is None) != (fps_to is None):
+        parser.error("'fps_from' and 'fps_to' must be given together")
+    try:
+        if scale is not None:
+            return parse_scale_factor(_decimal_text(scale, "scale"))
+        if fps_from is not None:
+            return fps_conversion_factor(
+                _decimal_text(fps_from, "fps_from"),
+                _decimal_text(fps_to, "fps_to"),
+            )
+    except ValueError as exc:
+        parser.error(str(exc))
+    return None
 
 
 def _paths_refer_to_same_file(first: Path, second: Path) -> bool:
@@ -634,6 +704,8 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 engine=options["engine"],
                 target_format=selected_format,
                 parallel=options["parallel"],
+                shift_ms=options["shift_ms"],
+                scale_factor=options["scale_factor"],
             )
             destination.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_text(str(destination), result.output_content, encoding="utf-8")
