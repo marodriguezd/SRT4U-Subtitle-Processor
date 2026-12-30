@@ -532,6 +532,7 @@ class DropZone(QFrame):
             self._full_name = t("dropzone.title")
             self.title_label.setText(self._full_name)
             self.formats_label.setText(t("dropzone.formats"))
+            self.formats_label.setMinimumWidth(self.formats_label.sizeHint().width())
             self.formats_row_widget.show()
             self.meta_label.hide()
             self.sub_label.hide()
