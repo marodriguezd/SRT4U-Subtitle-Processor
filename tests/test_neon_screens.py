@@ -557,3 +557,55 @@ def test_clean_cta_hint_fits_one_line(qtbot) -> None:
     hint = window.lbl_clean_cta_hint
     # One wrapped line at the allocated width (the row itself is 44 tall).
     assert hint.heightForWidth(hint.width()) <= 22
+
+
+def test_notes_keep_their_typefaces_after_retranslate(qtbot) -> None:
+    from PyQt6.QtGui import QFont
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.retranslate_ui()
+    assert "JetBrains" not in window.lbl_pipeline_cta_note.styleSheet()
+    assert "JetBrains" not in window.lbl_home_output_note.styleSheet()
+    assert window.lbl_clean_output_note.font().styleHint() == QFont.StyleHint.Monospace
+    assert (
+        window.lbl_convert_output_note.font().styleHint() == QFont.StyleHint.Monospace
+    )
+
+
+def test_history_error_pill_has_no_dot(qtbot, tmp_path, monkeypatch) -> None:
+    from application.services.history_store import HistoryStore
+    from application.ui.lame import LamePill
+
+    monkeypatch.setenv("SRT4U_HISTORY_DB", str(tmp_path / "gui2.db"))
+    with HistoryStore(str(tmp_path / "gui2.db")) as store:
+        store.record_run(
+            "process",
+            file_path="bad.srt",
+            requested_provider="google",
+            success=False,
+            error_type="network",
+        )
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._refresh_history()
+    holder = window.history_table.cellWidget(0, 5)
+    pills = holder.findChildren(LamePill)
+    assert len(pills) == 1
+    assert pills[0]._dot is False
+    assert pills[0]._kind == "err"
+
+
+def test_convert_active_cell_surface_follows_the_theme(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._set_theme_mode("light")
+    window.retranslate_ui()
+    ext, _desc = window.convert_matrix_cards[1]
+    assert "#153827" in ext.styleSheet()
+    from application.ui.lame import LameSpec
+
+    spec = window.convert_matrix_frames[1]._spec_fn(False)
+    assert isinstance(spec, LameSpec)
+    assert spec.fill == "#D7ECDF"
+    window._set_theme_mode("dark")

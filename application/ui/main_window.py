@@ -999,7 +999,9 @@ class MainWindow(QMainWindow):
         for note_attr in ("lbl_home_output_note", "lbl_pipeline_cta_note"):
             note = getattr(self, note_attr, None)
             if note is not None:
-                note.setStyleSheet(f"font-size: 12px; color: {hint_text};")
+                sheet = f"font-size: 12px; color: {hint_text};"
+                note.setStyleSheet(sheet)
+                note.setProperty("_theme_source_style", sheet)
         for note_attr in ("lbl_convert_output_note", "lbl_clean_output_note"):
             note = getattr(self, note_attr, None)
             if note is not None:
@@ -1009,7 +1011,9 @@ class MainWindow(QMainWindow):
                 mono.setStyleHint(QFont.StyleHint.Monospace)
                 mono.setPixelSize(12)
                 note.setFont(mono)
-                note.setStyleSheet(f"font-size: 11.5px; color: {hint_text};")
+                sheet = f"font-size: 11.5px; color: {hint_text};"
+                note.setStyleSheet(sheet)
+                note.setProperty("_theme_source_style", sheet)
         if hasattr(self, "lbl_engine_dot"):
             dot_color = "#85D7AE" if self.dark_mode else "#146655"
             self.lbl_engine_dot.setStyleSheet(
@@ -1479,7 +1483,10 @@ class MainWindow(QMainWindow):
             f"font-size: 12px; color: {Styles.TEXT_FAINT};"
         )
         self.lbl_clean_cta_hint.setWordWrap(True)
-        self.lbl_clean_cta_hint.setMinimumWidth(385)
+        self.lbl_clean_cta_hint.setMinimumWidth(
+            self.lbl_clean_cta_hint.fontMetrics().horizontalAdvance(t("clean.cta_hint"))
+            + 24
+        )
         clean_cta_row.addWidget(self.lbl_clean_cta_hint)
         clean_cta_row.addStretch()
         self.lbl_clean_output_note = QLabel(t("clean.output_note"))
@@ -2321,8 +2328,7 @@ class MainWindow(QMainWindow):
         pipeline_cta_row.addStretch()
         self.lbl_pipeline_cta_note = QLabel(t("pipeline.cta_note"))
         self.lbl_pipeline_cta_note.setStyleSheet(
-            "font-family: 'JetBrains Mono'; font-size: 11.5px;"
-            f" color: {Styles.TEXT_FAINT};"
+            f"font-size: 12px; color: {Styles.TEXT_FAINT};"
         )
         pipeline_cta_row.addWidget(self.lbl_pipeline_cta_note)
         layout.addLayout(pipeline_cta_row)
@@ -3366,7 +3372,13 @@ class MainWindow(QMainWindow):
         ):
             check_widget.setVisible(code == target)
             if code == target:
-                frame.set_spec_fn(lambda d: button_spec("affirmative", d, "normal"))
+                frame.set_spec_fn(
+                    lambda d: (
+                        button_spec("affirmative", d, "normal")
+                        if d
+                        else LameSpec(16, 3.7, "#D7ECDF", ("#B9D2C2",) * 3)
+                    )
+                )
                 ext_css = (
                     "font-family: 'JetBrains Mono', 'Consolas', monospace;"
                     " font-size: 12px; font-weight: 700;"
@@ -4991,6 +5003,12 @@ class MainWindow(QMainWindow):
                 title_label.setText(t(title_key))
                 desc_label.setText(t(desc_key))
             self.lbl_clean_cta_hint.setText(t("clean.cta_hint"))
+            self.lbl_clean_cta_hint.setMinimumWidth(
+                self.lbl_clean_cta_hint.fontMetrics().horizontalAdvance(
+                    t("clean.cta_hint")
+                )
+                + 24
+            )
             self.lbl_clean_output_note.setText(t("clean.output_note"))
             self.clean_drop_zone.retranslate()
 
