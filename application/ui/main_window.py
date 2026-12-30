@@ -720,6 +720,7 @@ class MainWindow(QMainWindow):
         self.btn_sidebar_lang.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_sidebar_lang.setProperty("class", "btn-30")
         self.btn_sidebar_lang.setFixedHeight(32)
+        self.btn_sidebar_lang.setMinimumWidth(76)
         self.btn_sidebar_lang.set_role("container")
         lang_row = QHBoxLayout(self.btn_sidebar_lang)
         lang_row.setContentsMargins(10, 0, 10, 0)
