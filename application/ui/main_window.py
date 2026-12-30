@@ -996,6 +996,20 @@ class MainWindow(QMainWindow):
                 )
             )
         hint_text = "#8C9E97" if self.dark_mode else "#53655E"
+        clean_hint = getattr(self, "lbl_clean_cta_hint", None)
+        if clean_hint is not None:
+            sheet = f"font-size: 12px; color: {hint_text};"
+            clean_hint.setStyleSheet(sheet)
+            clean_hint.setProperty("_theme_source_style", sheet)
+        band_icon = getattr(self, "batch_hint_icon", None)
+        if band_icon is not None:
+            band_icon.setPixmap(
+                Icons.get_pixmap(
+                    "upload",
+                    color="#85D7AE" if self.dark_mode else "#146655",
+                    size=15,
+                )
+            )
         for note_attr in ("lbl_home_output_note", "lbl_pipeline_cta_note"):
             note = getattr(self, note_attr, None)
             if note is not None:
@@ -2738,6 +2752,7 @@ class MainWindow(QMainWindow):
         hint_layout.setSpacing(10)
         hint_icon = QLabel()
         hint_icon.setPixmap(Icons.get_pixmap("upload", color=Styles.ACCENT, size=15))
+        self.batch_hint_icon = hint_icon
         hint_layout.addWidget(hint_icon)
         self.lbl_batch_empty_hint = QLabel(t("batch.empty_hint_drag"))
         self.lbl_batch_empty_hint.setStyleSheet(
