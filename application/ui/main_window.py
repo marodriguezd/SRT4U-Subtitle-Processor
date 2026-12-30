@@ -32,6 +32,13 @@ from PyQt6.QtWidgets import (
 from ..logging_setup import get_logger
 from ..platform_utils import open_path, reveal_path
 from ..services.config_service import ConfigService
+from ..services.embedded_subtitle_service import (
+    EmbeddedProbe,
+    EmbeddedSubtitleError,
+    EmbeddedSubtitleService,
+    EmbeddedTrack,
+    ExtractionResult,
+)
 from ..services.i18n_service import get_i18n, t
 from ..services.media_pipeline import (
     MediaPipeline,
@@ -318,6 +325,38 @@ class FormatConversionWorker(QThread):
             self.failed.emit(exc)
 
 
+class EmbeddedExtractWorker(QThread):
+    """Embedded-track extraction off the UI thread (same shape as A1 workers)."""
+
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
+
+    def __init__(
+        self,
+        service: EmbeddedSubtitleService,
+        file_path: str,
+        track: Optional[EmbeddedTrack],
+        output_format: Optional[str],
+    ) -> None:
+        super().__init__()
+        self.service = service
+        self.file_path = file_path
+        self.track = track
+        self.output_format = output_format
+
+    def run(self) -> None:
+        try:
+            result = self.service.extract(
+                self.file_path,
+                track=self.track,
+                output_format=self.output_format,
+            )
+            self.completed.emit(result)
+        except Exception as exc:
+            logger.exception("Embedded extraction failed")
+            self.failed.emit(exc)
+
+
 class TranscribeWorker(QThread):
     """Whisper transcription off the UI thread with graceful cancellation."""
 
@@ -538,6 +577,9 @@ class MainWindow(QMainWindow):
         self.current_media_path: Optional[str] = None
         self.transcribe_cancelled = False
         self.pipeline_input_path: Optional[str] = None
+        self.extract_media_path: Optional[str] = None
+        self.extract_probe: Optional[EmbeddedProbe] = None
+        self.embedded_service = EmbeddedSubtitleService()
         self.pipeline_video_output: Optional[str] = None
         self.pipeline_cancelled = False
         self.last_result: Optional[ProcessingResult] = None
@@ -1760,6 +1802,113 @@ class MainWindow(QMainWindow):
         retime_cta_row.addWidget(self.btn_run_retime)
         retime_cta_row.addStretch()
         layout.addLayout(retime_cta_row)
+
+        extract_card = LameFrame(card_spec)
+        e_outer = QVBoxLayout(extract_card)
+        e_outer.setContentsMargins(18, 16, 18, 16)
+        e_outer.setSpacing(12)
+        self.lbl_extract_kicker = _make_kicker(t("extract.kicker"))
+        e_outer.addWidget(self.lbl_extract_kicker)
+
+        file_row = QHBoxLayout()
+        file_row.setSpacing(12)
+        extract_file_texts = QVBoxLayout()
+        extract_file_texts.setSpacing(2)
+        self.lbl_extract_file = QLabel(t("extract.no_file"))
+        self.lbl_extract_file.setStyleSheet(
+            f"font-size: 13.5px; font-weight: 600; color: {Styles.TEXT};"
+        )
+        self.lbl_extract_file_meta = QLabel("")
+        self.lbl_extract_file_meta.setStyleSheet(
+            "font-family: 'JetBrains Mono'; font-size: 11.5px;"
+            f" color: {Styles.TEXT_MUTED};"
+        )
+        extract_file_texts.addWidget(self.lbl_extract_file)
+        extract_file_texts.addWidget(self.lbl_extract_file_meta)
+        file_row.addLayout(extract_file_texts, stretch=1)
+        self.btn_choose_extract = LameButton(t("extract.btn_choose"))
+        self.btn_choose_extract.set_role("neutral")
+        self.btn_choose_extract.setProperty("class", "btn-sm")
+        self.btn_choose_extract.setFixedHeight(34)
+        self.btn_choose_extract.setIcon(
+            Icons.get_icon(
+                "folder",
+                normal_color=Styles.TEXT_SUBTLE,
+                active_color=Styles.TEXT_SUBTLE,
+                size=14,
+            )
+        )
+        self.btn_choose_extract.clicked.connect(self._choose_extract_file)
+        file_row.addWidget(self.btn_choose_extract)
+        e_outer.addLayout(file_row)
+
+        track_row = QHBoxLayout()
+        track_row.setSpacing(12)
+        self.lbl_extract_track = QLabel(t("extract.track_label"))
+        self.lbl_extract_track.setStyleSheet(field_style)
+        track_row.addWidget(self.lbl_extract_track)
+        self.cb_extract_track = LameComboBox()
+        self.cb_extract_track.setFixedWidth(340)
+        self.cb_extract_track.setEnabled(False)
+        track_row.addWidget(self.cb_extract_track)
+        track_row.addStretch()
+        e_outer.addLayout(track_row)
+
+        format_row = QHBoxLayout()
+        format_row.setSpacing(12)
+        self.lbl_extract_format = QLabel(t("extract.format_label"))
+        self.lbl_extract_format.setStyleSheet(field_style)
+        format_row.addWidget(self.lbl_extract_format)
+        self.cb_extract_format = LameComboBox()
+        self.cb_extract_format.addItem(t("extract.fmt_native"), "")
+        for fmt_key, fmt_code in (
+            ("convert.fmt_srt", "srt"),
+            ("convert.fmt_vtt", "vtt"),
+            ("convert.fmt_ass", "ass"),
+            ("convert.fmt_txt", "txt"),
+        ):
+            self.cb_extract_format.addItem(t(fmt_key), fmt_code)
+        self.cb_extract_format.setFixedWidth(340)
+        format_row.addWidget(self.cb_extract_format)
+        format_row.addStretch()
+        e_outer.addLayout(format_row)
+
+        self.lbl_extract_image_note = QLabel("")
+        self.lbl_extract_image_note.setStyleSheet(
+            f"font-size: 11.5px; color: {Styles.TEXT_MUTED};"
+        )
+        self.lbl_extract_image_note.setWordWrap(True)
+        self.lbl_extract_image_note.hide()
+        e_outer.addWidget(self.lbl_extract_image_note)
+        layout.addWidget(extract_card)
+
+        extract_cta_row = QHBoxLayout()
+        extract_cta_row.setSpacing(12)
+        self.btn_run_extract = LameButton(t("extract.btn_extract"))
+        self.btn_run_extract.set_role("affirmative")
+        self.btn_run_extract.setProperty("class", "btn-lg")
+        self.btn_run_extract.setFixedHeight(44)
+        self.btn_run_extract.setIcon(
+            Icons.get_icon(
+                "convert",
+                normal_color="#C4EEB2",
+                active_color="#C4EEB2",
+                size=15,
+            )
+        )
+        self.btn_run_extract.setIconSize(QSize(15, 15))
+        self.btn_run_extract.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_run_extract.setEnabled(False)
+        self.btn_run_extract.clicked.connect(self._run_extract)
+        extract_cta_row.addWidget(self.btn_run_extract)
+        extract_cta_row.addStretch()
+        self.lbl_extract_output_note = QLabel("")
+        self.lbl_extract_output_note.setStyleSheet(
+            "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+            f" font-size: 11.5px; color: {Styles.TEXT_MUTED};"
+        )
+        extract_cta_row.addWidget(self.lbl_extract_output_note)
+        layout.addLayout(extract_cta_row)
 
         layout.addStretch()
         page_layout.addWidget(container)
@@ -3986,13 +4135,13 @@ class MainWindow(QMainWindow):
         base, _ = os.path.splitext(self.current_subtitle_path)
         out_path = f"{base}_processed.{tgt_fmt}"
 
-        self._io_worker: Union[FormatConversionWorker, SubtitleLoadWorker] = (
-            FormatConversionWorker(
-                service=self.subtitle_service,
-                file_path=self.current_subtitle_path,
-                target_format=tgt_fmt,
-                out_path=out_path,
-            )
+        self._io_worker: Union[
+            FormatConversionWorker, SubtitleLoadWorker, EmbeddedExtractWorker
+        ] = FormatConversionWorker(
+            service=self.subtitle_service,
+            file_path=self.current_subtitle_path,
+            target_format=tgt_fmt,
+            out_path=out_path,
         )
         self._io_worker.completed.connect(self._on_conversion_completed)
         self._io_worker.failed.connect(self._on_conversion_failed)
@@ -4018,6 +4167,125 @@ class MainWindow(QMainWindow):
             t("alert.conv_error_title"),
             t("alert.conv_error_desc", err="conversion error"),
         )
+
+    def _extract_media_filter(self) -> str:
+        from ..services.transcription_service import VIDEO_EXTENSIONS
+
+        patterns = " ".join(f"*{ext}" for ext in sorted(VIDEO_EXTENSIONS))
+        return (
+            f"{t('extract.media_filter', patterns=patterns)};;{t('dialog.all_files')}"
+        )
+
+    def _choose_extract_file(self) -> None:
+        path = ask_open_file(
+            self, t("extract.choose_title"), self._extract_media_filter()
+        )
+        if not path:
+            return
+        self.extract_media_path = path
+        self.lbl_extract_file.setText(os.path.basename(path))
+        ext = os.path.splitext(path)[1].lstrip(".").upper()
+        size_mb = os.path.getsize(path) / (1024 * 1024)
+        self.lbl_extract_file_meta.setText(f"{ext} · {size_mb:.1f} MB")
+        self._probe_extract_file()
+
+    def _probe_extract_file(self) -> None:
+        self.extract_probe = None
+        self.cb_extract_track.clear()
+        self.cb_extract_track.setEnabled(False)
+        self.btn_run_extract.setEnabled(False)
+        self.lbl_extract_image_note.hide()
+        self.lbl_extract_output_note.setText("")
+        if not self.extract_media_path:
+            return
+        try:
+            probe = self.embedded_service.probe_tracks(self.extract_media_path)
+        except EmbeddedSubtitleError as exc:
+            ThemedMessageBox.warning(
+                self, t("extract.error_title"), self._extract_error_text(exc)
+            )
+            return
+        self.extract_probe = probe
+        if not probe.tracks:
+            ThemedMessageBox.warning(
+                self, t("extract.no_tracks_title"), t("extract.no_tracks_desc")
+            )
+            return
+        for track in probe.text_tracks:
+            self.cb_extract_track.addItem(track.describe(), track.stream_index)
+        default = probe.default_text_track()
+        if default is not None:
+            index = self.cb_extract_track.findData(default.stream_index)
+            if index >= 0:
+                self.cb_extract_track.setCurrentIndex(index)
+        self.cb_extract_track.setEnabled(len(probe.text_tracks) > 1)
+        self.btn_run_extract.setEnabled(bool(probe.text_tracks))
+        if probe.image_tracks:
+            names = ", ".join(track.describe() for track in probe.image_tracks)
+            self.lbl_extract_image_note.setText(t("extract.image_note", tracks=names))
+            self.lbl_extract_image_note.show()
+        if not probe.text_tracks:
+            ThemedMessageBox.warning(
+                self, t("extract.no_tracks_title"), t("extract.image_only_desc")
+            )
+
+    def _run_extract(self) -> None:
+        if self._heavy_worker_running():
+            return
+        if not self.extract_media_path or self.extract_probe is None:
+            ThemedMessageBox.warning(
+                self, t("alert.file_req_title"), t("extract.file_req_desc")
+            )
+            return
+        track: Optional[EmbeddedTrack] = None
+        stream_index = self.cb_extract_track.currentData()
+        if stream_index is not None:
+            for candidate in self.extract_probe.text_tracks:
+                if candidate.stream_index == stream_index:
+                    track = candidate
+                    break
+        output_format = str(self.cb_extract_format.currentData() or "") or None
+        self._io_worker = EmbeddedExtractWorker(
+            self.embedded_service,
+            self.extract_media_path,
+            track,
+            output_format,
+        )
+        self._io_worker.completed.connect(self._on_extract_completed)
+        self._io_worker.failed.connect(self._on_extract_failed)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._io_worker.start()
+
+    def _on_extract_completed(self, result: ExtractionResult) -> None:
+        QApplication.restoreOverrideCursor()
+        self.saved_output_path = result.output_path
+        self.lbl_extract_output_note.setText(
+            t("extract.output_note", name=os.path.basename(result.output_path))
+        )
+        ThemedMessageBox.information(
+            self,
+            t("extract.success_title"),
+            t("extract.success_desc", path=result.output_path),
+        )
+
+    def _on_extract_failed(self, exc: Exception) -> None:
+        QApplication.restoreOverrideCursor()
+        ThemedMessageBox.critical(
+            self,
+            t("extract.error_title"),
+            self._extract_error_text(exc),
+        )
+
+    @staticmethod
+    def _extract_error_text(exc: Exception) -> str:
+        if isinstance(exc, EmbeddedSubtitleError):
+            if exc.error_type == "ffmpeg_unavailable":
+                return t("extract.no_ffmpeg_desc")
+            if exc.error_type == "no_subtitle_tracks":
+                return t("extract.no_tracks_desc")
+            if exc.error_type == "no_text_tracks":
+                return t("extract.image_only_desc")
+        return t("extract.error_desc")
 
     def _show_file_too_large(self, exc: SubtitleFileTooLargeError) -> None:
         ThemedMessageBox.critical(
@@ -5248,6 +5516,24 @@ class MainWindow(QMainWindow):
             ):
                 self.retime_field_labels[field_name].setText(t(label_key))
             self.btn_run_retime.setText(t("retime.btn_apply"))
+            self.lbl_extract_kicker.setText(t("extract.kicker").upper())
+            if not getattr(self, "extract_media_path", None):
+                self.lbl_extract_file.setText(t("extract.no_file"))
+            self.btn_choose_extract.setText(t("extract.btn_choose"))
+            self.lbl_extract_track.setText(t("extract.track_label"))
+            self.lbl_extract_format.setText(t("extract.format_label"))
+            self.cb_extract_format.setItemText(0, t("extract.fmt_native"))
+            for idx, fmt_key in enumerate(
+                (
+                    "convert.fmt_srt",
+                    "convert.fmt_vtt",
+                    "convert.fmt_ass",
+                    "convert.fmt_txt",
+                ),
+                start=1,
+            ):
+                self.cb_extract_format.setItemText(idx, t(fmt_key))
+            self.btn_run_extract.setText(t("extract.btn_extract"))
             self._refresh_convert_chrome()
             self.convert_drop_zone.retranslate()
 

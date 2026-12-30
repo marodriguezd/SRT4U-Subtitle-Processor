@@ -35,8 +35,8 @@ GPL-3.0-only (`LICENSE`); public description: `ABOUT.md`.
 | Benchmark analysis layer | `analysis/` · `notebooks/` |
 
 Layout: `main.py` is the desktop entry point; `application/cli.py` is the
-`srt4u` CLI (8 subcommands: `process`, `analyze`, `qa`, `benchmark`,
-`history`, `transcribe`, `pipeline`, `serve`); `application/api/` is the
+`srt4u` CLI (9 subcommands: `process`, `analyze`, `qa`, `benchmark`,
+`history`, `transcribe`, `extract`, `pipeline`, `serve`); `application/api/` is the
 optional FastAPI layer (`app.py:create_app()`, `API_PREFIX = "/api/v1"`,
 13 OpenAPI paths); `application/services/` is the domain core;
 `application/ui/` is the PyQt6 front-end (no business logic); `tests/` is
@@ -173,7 +173,7 @@ without it, the Python implementation computes the same results
   `tests/test_coherence.py::test_api_contract_declares_parse_issues_in_openapi`
   and `tests/test_coherence.py::test_api_contract_documents_job_result_shape`.
 - History operation names are one set everywhere — `process`, `analyze`,
-  `qa`, `benchmark`, `transcription`, `pipeline`. Enforcement:
+  `qa`, `benchmark`, `transcription`, `pipeline`, `extraction`. Enforcement:
   `tests/test_coherence.py::test_history_operations_coherent_cli_api`.
 - The banned colloquial Spanish burn-in term never appears in
   `application/`; the product term is "burn-in". Enforcement:

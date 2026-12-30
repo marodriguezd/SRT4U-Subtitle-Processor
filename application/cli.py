@@ -243,7 +243,15 @@ def _build_parser() -> argparse.ArgumentParser:
     history.add_argument(
         "--operation",
         default=None,
-        choices=("process", "analyze", "qa", "benchmark", "transcription", "pipeline"),
+        choices=(
+            "process",
+            "analyze",
+            "qa",
+            "benchmark",
+            "transcription",
+            "pipeline",
+            "extraction",
+        ),
         help="filter by operation type",
     )
     history.add_argument(
@@ -314,6 +322,50 @@ def _build_parser() -> argparse.ArgumentParser:
         "--stats-json",
         action="store_true",
         help="emit transcription metrics as JSON",
+    )
+
+    extract = subparsers.add_parser(
+        "extract",
+        help="extract a text subtitle track embedded in a video file",
+    )
+    extract.add_argument("input", help="video file with embedded subtitle tracks")
+    extract.add_argument(
+        "--list",
+        action="store_true",
+        help="only list the embedded subtitle tracks (image tracks are named, not extracted)",
+    )
+    extract.add_argument(
+        "--track",
+        type=int,
+        default=None,
+        help="track number from --list (default: the container's default text track)",
+    )
+    extract.add_argument(
+        "-o",
+        "--output",
+        help="output subtitle file (default: *_extracted.<format>)",
+    )
+    extract.add_argument(
+        "--format",
+        dest="target_format",
+        default=None,
+        choices=("srt", "vtt", "ass", "txt"),
+        help="output format (default: the track's native format, without loss)",
+    )
+    extract.add_argument(
+        "--db",
+        default=None,
+        help="path to history database (default: user history database)",
+    )
+    extract.add_argument(
+        "--no-history",
+        action="store_true",
+        help="do not record this run in local history",
+    )
+    extract.add_argument(
+        "--stats-json",
+        action="store_true",
+        help="emit the extraction result as JSON",
     )
 
     pipeline = subparsers.add_parser(
@@ -1211,6 +1263,147 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
     return 0
 
 
+def _extract_cue_count(output_path: str) -> Optional[int]:
+    """Best-effort cue count of an extracted file, for history and JSON."""
+    try:
+        from .services.subtitle_service import read_subtitle_file
+
+        service = SubtitleService()
+        content = read_subtitle_file(output_path)
+        items = service.parse_subtitles(
+            content, service.detect_format(content, output_path)
+        )
+        return len(items)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _run_extract(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    from .services.embedded_subtitle_service import (
+        EmbeddedSubtitleError,
+        EmbeddedSubtitleService,
+    )
+
+    source = Path(args.input).expanduser()
+    service = EmbeddedSubtitleService()
+    try:
+        probe = service.probe_tracks(str(source))
+    except EmbeddedSubtitleError as exc:
+        print(
+            f"ERROR: could not inspect the file ({exc.error_type}): {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.list:
+        if args.stats_json:
+            payload = {
+                "input": str(source),
+                "tracks": [
+                    {
+                        "number": number,
+                        "stream_index": track.stream_index,
+                        "codec": track.codec,
+                        "kind": track.kind,
+                        "language": track.language,
+                        "title": track.title,
+                        "is_default": track.is_default,
+                        "is_forced": track.is_forced,
+                        "native_format": track.native_format,
+                    }
+                    for number, track in enumerate(probe.tracks)
+                ],
+            }
+            print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+        elif not probe.tracks:
+            print("no embedded subtitle tracks", file=sys.stderr)
+        else:
+            print(f"subtitle tracks in {source}:")
+            for number, track in enumerate(probe.tracks):
+                if track.kind == "text":
+                    detail = f"text, native format .{track.native_format}"
+                elif track.kind == "image":
+                    detail = "image (requires OCR; not extracted)"
+                else:
+                    detail = "unsupported (not extracted)"
+                print(
+                    f"  [{number}] stream {track.stream_index} · "
+                    f"{track.describe()} — {detail}"
+                )
+        return 0 if probe.tracks else 2
+
+    chosen = None
+    if args.track is not None:
+        if not 0 <= args.track < len(probe.tracks):
+            print(
+                f"ERROR: track {args.track} does not exist "
+                f"({len(probe.tracks)} subtitle tracks; see --list)",
+                file=sys.stderr,
+            )
+            return 2
+        chosen = probe.tracks[args.track]
+    try:
+        result = service.extract(
+            str(source),
+            track=chosen,
+            output_path=args.output,
+            output_format=args.target_format,
+        )
+    except EmbeddedSubtitleError as exc:
+        print(
+            f"ERROR: could not extract ({exc.error_type}): {exc}",
+            file=sys.stderr,
+        )
+        if not args.no_history:
+            record_safely(
+                "extraction",
+                args.db,
+                file_path=str(source),
+                file_format=args.target_format,
+                provider="ffmpeg",
+                requested_provider="ffmpeg",
+                success=0,
+                error_type=exc.error_type,
+            )
+        return 2
+    cue_count = _extract_cue_count(result.output_path)
+    mode = "stream copy" if result.lossless else "converted"
+    print(
+        f"OK {source} -> {result.output_path} "
+        f"(track: {result.track.describe()}, {mode}, {cue_count} cues)"
+    )
+    if chosen is None and len(probe.text_tracks) > 1:
+        print(
+            "NOTE: several text tracks; the container default was extracted "
+            "— use --list and --track to choose another",
+            file=sys.stderr,
+        )
+    if result.image_tracks:
+        names = ", ".join(track.describe() for track in result.image_tracks)
+        print(
+            f"NOTE: image-based tracks were not extracted (they require OCR): {names}",
+            file=sys.stderr,
+        )
+    if args.stats_json:
+        stats_payload = result.to_dict()
+        stats_payload["cue_count"] = cue_count
+        print(json.dumps(stats_payload, ensure_ascii=False, sort_keys=True))
+    if not args.no_history:
+        record_safely(
+            "extraction",
+            args.db,
+            file_path=str(source),
+            file_format=result.output_format,
+            source_language=result.track.language,
+            provider="ffmpeg",
+            requested_provider="ffmpeg",
+            number_of_cues=cue_count,
+            duration_ms=result.duration_ms,
+            success=1,
+        )
+    return 0
+
+
 def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     from .services.media_pipeline import (
         MediaPipeline,
@@ -1338,6 +1531,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _run_history(args, parser)
     if args.command == "transcribe":
         return _run_transcribe(args, parser)
+    if args.command == "extract":
+        return _run_extract(args, parser)
     if args.command == "pipeline":
         return _run_pipeline(args, parser)
     if args.command == "serve":
