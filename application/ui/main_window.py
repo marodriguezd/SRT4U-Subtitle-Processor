@@ -3138,6 +3138,7 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(summary_card)
         layout.addStretch()
+        self._set_completed_qa(0, 0, 0.0, 0)
         page_layout.addWidget(container)
         return page
 
