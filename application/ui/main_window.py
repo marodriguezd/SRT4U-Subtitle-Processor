@@ -66,7 +66,17 @@ from ..version import (
 from .burn_in_dialog import BurnInDialog, BurnInOptions, BurnInProgressModal
 from .file_dialogs import ask_open_file, ask_open_files, ask_save_file
 from .icons import Icons
-from .lame import HaloStack, LameButton
+from .lame import (
+    HaloStack,
+    LameButton,
+    LameComboBox,
+    LameFrame,
+    LamePill,
+    button_spec,
+    card_spec,
+    container_spec,
+    sub_card_spec,
+)
 from .message_boxes import ThemedMessageBox
 from .styles import Styles
 from .widgets import (
@@ -98,6 +108,16 @@ def _is_running_thread(candidate: object) -> TypeGuard[QThread]:
     """
     is_running = getattr(candidate, "isRunning", None)
     return candidate is not None and callable(is_running) and bool(is_running())
+
+
+def _make_kicker(text: str) -> QLabel:
+    """Section kicker per the design: 10.5px, uppercase, primary, tracked."""
+    label = QLabel(text.upper())
+    label.setStyleSheet(
+        f"font-size: 10.5px; font-weight: 700; letter-spacing: 1.2px;"
+        f" color: {Styles.PRIMARY};"
+    )
+    return label
 
 
 def _nav_label(key: str) -> str:
@@ -871,6 +891,15 @@ class MainWindow(QMainWindow):
         # Active theme is registered in Styles so system dialogs and popups share the same colors.
         Styles.set_dark(self.dark_mode)
         Styles.retint_inline_text(self.central_widget, self.dark_mode)
+        field_color = (
+            Styles.FIELD_LABEL_DARK if self.dark_mode else Styles.FIELD_LABEL_LIGHT
+        )
+        for attr in ("lbl_src_lang", "lbl_tgt_lang", "lbl_engine"):
+            field_label = getattr(self, attr, None)
+            if field_label is not None:
+                field_label.setStyleSheet(
+                    f"font-size: 11.5px; font-weight: 600; color: {field_color};"
+                )
         if hasattr(self, "sidebar_theme_seg"):
             self.sidebar_theme_seg.set_dark_active(self.dark_mode)
         if hasattr(self, "lbl_engine_dot"):
@@ -881,6 +910,8 @@ class MainWindow(QMainWindow):
             self.lbl_sidebar_lang_icon.setPixmap(
                 Icons.get_pixmap("globe", color=dot_color, size=12)
             )
+        if hasattr(self, "convert_matrix_frames"):
+            self._refresh_convert_chrome()
         # The main sheet lives on the application (audit D2, 2026-12-23), so
         # top-level dialogs inherit the cascade instead of re-declaring it.
         app: Optional[QApplication] = cast(
@@ -892,6 +923,12 @@ class MainWindow(QMainWindow):
                 + "\n"
                 + Styles.tooltip_qss(self.dark_mode)
             )
+        # The global sheet overrides fixed heights set before it (critic M-02):
+        # re-assert the design's 44px primary CTAs now that the sheet landed.
+        for attr in ("btn_process", "btn_fast_clean", "btn_run_convert"):
+            cta = getattr(self, attr, None)
+            if cta is not None:
+                cta.setFixedHeight(44)
         self._switch_page(self.stack.currentIndex())
 
     def _build_home_page(self) -> QWidget:
@@ -922,7 +959,10 @@ class MainWindow(QMainWindow):
         header_text.addWidget(self.lbl_home_title)
         header_text.addWidget(self.lbl_home_sub)
 
+        self.lbl_home_pill = LamePill(t("home.pill_local"))
+        self.lbl_home_pill.set_kind("info")
         header_row.addLayout(header_text)
+        header_row.addWidget(self.lbl_home_pill, alignment=Qt.AlignmentFlag.AlignTop)
         header_row.addStretch()
         layout.addLayout(header_row)
 
@@ -930,19 +970,23 @@ class MainWindow(QMainWindow):
         self.drop_zone.file_dropped.connect(self._on_file_selected)
         layout.addWidget(self.drop_zone)
 
-        selector_card = QFrame()
-        selector_card.setObjectName("CardContainer")
-        sel_layout = QHBoxLayout(selector_card)
-        sel_layout.setContentsMargins(18, 14, 18, 14)
+        selector_card = LameFrame(card_spec)
+        sel_outer = QVBoxLayout(selector_card)
+        sel_outer.setContentsMargins(18, 16, 18, 16)
+        sel_outer.setSpacing(12)
+        self.lbl_home_kicker_lang = _make_kicker(t("home.kicker_language"))
+        sel_outer.addWidget(self.lbl_home_kicker_lang)
+        sel_layout = QHBoxLayout()
         sel_layout.setSpacing(18)
+        sel_outer.addLayout(sel_layout)
 
         src_box = QVBoxLayout()
         src_box.setSpacing(6)
         self.lbl_src_lang = QLabel(t("home.source_lang"))
         self.lbl_src_lang.setStyleSheet(
-            f"font-weight: 700; font-size: 13px; color: {Styles.TEXT};"
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.FIELD_LABEL_DARK};"
         )
-        self.cb_source_lang = QComboBox()
+        self.cb_source_lang = LameComboBox()
         self.cb_source_lang.addItem(t("home.lang_auto"), "auto")
         for lang in self.translation_service.SUPPORTED_LANGUAGES:
             self.cb_source_lang.addItem(lang["name"], lang["code"])
@@ -953,9 +997,9 @@ class MainWindow(QMainWindow):
         tgt_box.setSpacing(6)
         self.lbl_tgt_lang = QLabel(t("home.target_lang"))
         self.lbl_tgt_lang.setStyleSheet(
-            f"font-weight: 700; font-size: 13px; color: {Styles.TEXT};"
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.FIELD_LABEL_DARK};"
         )
-        self.cb_target_lang = QComboBox()
+        self.cb_target_lang = LameComboBox()
         for lang in self.translation_service.SUPPORTED_LANGUAGES:
             self.cb_target_lang.addItem(lang["name"], lang["code"])
         tgt_box.addWidget(self.lbl_tgt_lang)
@@ -965,9 +1009,9 @@ class MainWindow(QMainWindow):
         engine_box.setSpacing(6)
         self.lbl_engine = QLabel(t("home.engine"))
         self.lbl_engine.setStyleSheet(
-            f"font-weight: 700; font-size: 13px; color: {Styles.TEXT};"
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.FIELD_LABEL_DARK};"
         )
-        self.cb_engine = QComboBox()
+        self.cb_engine = LameComboBox()
         self.cb_engine.addItem(t("home.engine_deepl"), "deepl")
         self.cb_engine.addItem(t("home.engine_google"), "google")
         self.cb_engine.addItem(t("home.engine_openai"), "openai")
@@ -979,6 +1023,12 @@ class MainWindow(QMainWindow):
         sel_layout.addLayout(engine_box)
         layout.addWidget(selector_card)
 
+        options_card = LameFrame(card_spec)
+        options_outer = QVBoxLayout(options_card)
+        options_outer.setContentsMargins(18, 16, 18, 16)
+        options_outer.setSpacing(12)
+        self.lbl_home_kicker_options = _make_kicker(t("home.kicker_options"))
+        options_outer.addWidget(self.lbl_home_kicker_options)
         # 2x2 options grid
         grid_layout = QGridLayout()
         grid_layout.setSpacing(14)
@@ -1005,19 +1055,45 @@ class MainWindow(QMainWindow):
         grid_layout.addWidget(self.card_preserve, 0, 1)
         grid_layout.addWidget(self.card_clean, 1, 0)
         grid_layout.addWidget(self.card_parallel, 1, 1)
-        layout.addLayout(grid_layout)
+        options_outer.addLayout(grid_layout)
+        layout.addWidget(options_card)
 
-        self.btn_process = QPushButton(t("home.btn_process"))
-        self.btn_process.setObjectName("PrimaryBtn")
+        cta_row = QHBoxLayout()
+        self.btn_process = LameButton(t("home.btn_process"))
+        self.btn_process.set_role("affirmative")
+        self.btn_process.setFixedHeight(44)
+        self.btn_process.setIcon(
+            Icons.get_icon(
+                "play", normal_color="#C4EEB2", active_color="#C4EEB2", size=15
+            )
+        )
+        self.btn_process.setIconSize(QSize(15, 15))
         self.btn_process.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_process.setMinimumHeight(48)
         self.btn_process.clicked.connect(self._start_processing)
-        layout.addWidget(self.btn_process)
+        cta_row.addWidget(self.btn_process)
+        cta_row.addStretch()
+        self.lbl_home_output_note = QLabel(t("home.output_note"))
+        self.lbl_home_output_note.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_FAINT};"
+        )
+        cta_row.addWidget(self.lbl_home_output_note)
+        layout.addLayout(cta_row)
+        self.cb_source_lang.currentIndexChanged.connect(
+            lambda _i: self._sync_home_combo_tags()
+        )
+        self.cb_target_lang.currentIndexChanged.connect(
+            lambda _i: self._sync_home_combo_tags()
+        )
+        self._sync_home_combo_tags()
 
         layout.addStretch()
 
         page_layout.addWidget(container)
         return page
+
+    def _sync_home_combo_tags(self) -> None:
+        self.cb_source_lang.set_code_tag(str(self.cb_source_lang.currentData() or ""))
+        self.cb_target_lang.set_code_tag(str(self.cb_target_lang.currentData() or ""))
 
     def _build_preview_page(self) -> QWidget:
         page = QWidget()
@@ -1207,6 +1283,9 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(34, 26, 34, 30)
         layout.setSpacing(16)
 
+        clean_header = QHBoxLayout()
+        clean_header_text = QVBoxLayout()
+        clean_header_text.setSpacing(4)
         self.lbl_clean_title = QLabel(t("clean.title"))
         self.lbl_clean_title.setStyleSheet(
             f"font-family: 'Syne'; font-size: 26px; font-weight: 700; color: {Styles.TEXT};"
@@ -1216,42 +1295,94 @@ class MainWindow(QMainWindow):
             f"font-size: 13px; color: {Styles.TEXT_MUTED};"
         )
         self.lbl_clean_sub.setWordWrap(True)
-        layout.addWidget(self.lbl_clean_title)
-        layout.addWidget(self.lbl_clean_sub)
+        clean_header_text.addWidget(self.lbl_clean_title)
+        clean_header_text.addWidget(self.lbl_clean_sub)
+        clean_header.addLayout(clean_header_text)
+        self.lbl_clean_pill = LamePill(t("clean.pill"))
+        self.lbl_clean_pill.set_kind("info")
+        clean_header.addWidget(self.lbl_clean_pill, alignment=Qt.AlignmentFlag.AlignTop)
+        clean_header.addStretch()
+        layout.addLayout(clean_header)
 
         self.clean_drop_zone = DropZone()
         self.clean_drop_zone.file_dropped.connect(self._on_file_selected)
         layout.addWidget(self.clean_drop_zone)
 
-        self.btn_fast_clean = QPushButton(t("clean.btn_clean"))
-        self.btn_fast_clean.setObjectName("PrimaryBtn")
+        removes_card = LameFrame(card_spec)
+        removes_layout = QVBoxLayout(removes_card)
+        removes_layout.setContentsMargins(18, 16, 18, 16)
+        removes_layout.setSpacing(12)
+        self.lbl_clean_kicker = _make_kicker(t("clean.kicker_applies"))
+        removes_layout.addWidget(self.lbl_clean_kicker)
+        cards_row = QHBoxLayout()
+        cards_row.setSpacing(12)
+        self.clean_info_cards: List[Tuple[QLabel, QLabel]] = []
+        for icon_name, icon_color, title_key, desc_key in (
+            ("shield", "#A5D48B", "clean.card_spam_title", "clean.card_spam_desc"),
+            (
+                "check-circle",
+                "#85D7AE",
+                "clean.card_empty_title",
+                "clean.card_empty_desc",
+            ),
+            (
+                "file-text",
+                "#FFB86A",
+                "clean.card_safe_title",
+                "clean.card_safe_desc",
+            ),
+        ):
+            info_card = LameFrame(sub_card_spec)
+            info_layout = QVBoxLayout(info_card)
+            info_layout.setContentsMargins(14, 12, 14, 12)
+            info_layout.setSpacing(6)
+            icon_label = QLabel()
+            icon_label.setPixmap(Icons.get_pixmap(icon_name, color=icon_color, size=15))
+            title_label = QLabel(t(title_key))
+            title_label.setStyleSheet(
+                f"font-size: 12.8px; font-weight: 600; color: {Styles.TEXT};"
+            )
+            desc_label = QLabel(t(desc_key))
+            desc_label.setStyleSheet(f"font-size: 12px; color: {Styles.TEXT_MUTED};")
+            desc_label.setWordWrap(True)
+            info_layout.addWidget(icon_label)
+            info_layout.addWidget(title_label)
+            info_layout.addWidget(desc_label)
+            info_layout.addStretch()
+            cards_row.addWidget(info_card)
+            self.clean_info_cards.append((title_label, desc_label))
+        removes_layout.addLayout(cards_row)
+        layout.addWidget(removes_card)
+
+        clean_cta_row = QHBoxLayout()
+        clean_cta_row.setSpacing(12)
+        self.btn_fast_clean = LameButton(t("clean.btn_clean"))
+        self.btn_fast_clean.set_role("affirmative")
+        self.btn_fast_clean.setFixedHeight(44)
         self.btn_fast_clean.setIcon(
             Icons.get_icon(
-                "clean", normal_color="#FFFFFF", active_color="#FFFFFF", size=16
+                "clean", normal_color="#C4EEB2", active_color="#C4EEB2", size=15
             )
         )
+        self.btn_fast_clean.setIconSize(QSize(15, 15))
         self.btn_fast_clean.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_fast_clean.setMinimumHeight(46)
+        self.btn_fast_clean.setEnabled(False)
         self.btn_fast_clean.clicked.connect(self._start_fast_clean)
-        layout.addWidget(self.btn_fast_clean)
-
-        removes_card = QFrame()
-        removes_card.setObjectName("CardContainer")
-        removes_layout = QVBoxLayout(removes_card)
-        removes_layout.setContentsMargins(20, 16, 20, 16)
-        removes_layout.setSpacing(6)
-        self.lbl_clean_removes_title = QLabel(t("clean.removes_title"))
-        self.lbl_clean_removes_title.setStyleSheet(
-            f"font-size: 13px; font-weight: 700; color: {Styles.TEXT};"
+        clean_cta_row.addWidget(self.btn_fast_clean)
+        self.lbl_clean_cta_hint = QLabel(t("clean.cta_hint"))
+        self.lbl_clean_cta_hint.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_FAINT};"
         )
-        self.lbl_clean_removes_body = QLabel(t("clean.removes_body"))
-        self.lbl_clean_removes_body.setStyleSheet(
-            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        self.lbl_clean_cta_hint.setWordWrap(True)
+        clean_cta_row.addWidget(self.lbl_clean_cta_hint)
+        clean_cta_row.addStretch()
+        self.lbl_clean_output_note = QLabel(t("clean.output_note"))
+        self.lbl_clean_output_note.setStyleSheet(
+            "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+            f" font-size: 11.5px; color: {Styles.TEXT_FAINT};"
         )
-        self.lbl_clean_removes_body.setWordWrap(True)
-        removes_layout.addWidget(self.lbl_clean_removes_title)
-        removes_layout.addWidget(self.lbl_clean_removes_body)
-        layout.addWidget(removes_card)
+        clean_cta_row.addWidget(self.lbl_clean_output_note)
+        layout.addLayout(clean_cta_row)
 
         layout.addStretch()
         page_layout.addWidget(container)
@@ -1269,6 +1400,9 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(34, 26, 34, 30)
         layout.setSpacing(16)
 
+        convert_header = QHBoxLayout()
+        convert_header_text = QVBoxLayout()
+        convert_header_text.setSpacing(4)
         self.lbl_convert_title = QLabel(t("convert.title"))
         self.lbl_convert_title.setStyleSheet(
             f"font-family: 'Syne'; font-size: 26px; font-weight: 700; color: {Styles.TEXT};"
@@ -1278,41 +1412,105 @@ class MainWindow(QMainWindow):
             f"font-size: 13px; color: {Styles.TEXT_MUTED};"
         )
         self.lbl_convert_sub.setWordWrap(True)
-        layout.addWidget(self.lbl_convert_title)
-        layout.addWidget(self.lbl_convert_sub)
+        convert_header_text.addWidget(self.lbl_convert_title)
+        convert_header_text.addWidget(self.lbl_convert_sub)
+        convert_header.addLayout(convert_header_text)
+        self.lbl_convert_pill = LamePill("")
+        self.lbl_convert_pill.set_kind("info")
+        self.lbl_convert_pill.hide()
+        convert_header.addWidget(
+            self.lbl_convert_pill, alignment=Qt.AlignmentFlag.AlignTop
+        )
+        convert_header.addStretch()
+        layout.addLayout(convert_header)
 
         self.convert_drop_zone = DropZone()
         self.convert_drop_zone.file_dropped.connect(self._on_file_selected)
         layout.addWidget(self.convert_drop_zone)
 
-        conv_card = QFrame()
-        conv_card.setObjectName("CardContainer")
-        c_layout = QHBoxLayout(conv_card)
-        c_layout.setContentsMargins(18, 14, 18, 14)
+        conv_card = LameFrame(card_spec)
+        c_outer = QVBoxLayout(conv_card)
+        c_outer.setContentsMargins(18, 16, 18, 16)
+        c_outer.setSpacing(12)
+        self.lbl_convert_kicker = _make_kicker(t("convert.kicker"))
+        c_outer.addWidget(self.lbl_convert_kicker)
+        c_layout = QHBoxLayout()
+        c_layout.setSpacing(14)
         self.lbl_convert_target = QLabel(t("convert.target_label"))
         self.lbl_convert_target.setStyleSheet(
-            f"font-weight: 700; font-size: 13px; color: {Styles.TEXT};"
+            f"font-size: 12.5px; color: {Styles.TEXT_SUBTLE};"
         )
         c_layout.addWidget(self.lbl_convert_target)
 
-        self.cb_convert_format = QComboBox()
-        self.cb_convert_format.addItems(
-            ["SRT (.srt)", "VTT (.vtt)", "ASS (.ass)", "TXT (.txt)"]
-        )
+        self.cb_convert_format = LameComboBox()
+        for fmt_key, fmt_code in (
+            ("convert.fmt_srt", "srt"),
+            ("convert.fmt_vtt", "vtt"),
+            ("convert.fmt_ass", "ass"),
+            ("convert.fmt_txt", "txt"),
+        ):
+            self.cb_convert_format.addItem(t(fmt_key), fmt_code)
+        self.cb_convert_format.setCurrentIndex(1)
+        self.cb_convert_format.setFixedWidth(340)
         c_layout.addWidget(self.cb_convert_format)
         c_layout.addStretch()
+        c_outer.addLayout(c_layout)
+
+        matrix_row = QHBoxLayout()
+        matrix_row.setSpacing(10)
+        self.convert_matrix_cards: List[Tuple[QLabel, QLabel]] = []
+        self.convert_matrix_frames: List[LameFrame] = []
+        for ext_label, desc_key in (
+            (".SRT", "convert.fmt_srt_desc"),
+            (".VTT", "convert.fmt_vtt_desc"),
+            (".ASS", "convert.fmt_ass_desc"),
+            (".TXT", "convert.fmt_txt_desc"),
+        ):
+            cell = LameFrame(container_spec)
+            cell_layout = QVBoxLayout(cell)
+            cell_layout.setContentsMargins(12, 10, 12, 10)
+            cell_layout.setSpacing(3)
+            ext_widget = QLabel(ext_label)
+            ext_widget.setStyleSheet(
+                "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+                f" font-size: 12px; font-weight: 700; color: {Styles.TEXT};"
+            )
+            desc_widget = QLabel(t(desc_key))
+            desc_widget.setStyleSheet(f"font-size: 11px; color: {Styles.TEXT_MUTED};")
+            desc_widget.setWordWrap(True)
+            cell_layout.addWidget(ext_widget)
+            cell_layout.addWidget(desc_widget)
+            matrix_row.addWidget(cell)
+            self.convert_matrix_cards.append((ext_widget, desc_widget))
+            self.convert_matrix_frames.append(cell)
+        c_outer.addLayout(matrix_row)
         layout.addWidget(conv_card)
 
-        self.btn_run_convert = QPushButton(t("convert.btn_convert"))
-        self.btn_run_convert.setObjectName("PrimaryBtn")
+        convert_cta_row = QHBoxLayout()
+        self.btn_run_convert = LameButton(t("convert.btn_convert"))
+        self.btn_run_convert.set_role("affirmative")
+        self.btn_run_convert.setFixedHeight(44)
         self.btn_run_convert.setIcon(
             Icons.get_icon(
-                "convert", normal_color="#FFFFFF", active_color="#FFFFFF", size=16
+                "convert", normal_color="#C4EEB2", active_color="#C4EEB2", size=15
             )
         )
-        self.btn_run_convert.setMinimumHeight(46)
+        self.btn_run_convert.setIconSize(QSize(15, 15))
+        self.btn_run_convert.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_run_convert.setEnabled(False)
         self.btn_run_convert.clicked.connect(self._run_format_conversion)
-        layout.addWidget(self.btn_run_convert)
+        convert_cta_row.addWidget(self.btn_run_convert)
+        convert_cta_row.addStretch()
+        self.lbl_convert_output_note = QLabel("")
+        self.lbl_convert_output_note.setStyleSheet(
+            "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+            f" font-size: 11.5px; color: {Styles.TEXT_MUTED};"
+        )
+        convert_cta_row.addWidget(self.lbl_convert_output_note)
+        layout.addLayout(convert_cta_row)
+        self.cb_convert_format.currentIndexChanged.connect(
+            lambda _i: self._refresh_convert_chrome()
+        )
 
         layout.addStretch()
         page_layout.addWidget(container)
@@ -2545,9 +2743,63 @@ class MainWindow(QMainWindow):
     def _on_file_selected(self, subtitle_path: str, video_path: str) -> None:
         # DropZone tracks its own video path; MainWindow only needs the subtitle.
         self.current_subtitle_path = subtitle_path
+        # Keep all three drop zones showing the same file (critic M-03).
+        for zone in (self.drop_zone, self.clean_drop_zone, self.convert_drop_zone):
+            if zone.current_subtitle_path != subtitle_path:
+                zone.show_file(subtitle_path, video_path or None)
+        self.btn_fast_clean.setEnabled(True)
+        self.lbl_clean_cta_hint.hide()
+        self.btn_run_convert.setEnabled(True)
+        self._refresh_convert_chrome()
 
         if video_path and os.path.exists(video_path):
             self.video_player.load_video(video_path)
+
+    def _refresh_convert_chrome(self) -> None:
+        path = self.current_subtitle_path
+        target = str(self.cb_convert_format.currentData() or "srt")
+        self.cb_convert_format.set_code_tag(f".{target}")
+        # Highlight the selected format's matrix cell (critic M-01).
+        dark = Styles.is_dark()
+        for (ext_widget, desc_widget), frame, code in zip(
+            self.convert_matrix_cards,
+            self.convert_matrix_frames,
+            ("srt", "vtt", "ass", "txt"),
+            strict=True,
+        ):
+            if code == target:
+                frame.set_spec_fn(lambda d: button_spec("affirmative", d, "normal"))
+                ext_widget.setStyleSheet(
+                    "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+                    f" font-size: 12px; font-weight: 700;"
+                    f" color: {'#C4EEB2' if dark else '#153827'};"
+                )
+                desc_widget.setStyleSheet(
+                    f"font-size: 11px; color: {'#C4EEB2' if dark else '#153827'};"
+                )
+            else:
+                frame.set_spec_fn(container_spec)
+                ext_widget.setStyleSheet(
+                    "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+                    f" font-size: 12px; font-weight: 700; color: {Styles.TEXT};"
+                )
+                desc_widget.setStyleSheet(
+                    f"font-size: 11px; color: {Styles.TEXT_MUTED};"
+                )
+            frame.update()
+        if not path:
+            self.lbl_convert_pill.hide()
+            self.lbl_convert_output_note.setText("")
+            return
+        source = os.path.splitext(path)[1].lstrip(".").upper()
+        self.lbl_convert_pill.setText(
+            t("convert.pill_ready", source=source, target=target.upper())
+        )
+        self.lbl_convert_pill.show()
+        base, _ = os.path.splitext(os.path.basename(path))
+        self.lbl_convert_output_note.setText(
+            t("convert.output_note", name=f"{base}_processed.{target}")
+        )
 
     def _release_modal(self, attr: str) -> None:
         """Drop a finished flow's modal so it is freed, not just hidden.
@@ -2845,13 +3097,7 @@ class MainWindow(QMainWindow):
         if self._heavy_worker_running():
             return
 
-        fmt_map = {
-            "SRT (.srt)": "srt",
-            "VTT (.vtt)": "vtt",
-            "ASS (.ass)": "ass",
-            "TXT (.txt)": "txt",
-        }
-        tgt_fmt = fmt_map.get(self.cb_convert_format.currentText(), "srt")
+        tgt_fmt = str(self.cb_convert_format.currentData() or "srt")
 
         base, _ = os.path.splitext(self.current_subtitle_path)
         out_path = f"{base}_processed.{tgt_fmt}"
@@ -3036,7 +3282,8 @@ class MainWindow(QMainWindow):
             return
         if self._heavy_worker_running():
             return
-        self.current_subtitle_path = path
+        # Route through the shared entry so Clean/Convert enable too (H-01).
+        self._on_file_selected(path, "")
         fmt = self.subtitle_service.detect_format("", path)
         self._io_worker = SubtitleLoadWorker(self.subtitle_service, path, fmt)
         self._io_worker.completed.connect(self._on_preview_loaded)
@@ -3806,6 +4053,10 @@ class MainWindow(QMainWindow):
             self.card_clean.set_texts(t("home.clean_title"), t("home.clean_desc"))
             self.card_parallel.set_texts(t("batch.title"), t("batch.subtitle"))
             self.btn_process.setText(t("home.btn_process"))
+            self.lbl_home_pill.setText(t("home.pill_local"))
+            self.lbl_home_kicker_lang.setText(t("home.kicker_language").upper())
+            self.lbl_home_kicker_options.setText(t("home.kicker_options").upper())
+            self.lbl_home_output_note.setText(t("home.output_note"))
             self.drop_zone.retranslate()
 
         if hasattr(self, "lbl_preview_title"):
@@ -3825,15 +4076,55 @@ class MainWindow(QMainWindow):
             self.lbl_clean_title.setText(t("clean.title"))
             self.lbl_clean_sub.setText(t("clean.subtitle"))
             self.btn_fast_clean.setText(t("clean.btn_clean"))
-            self.lbl_clean_removes_title.setText(t("clean.removes_title"))
-            self.lbl_clean_removes_body.setText(t("clean.removes_body"))
+            self.lbl_clean_pill.setText(t("clean.pill"))
+            self.lbl_clean_kicker.setText(t("clean.kicker_applies").upper())
+            for (title_label, desc_label), title_key, desc_key in zip(
+                self.clean_info_cards,
+                (
+                    "clean.card_spam_title",
+                    "clean.card_empty_title",
+                    "clean.card_safe_title",
+                ),
+                (
+                    "clean.card_spam_desc",
+                    "clean.card_empty_desc",
+                    "clean.card_safe_desc",
+                ),
+                strict=True,
+            ):
+                title_label.setText(t(title_key))
+                desc_label.setText(t(desc_key))
+            self.lbl_clean_cta_hint.setText(t("clean.cta_hint"))
+            self.lbl_clean_output_note.setText(t("clean.output_note"))
             self.clean_drop_zone.retranslate()
 
         if hasattr(self, "lbl_convert_title"):
             self.lbl_convert_title.setText(t("convert.title"))
             self.lbl_convert_sub.setText(t("convert.subtitle"))
             self.lbl_convert_target.setText(t("convert.target_label"))
+            self.lbl_convert_kicker.setText(t("convert.kicker").upper())
+            for idx, fmt_key in enumerate(
+                (
+                    "convert.fmt_srt",
+                    "convert.fmt_vtt",
+                    "convert.fmt_ass",
+                    "convert.fmt_txt",
+                )
+            ):
+                self.cb_convert_format.setItemText(idx, t(fmt_key))
+            for (_ext, desc_widget), desc_key in zip(
+                self.convert_matrix_cards,
+                (
+                    "convert.fmt_srt_desc",
+                    "convert.fmt_vtt_desc",
+                    "convert.fmt_ass_desc",
+                    "convert.fmt_txt_desc",
+                ),
+                strict=True,
+            ):
+                desc_widget.setText(t(desc_key))
             self.btn_run_convert.setText(t("convert.btn_convert"))
+            self._refresh_convert_chrome()
             self.convert_drop_zone.retranslate()
 
         if hasattr(self, "lbl_transcribe_title"):

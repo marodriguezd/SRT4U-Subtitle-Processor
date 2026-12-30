@@ -96,6 +96,8 @@ class Styles:
     NAV_ACTIVE_BG_LIGHT = "#D7ECDF"
     GROUP_LABEL_DARK = "#7C9089"
     GROUP_LABEL_LIGHT = "#5C6F67"
+    FIELD_LABEL_DARK = "#C4D2CB"
+    FIELD_LABEL_LIGHT = "#2E3E37"
 
     # Surfaces of permanently dark widgets (media player, video cards)
     PERMANENT_DARK_SURFACES = (SURFACE_DEEP,)
@@ -549,8 +551,6 @@ class Styles:
         text = cls.TEXT_MAIN_DARK if dark else cls.TEXT_MAIN_LIGHT
         muted = cls.TEXT_MUTED_DARK if dark else cls.TEXT_MUTED_LIGHT
         nav_idle = "#B8C8C1" if dark else "#3D4E47"
-        drop_bg = "#13191D" if dark else "#FFFFFF"
-        drop_border = "#2C363B" if dark else "#C9D6CE"
         nav_active_bg = cls.PRIMARY_LIGHT if dark else cls.NAV_ACTIVE_BG_LIGHT
         nav_active_border = (
             "rgba(165, 212, 139, 0.40)" if dark else "rgba(38, 89, 60, 0.32)"
@@ -680,15 +680,6 @@ class Styles:
             border-color: {border_hover};
         }}
 
-        QFrame#DropZone {{
-            background-color: {drop_bg};
-            border: 1.4px dashed {drop_border};
-            border-radius: 18px;
-        }}
-        QFrame#DropZone:hover {{
-            background-color: {"rgba(165, 212, 139, 0.18)" if dark else "rgba(67, 101, 47, 0.08)"};
-            border-color: {cls.PRIMARY};
-        }}
 
         QComboBox {{
             background-color: {well_bg};

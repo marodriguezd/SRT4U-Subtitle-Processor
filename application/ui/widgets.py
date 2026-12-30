@@ -59,7 +59,14 @@ from ..services.i18n_service import t
 from ..services.subtitle_service import SubtitleItem
 from .file_dialogs import ask_open_file
 from .icons import Icons
-from .lame import LameSpec, paint_lame
+from .lame import (
+    LameButton,
+    LameFrame,
+    LamePill,
+    LameSpec,
+    paint_lame,
+    sub_card_spec,
+)
 from .styles import Styles, sync_minimum_size
 
 
@@ -423,7 +430,7 @@ class ProgressModal(QDialog):
 
 
 class DropZone(QFrame):
-    """Interactive drag-and-drop area for subtitles and media with visual feedback."""
+    """Horizontal drag-and-drop band per the design (well + dashed Lamé)."""
 
     file_dropped = pyqtSignal(str, str)
 
@@ -432,90 +439,165 @@ class DropZone(QFrame):
         self.setObjectName("DropZone")
         self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(160)
+        self.setMinimumHeight(88)
+        self._drag_active = False
+        self._full_name = ""
 
         self.current_subtitle_path: Optional[str] = None
         self.current_video_path: Optional[str] = None
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setSpacing(6)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(16)
 
-        self.icon_badge = QLabel()
-        self.icon_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.icon_badge.setStyleSheet("background: transparent;")
+        self.icon_tile = _IconTile("upload", Styles.ACCENT)
+        layout.addWidget(self.icon_tile)
 
+        middle = QVBoxLayout()
+        middle.setSpacing(5)
         self.title_label = QLabel()
-        self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title_label.setWordWrap(True)
         self.title_label.setStyleSheet(
-            f"font-size: 15px; font-weight: 700; color: {Styles.TEXT}; background: transparent;"
+            f"font-size: 14px; font-weight: 600; color: {Styles.TEXT};"
+            " background: transparent;"
         )
+        middle.addWidget(self.title_label)
+
+        formats_row = QHBoxLayout()
+        formats_row.setSpacing(6)
+        self.formats_label = QLabel()
+        self.formats_label.setStyleSheet(
+            f"font-size: 11.5px; color: {Styles.TEXT_FAINT}; background: transparent;"
+        )
+        formats_row.addWidget(self.formats_label)
+        self.format_pills: List[LamePill] = []
+        for ext in (".SRT", ".ASS", ".VTT", ".TXT"):
+            pill = LamePill(ext, "code")
+            formats_row.addWidget(pill)
+            self.format_pills.append(pill)
+        formats_row.addStretch()
+        self.formats_row_widget = QWidget()
+        self.formats_row_widget.setLayout(formats_row)
+        middle.addWidget(self.formats_row_widget)
+
+        self.meta_label = QLabel()
+        self.meta_label.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED}; background: transparent;"
+        )
+        self.meta_label.hide()
+        middle.addWidget(self.meta_label)
 
         self.sub_label = QLabel()
-        self.sub_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.sub_label.setWordWrap(True)
         self.sub_label.setStyleSheet(
-            f"font-size: 13px; color: {Styles.TEXT_MUTED}; background: transparent;"
+            f"font-size: 12px; color: {Styles.TEXT_FAINT}; background: transparent;"
         )
+        self.sub_label.setWordWrap(True)
+        self.sub_label.hide()
+        middle.addWidget(self.sub_label)
+        layout.addLayout(middle, 1)
 
-        self.formats_label = QLabel()
-        self.formats_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.formats_label.setWordWrap(True)
-        self.formats_label.setStyleSheet(
-            f"font-size: 11px; color: {Styles.TEXT_FAINT}; margin-top: 4px; background: transparent;"
-        )
-
-        layout.addStretch(1)
-        layout.addWidget(self.icon_badge)
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.sub_label)
-        layout.addWidget(self.formats_label)
-        layout.addStretch(1)
+        self.btn_browse = LameButton()
+        self.btn_browse.set_role("mint")
+        self.btn_browse.setFixedHeight(40)
+        self.btn_browse.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_browse.clicked.connect(self._browse)
+        layout.addWidget(self.btn_browse)
         self.retranslate()
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        from .lame import LameSpec, paint_lame
+
+        dark = Styles.is_dark()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self._drag_active:
+            stroke = ("#A5D48B",) * 3 if dark else ("#26593C",) * 3
+        else:
+            stroke = ("#2C363B",) * 3 if dark else ("#C9D6CE",) * 3
+        spec = LameSpec(
+            18,
+            3.7,
+            "#13191D" if dark else "#FFFFFF",
+            stroke,
+            stroke_width=1.4,
+            dash=(5.0, 4.0),
+        )
+        paint_lame(painter, QRectF(self.rect()), spec)
+        painter.end()
 
     def retranslate(self) -> None:
         if not self.current_subtitle_path:
-            self.icon_badge.setPixmap(
-                Icons.get_pixmap("folder", color=Styles.PRIMARY, size=42)
-            )
-            self.title_label.setText(t("dropzone.title"))
-            self.sub_label.setText(t("dropzone.subtitle"))
-            self.sub_label.setStyleSheet(
-                f"font-size: 13px; color: {Styles.TEXT_MUTED}; background: transparent;"
-            )
+            self.icon_tile.set_icon("upload", Styles.ACCENT)
+            self._full_name = t("dropzone.title")
+            self.title_label.setText(self._full_name)
             self.formats_label.setText(t("dropzone.formats"))
+            self.formats_label.setMinimumWidth(self.formats_label.sizeHint().width())
+            self.formats_row_widget.show()
+            self.meta_label.hide()
+            self.sub_label.hide()
+            self.btn_browse.setText(t("dropzone.browse"))
         else:
-            filename = os.path.basename(self.current_subtitle_path)
-            size_kb = (
-                os.path.getsize(self.current_subtitle_path) / 1024
-                if os.path.exists(self.current_subtitle_path)
-                else 0
-            )
-            self.icon_badge.setPixmap(
-                Icons.get_pixmap("file", color="#38BDF8", size=42)
-            )
-            self.title_label.setText(filename)
-            status_text = t("dropzone.size", size=size_kb)
+            self.icon_tile.set_icon("file-text", Styles.ACCENT)
+            self._full_name = os.path.basename(self.current_subtitle_path)
+            self.title_label.setText(self._full_name)
+            self.formats_row_widget.hide()
+            self.meta_label.setText(self._meta_text())
+            self.meta_label.show()
+            hint = t("dropzone.replace_hint")
             if self.current_video_path:
-                status_text += " | " + t(
+                hint += " · " + t(
                     "dropzone.video_detected",
                     name=os.path.basename(self.current_video_path),
                 )
-            self.sub_label.setText(status_text)
-            self.sub_label.setStyleSheet(
-                f"font-size: 12px; color: {Styles.INFO}; font-weight: 500;"
-            )
-            self.formats_label.setText(t("dropzone.replace_hint"))
+            self.sub_label.setText(hint)
+            self.sub_label.show()
+            self.btn_browse.setText(t("dropzone.change"))
+        self._elide_title()
+
+    def _meta_text(self) -> str:
+        path = self.current_subtitle_path or ""
+        ext = os.path.splitext(path)[1].upper()
+        parts = [ext]
+        cues = _count_cues(path)
+        if cues is not None:
+            parts.append(t("dropzone.cues", count=cues))
+        if os.path.exists(path):
+            size_kb = os.path.getsize(path) / 1024
+            parts.append(f"{size_kb:.0f} KB" if size_kb >= 10 else f"{size_kb:.1f} KB")
+        return " · ".join(parts)
+
+    def _elide_title(self) -> None:
+        if not self._full_name:
+            return
+        budget = max(120, self.width() - 340)
+        metrics = self.title_label.fontMetrics()
+        self.title_label.setText(
+            metrics.elidedText(self._full_name, Qt.TextElideMode.ElideMiddle, budget)
+        )
+
+    def resizeEvent(self, event: Optional[QResizeEvent]) -> None:
+        super().resizeEvent(event)
+        self._elide_title()
+
+    def _browse(self) -> None:
+        file_path = ask_open_file(
+            self, t("dropzone.dialog_title"), t("dropzone.filter")
+        )
+        if file_path:
+            self.set_file(file_path)
 
     def set_file(self, file_path: str, video_path: Optional[str] = None) -> None:
+        self.show_file(file_path, video_path)
+        self.file_dropped.emit(
+            self.current_subtitle_path or "", self.current_video_path or ""
+        )
+
+    def show_file(self, file_path: str, video_path: Optional[str] = None) -> None:
+        """Display a file without emitting file_dropped (cross-page sync)."""
         self.current_subtitle_path = file_path
         self.current_video_path = video_path or self._find_matching_video(file_path)
         self.retranslate()
-        self.file_dropped.emit(
-            self.current_subtitle_path, self.current_video_path or ""
-        )
 
     def _find_matching_video(self, sub_path: str) -> Optional[str]:
         base, _ = os.path.splitext(sub_path)
@@ -529,20 +611,24 @@ class DropZone(QFrame):
         if event is None:
             return
         if event.button() == Qt.MouseButton.LeftButton:
-            file_path = ask_open_file(
-                self, t("dropzone.dialog_title"), t("dropzone.filter")
-            )
-            if file_path:
-                self.set_file(file_path)
+            self._browse()
 
     def dragEnterEvent(self, event: Optional[QDragEnterEvent]) -> None:
         if event is None:
             return
         mime = event.mimeData()
         if mime is not None and mime.hasUrls():
+            self._drag_active = True
+            self.update()
             event.acceptProposedAction()
 
+    def dragLeaveEvent(self, event: Optional[QEvent]) -> None:
+        self._drag_active = False
+        self.update()
+
     def dropEvent(self, event: Optional[QDropEvent]) -> None:
+        self._drag_active = False
+        self.update()
         if event is None:
             return
         mime = event.mimeData()
@@ -564,7 +650,56 @@ class DropZone(QFrame):
             self.set_file(self.current_subtitle_path, video_file)
 
 
-class OptionCard(QFrame):
+def _count_cues(path: str) -> Optional[int]:
+    """Cheap cue count for the dropzone meta line; None when not countable."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in (".srt", ".vtt", ".ass", ".ssa", ".txt"):
+        return None
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    if ext in (".srt", ".vtt"):
+        return text.count("-->")
+    if ext in (".ass", ".ssa"):
+        return text.count("Dialogue:")
+    return None
+
+
+class _IconTile(QWidget):
+    """46px mint Lamé tile holding a centered design icon."""
+
+    def __init__(self, icon_name: str, color: str) -> None:
+        super().__init__()
+        self.setFixedSize(46, 46)
+        self._icon_name = icon_name
+        self._color = color
+
+    def set_icon(self, icon_name: str, color: str) -> None:
+        self._icon_name = icon_name
+        self._color = color
+        self.update()
+
+    def paintEvent(self, event: Optional[QPaintEvent]) -> None:
+        from .lame import LameSpec, paint_lame
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        dark = Styles.is_dark()
+        spec = LameSpec(
+            13,
+            3.7,
+            "#1D3831" if dark else "#D3EFE4",
+            None,
+        )
+        paint_lame(painter, QRectF(self.rect()), spec)
+        pixmap = Icons.get_pixmap(self._icon_name, color=self._color, size=21)
+        painter.drawPixmap(12, 12, pixmap)
+        painter.end()
+
+
+class OptionCard(LameFrame):
     """Compact option card with toggle switch for grid layouts."""
 
     def __init__(
@@ -574,8 +709,7 @@ class OptionCard(QFrame):
         toggle: ModernToggle,
         parent: Optional[QWidget] = None,
     ) -> None:
-        super().__init__(parent)
-        self.setObjectName("CardContainer")
+        super().__init__(sub_card_spec, parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(14)
@@ -585,7 +719,7 @@ class OptionCard(QFrame):
 
         self.t_lbl = QLabel(title)
         self.t_lbl.setStyleSheet(
-            f"font-size: 14px; font-weight: 700; color: {Styles.TEXT};"
+            f"font-size: 13.5px; font-weight: 600; color: {Styles.TEXT};"
         )
         self.t_lbl.setWordWrap(True)
         self.d_lbl = QLabel(description)
