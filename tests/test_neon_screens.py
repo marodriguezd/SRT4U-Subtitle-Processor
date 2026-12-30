@@ -374,7 +374,7 @@ def test_batch_headers_are_uppercase(qtbot) -> None:
         for i in range(window.batch_table.columnCount())
     ]
     assert labels == [label.upper() for label in labels]
-    assert window.lbl_batch_empty_hint.isVisibleTo(window) or True
+    assert not window.batch_empty_hint_frame.isHidden()
 
 
 def test_settings_choices_are_selectable_cards(qtbot) -> None:
@@ -413,3 +413,59 @@ def test_history_record_falls_back_to_elapsed_time(tmp_path) -> None:
         store.record_processing_result(result, operation="process")
         rows = store.recent_runs(limit=1)
     assert rows[0]["duration_ms"] == 1500
+
+
+def test_primary_ctas_stay_44_after_page_switches(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(1600, 1000)
+    window.show()
+    qtbot.wait(50)
+    for index, attr in (
+        (2, "btn_fast_clean"),
+        (3, "btn_run_convert"),
+        (9, "btn_start_transcribe"),
+        (10, "btn_start_pipeline"),
+        (5, "btn_save_settings"),
+        (0, "btn_process"),
+    ):
+        window._switch_page(index)
+        qtbot.wait(30)
+        assert getattr(window, attr).height() == 44, attr
+
+
+def test_selectable_options_follow_the_theme(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._set_theme_mode("light")
+    assert "#153827" in window.btn_theme_light.title_lbl.styleSheet()
+    assert "#16201C" in window.btn_theme_dark.title_lbl.styleSheet()
+    window._set_theme_mode("dark")
+    assert "#C4EEB2" in window.btn_theme_dark.title_lbl.styleSheet()
+
+
+def test_pipeline_note_and_source_labels_are_clean_text(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    from application.services.i18n_service import t
+
+    assert "\\u00b7" not in t("pipeline.cta_note")
+    assert t("pipeline.cta_note").startswith("Results open in Completed")
+    assert not t("transcribe.language").endswith("(auto)")
+    assert not t("pipeline.language").endswith("(auto)")
+
+
+def test_waveform_is_idle_until_media_loads(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert window.transcribe_waveform._has_media is False
+    window.transcribe_waveform.set_media_loaded(True)
+    assert window.transcribe_waveform._has_media is True
+
+
+def test_convert_idle_state_keeps_pill_and_note(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert not window.lbl_convert_pill.isHidden()
+    assert window.lbl_convert_pill.text() != ""
+    assert "*_processed.vtt" in window.lbl_convert_output_note.text()

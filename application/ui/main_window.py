@@ -74,6 +74,7 @@ from .lame import (
     LamePill,
     button_spec,
     card_spec,
+    card_white_spec,
     confirm_spec,
     container_spec,
     input_spec,
@@ -118,6 +119,24 @@ def _is_running_thread(candidate: object) -> TypeGuard[QThread]:
     """
     is_running = getattr(candidate, "isRunning", None)
     return candidate is not None and callable(is_running) and bool(is_running())
+
+
+def _left_align_header(table: QTableWidget) -> None:
+    """Design table headers are left aligned (Qt centres them)."""
+    for column in range(table.columnCount()):
+        item = table.horizontalHeaderItem(column)
+        if item is not None:
+            item.setTextAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            )
+
+
+def _make_status_dot() -> QLabel:
+    """Small mint dot the preview places beside live selectors."""
+    dot = QLabel()
+    dot.setFixedSize(7, 7)
+    dot.setStyleSheet("background-color: #85D7AE; border-radius: 3px;")
+    return dot
 
 
 _KNOWN_HISTORY_OPS = {
@@ -720,6 +739,7 @@ class MainWindow(QMainWindow):
         self.btn_sidebar_lang.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_sidebar_lang.setProperty("class", "btn-30")
         self.btn_sidebar_lang.setFixedHeight(32)
+        self.btn_sidebar_lang.setMinimumWidth(76)
         self.btn_sidebar_lang.set_role("container")
         lang_row = QHBoxLayout(self.btn_sidebar_lang)
         lang_row.setContentsMargins(10, 0, 10, 0)
@@ -906,8 +926,8 @@ class MainWindow(QMainWindow):
             hints = QGuiApplication.styleHints()
             scheme = hints.colorScheme() if hints is not None else Qt.ColorScheme.Dark
             self.dark_mode = scheme != Qt.ColorScheme.Light
-        self._sync_theme_segmented()
         self._apply_theme()
+        self._sync_theme_segmented()
 
     def _sync_theme_segmented(self) -> None:
         if not hasattr(self, "btn_theme_dark"):
@@ -951,6 +971,45 @@ class MainWindow(QMainWindow):
         player = getattr(self, "video_player", None)
         if player is not None:
             player.refresh_theme()
+        if hasattr(self, "rb_deepl_free") and hasattr(self, "rb_deepl_pro"):
+            self._select_deepl_plan(self.rb_deepl_pro.isChecked())
+        subtle = Styles.TEXT_SUBTLE if self.dark_mode else Styles.TEXT_SUBTLE_LIGHT
+        open_orig = getattr(self, "btn_open_orig", None)
+        if open_orig is not None:
+            open_orig.setIcon(
+                Icons.get_icon(
+                    "folder", normal_color=subtle, active_color=subtle, size=14
+                )
+            )
+        burn = getattr(self, "btn_burn_in", None)
+        if burn is not None:
+            flame = "#85D7AE" if self.dark_mode else "#146655"
+            burn.setIcon(
+                Icons.get_icon("flame", normal_color=flame, active_color=flame, size=14)
+            )
+        search = getattr(self, "preview_search_input", None)
+        if search is not None and search.actions():
+            hint_color = "#8C9E97" if self.dark_mode else "#53655E"
+            search.actions()[0].setIcon(
+                Icons.get_icon(
+                    "search",
+                    normal_color=hint_color,
+                    active_color=hint_color,
+                    size=14,
+                )
+            )
+        hint_text = "#8C9E97" if self.dark_mode else "#53655E"
+        for note_attr in (
+            "lbl_home_output_note",
+            "lbl_pipeline_cta_note",
+            "lbl_convert_output_note",
+        ):
+            note = getattr(self, note_attr, None)
+            if note is not None:
+                note.setStyleSheet(
+                    "font-family: 'JetBrains Mono'; font-size: 11.5px;"
+                    f" color: {hint_text};"
+                )
         if hasattr(self, "lbl_engine_dot"):
             dot_color = "#85D7AE" if self.dark_mode else "#146655"
             self.lbl_engine_dot.setStyleSheet(
@@ -1021,9 +1080,8 @@ class MainWindow(QMainWindow):
         header_text.addWidget(self.lbl_home_sub)
 
         self.lbl_home_pill = LamePill(t("home.pill_local"))
-        self.lbl_home_pill.set_kind("info")
-        header_row.addLayout(header_text)
-        header_row.addStretch()
+        self.lbl_home_pill.set_kind("ready")
+        header_row.addLayout(header_text, stretch=1)
         header_row.addWidget(self.lbl_home_pill, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(header_row)
 
@@ -1076,7 +1134,12 @@ class MainWindow(QMainWindow):
         self.cb_engine.addItem(t("home.engine_deepl"), "deepl")
         self.cb_engine.addItem(t("home.engine_google"), "google")
         self.cb_engine.addItem(t("home.engine_openai"), "openai")
-        engine_box.addWidget(self.lbl_engine)
+        engine_label_row = QHBoxLayout()
+        engine_label_row.setSpacing(6)
+        engine_label_row.addWidget(_make_status_dot())
+        engine_label_row.addWidget(self.lbl_engine)
+        engine_label_row.addStretch()
+        engine_box.addLayout(engine_label_row)
         engine_box.addWidget(self.cb_engine)
 
         sel_layout.addLayout(src_box)
@@ -1117,6 +1180,7 @@ class MainWindow(QMainWindow):
         cta_row = QHBoxLayout()
         self.btn_process = LameButton(t("home.btn_process"))
         self.btn_process.set_role("affirmative")
+        self.btn_process.setProperty("class", "btn-lg")
         self.btn_process.setFixedHeight(44)
         self.btn_process.setIcon(
             Icons.get_icon(
@@ -1176,13 +1240,13 @@ class MainWindow(QMainWindow):
         self.lbl_studio_pill = LamePill("", "info")
         self.lbl_studio_pill.setVisible(False)
         head_row.addWidget(self.lbl_studio_pill, alignment=Qt.AlignmentFlag.AlignTop)
-        self.lbl_preview_sub_counter = LamePill(t("preview.sub_count_zero"), "neutral")
+        self.lbl_preview_sub_counter = LamePill(t("preview.sub_count_zero"), "ready")
         head_row.addWidget(
             self.lbl_preview_sub_counter, alignment=Qt.AlignmentFlag.AlignTop
         )
         page_layout.addLayout(head_row)
 
-        toolbar = LameFrame(card_spec)
+        toolbar = LameFrame(card_white_spec)
         tb_layout = QHBoxLayout(toolbar)
         tb_layout.setContentsMargins(12, 8, 12, 8)
         tb_layout.setSpacing(10)
@@ -1268,21 +1332,20 @@ class MainWindow(QMainWindow):
         page_layout.addWidget(toolbar)
 
         splitter = QSplitter(Qt.Orientation.Vertical)
+        self.studio_splitter = splitter
         splitter.setHandleWidth(8)
-        splitter.setStyleSheet(f"""
-            QSplitter::handle:vertical {{
-                background-color: {Styles.SURFACE_RAISED};
-                height: 6px;
-                margin: 2px 20px;
-                border-radius: 3px;
-            }}
-            QSplitter::handle:vertical:hover {{
-                background-color: {Styles.ACCENT};
-            }}
+        splitter.setStyleSheet("""
+            QSplitter::handle:vertical {
+                background-color: transparent;
+                height: 8px;
+            }
+            QSplitter::handle:vertical:hover {
+                background-color: transparent;
+            }
         """)
 
         self.video_player = VideoPreviewPlayer()
-        deck_card = LameFrame(card_spec)
+        deck_card = LameFrame(card_white_spec)
         deck_layout = QVBoxLayout(deck_card)
         deck_layout.setContentsMargins(14, 14, 14, 14)
         deck_layout.addWidget(self.video_player)
@@ -1333,10 +1396,9 @@ class MainWindow(QMainWindow):
         self.lbl_clean_sub.setWordWrap(True)
         clean_header_text.addWidget(self.lbl_clean_title)
         clean_header_text.addWidget(self.lbl_clean_sub)
-        clean_header.addLayout(clean_header_text)
+        clean_header.addLayout(clean_header_text, stretch=1)
         self.lbl_clean_pill = LamePill(t("clean.pill"))
         self.lbl_clean_pill.set_kind("neutral")
-        clean_header.addStretch()
         clean_header.addWidget(self.lbl_clean_pill, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(clean_header)
 
@@ -1369,6 +1431,7 @@ class MainWindow(QMainWindow):
             ),
         ):
             info_card = LameFrame(sub_card_spec)
+            info_card.setMinimumHeight(108)
             info_layout = QVBoxLayout(info_card)
             info_layout.setContentsMargins(14, 12, 14, 12)
             info_layout.setSpacing(6)
@@ -1401,6 +1464,7 @@ class MainWindow(QMainWindow):
         clean_cta_row.setSpacing(12)
         self.btn_fast_clean = LameButton(t("clean.btn_clean"))
         self.btn_fast_clean.set_role("affirmative")
+        self.btn_fast_clean.setProperty("class", "btn-lg")
         self.btn_fast_clean.setFixedHeight(44)
         self.btn_fast_clean.setIcon(
             Icons.get_icon(
@@ -1417,6 +1481,7 @@ class MainWindow(QMainWindow):
             f"font-size: 12px; color: {Styles.TEXT_FAINT};"
         )
         self.lbl_clean_cta_hint.setWordWrap(True)
+        self.lbl_clean_cta_hint.setMinimumWidth(240)
         clean_cta_row.addWidget(self.lbl_clean_cta_hint)
         clean_cta_row.addStretch()
         self.lbl_clean_output_note = QLabel(t("clean.output_note"))
@@ -1458,11 +1523,10 @@ class MainWindow(QMainWindow):
         self.lbl_convert_sub.setWordWrap(True)
         convert_header_text.addWidget(self.lbl_convert_title)
         convert_header_text.addWidget(self.lbl_convert_sub)
-        convert_header.addLayout(convert_header_text)
+        convert_header.addLayout(convert_header_text, stretch=1)
         self.lbl_convert_pill = LamePill("")
         self.lbl_convert_pill.set_kind("info")
         self.lbl_convert_pill.hide()
-        convert_header.addStretch()
         convert_header.addWidget(
             self.lbl_convert_pill, alignment=Qt.AlignmentFlag.AlignTop
         )
@@ -1544,6 +1608,7 @@ class MainWindow(QMainWindow):
         convert_cta_row = QHBoxLayout()
         self.btn_run_convert = LameButton(t("convert.btn_convert"))
         self.btn_run_convert.set_role("affirmative")
+        self.btn_run_convert.setProperty("class", "btn-lg")
         self.btn_run_convert.setFixedHeight(44)
         self.btn_run_convert.setIcon(
             Icons.get_icon(
@@ -1648,7 +1713,8 @@ class MainWindow(QMainWindow):
         self.btn_choose_media.clicked.connect(self._choose_transcribe_file)
         file_row.addWidget(self.btn_choose_media)
         m_layout.addLayout(file_row)
-        self.wave_chamber = AcousticChamber(WaveformView(), glow_alpha=0.09)
+        self.transcribe_waveform = WaveformView()
+        self.wave_chamber = AcousticChamber(self.transcribe_waveform, glow_alpha=0.09)
         self.wave_chamber.setFixedHeight(118)
         m_layout.addWidget(self.wave_chamber)
         layout.addWidget(media_card)
@@ -1709,6 +1775,21 @@ class MainWindow(QMainWindow):
         self.cb_transcribe_format.addItem(t("transcribe.fmt_vtt_name"), "vtt")
 
         self.lbl_transcribe_device = _field("transcribe.device")
+
+        def _dotted_group(label: QLabel, combo: LameComboBox) -> QWidget:
+            box = QWidget()
+            box_layout = QVBoxLayout(box)
+            box_layout.setContentsMargins(0, 0, 0, 0)
+            box_layout.setSpacing(6)
+            label_row = QHBoxLayout()
+            label_row.setSpacing(6)
+            label_row.addWidget(_make_status_dot())
+            label_row.addWidget(label)
+            label_row.addStretch()
+            box_layout.addLayout(label_row)
+            box_layout.addWidget(combo)
+            return box
+
         self.cb_transcribe_device = LameComboBox()
         self.cb_transcribe_device.addItem(t("transcribe.device_auto"), "auto")
         self.cb_transcribe_device.addItem(t("transcribe.device_cpu"), "cpu")
@@ -1724,7 +1805,9 @@ class MainWindow(QMainWindow):
             _field_group(self.lbl_transcribe_format, self.cb_transcribe_format), 1, 0
         )
         grid.addWidget(
-            _field_group(self.lbl_transcribe_device, self.cb_transcribe_device), 1, 1
+            _dotted_group(self.lbl_transcribe_device, self.cb_transcribe_device),
+            1,
+            1,
         )
         o_layout.addLayout(grid)
         layout.addWidget(opts_card)
@@ -1742,6 +1825,7 @@ class MainWindow(QMainWindow):
         cta_row.setSpacing(12)
         self.btn_start_transcribe = LameButton()
         self.btn_start_transcribe.set_role("affirmative")
+        self.btn_start_transcribe.setProperty("class", "btn-lg")
         self.btn_start_transcribe.setFixedHeight(44)
         self.btn_start_transcribe.setText(t("transcribe.btn_start"))
         self.btn_start_transcribe.setIcon(
@@ -1825,6 +1909,7 @@ class MainWindow(QMainWindow):
         )
         if chosen:
             self.current_media_path = chosen
+            self.transcribe_waveform.set_media_loaded(True)
             self.lbl_transcribe_file.setText(os.path.basename(chosen))
             size_mb = os.path.getsize(chosen) / (1024 * 1024)
             ext = os.path.splitext(chosen)[1].lstrip(".").upper()
@@ -2152,6 +2237,22 @@ class MainWindow(QMainWindow):
             self.cb_pipeline_target.addItem(lang["name"], lang["code"])
         self.cb_pipeline_target.setCurrentIndex(self.cb_pipeline_target.findData("en"))
         self.lbl_pipeline_provider = QLabel(t("pipeline.provider"))
+
+        def dotted_group(label: QLabel, combo: LameComboBox) -> QWidget:
+            group = QWidget()
+            group_layout = QVBoxLayout(group)
+            group_layout.setContentsMargins(0, 0, 0, 0)
+            group_layout.setSpacing(6)
+            label.setStyleSheet(field_style)
+            label_row = QHBoxLayout()
+            label_row.setSpacing(6)
+            label_row.addWidget(_make_status_dot())
+            label_row.addWidget(label)
+            label_row.addStretch()
+            group_layout.addLayout(label_row)
+            group_layout.addWidget(combo)
+            return group
+
         self.cb_pipeline_provider = LameComboBox()
         for name_key, code in [
             ("pipeline.provider_google", "google"),
@@ -2181,7 +2282,7 @@ class MainWindow(QMainWindow):
         grid_bottom = QGridLayout()
         grid_bottom.setHorizontalSpacing(14)
         grid_bottom.addWidget(
-            field_group(self.lbl_pipeline_provider, self.cb_pipeline_provider), 0, 0
+            dotted_group(self.lbl_pipeline_provider, self.cb_pipeline_provider), 0, 0
         )
         grid_bottom.addWidget(
             field_group(self.lbl_pipeline_format, self.cb_pipeline_format), 0, 1
@@ -2240,6 +2341,7 @@ class MainWindow(QMainWindow):
 
         self.btn_start_pipeline = LameButton(t("pipeline.btn_start"))
         self.btn_start_pipeline.set_role("affirmative")
+        self.btn_start_pipeline.setProperty("class", "btn-lg")
         self.btn_start_pipeline.setFixedHeight(44)
         self.btn_start_pipeline.setIcon(
             Icons.get_icon(
@@ -2304,8 +2406,7 @@ class MainWindow(QMainWindow):
         fmt = self.cb_pipeline_format
         fmt.set_code_tag(f".{fmt.currentData() or 'srt'}")
         for combo in (self.cb_pipeline_lang, self.cb_pipeline_target):
-            code = str(combo.currentData() or "")
-            combo.set_code_tag(code.upper() if code else "")
+            combo.set_code_tag(str(combo.currentData() or ""))
 
     def _choose_pipeline_file(self) -> None:
         chosen = ask_open_file(
@@ -2534,10 +2635,11 @@ class MainWindow(QMainWindow):
     def _build_batch_page(self) -> QWidget:
         page = QWidget()
         page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(34, 26, 34, 30)
         container = QWidget()
         container.setMaximumWidth(16777215)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(34, 26, 34, 30)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
 
         self.lbl_batch_title = QLabel(t("batch.title"))
@@ -2637,6 +2739,7 @@ class MainWindow(QMainWindow):
         batch_header = self.batch_table.horizontalHeader()
         if batch_header is not None:
             batch_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        _left_align_header(self.batch_table)
         batch_vheader = self.batch_table.verticalHeader()
         if batch_vheader is not None:
             batch_vheader.setVisible(False)
@@ -2647,14 +2750,24 @@ class MainWindow(QMainWindow):
         )
         self.batch_table.setMinimumHeight(240)
         shell_layout.addWidget(self.batch_table)
+        self.batch_empty_hint_frame = LameFrame(well_spec)
+        hint_layout = QHBoxLayout(self.batch_empty_hint_frame)
+        hint_layout.setContentsMargins(12, 10, 12, 10)
+        hint_layout.setSpacing(10)
+        hint_icon = QLabel()
+        hint_icon.setPixmap(
+            Icons.get_pixmap("upload", color=Styles.TEXT_MUTED, size=15)
+        )
+        hint_layout.addWidget(hint_icon)
         self.lbl_batch_empty_hint = QLabel(
             f"{t('batch.empty_hint_drag')}\n{t('batch.empty_hint_rules')}"
         )
         self.lbl_batch_empty_hint.setStyleSheet(
-            f"font-size: 12px; color: {Styles.TEXT_MUTED}; padding: 10px 12px;"
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
         )
         self.lbl_batch_empty_hint.setWordWrap(True)
-        shell_layout.addWidget(self.lbl_batch_empty_hint)
+        hint_layout.addWidget(self.lbl_batch_empty_hint, stretch=1)
+        shell_layout.addWidget(self.batch_empty_hint_frame)
         layout.addWidget(table_shell)
         self._batch_done_count = 0
         self._refresh_batch_pill()
@@ -2685,7 +2798,9 @@ class MainWindow(QMainWindow):
         self.lbl_batch_pill.set_kind("info")
         hint = getattr(self, "lbl_batch_empty_hint", None)
         if hint is not None:
-            hint.setVisible(self.batch_table.rowCount() == 0)
+            frame = getattr(self, "batch_empty_hint_frame", None)
+            if frame is not None:
+                frame.setVisible(self.batch_table.rowCount() == 0)
             hint.setText(f"{t('batch.empty_hint_drag')}\n{t('batch.empty_hint_rules')}")
 
     def _select_deepl_plan(self, pro: bool) -> None:
@@ -2853,9 +2968,8 @@ class MainWindow(QMainWindow):
         )
         self.lbl_lang_effective.setWordWrap(True)
         self.lbl_lang_effective.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
         )
-        lang_label_row.addWidget(self.lbl_lang_effective, stretch=1)
         lang_layout.addLayout(lang_label_row)
         self.cb_settings_lang = LameComboBox()
         self.cb_settings_lang.addItem(t("settings.lang_auto"), "auto")
@@ -2870,6 +2984,7 @@ class MainWindow(QMainWindow):
         )
         self.cb_settings_lang.set_code_tag(str(cfg_lang))
         lang_layout.addWidget(self.cb_settings_lang)
+        lang_layout.addWidget(self.lbl_lang_effective)
 
         settings_grid = QGridLayout()
         settings_grid.setHorizontalSpacing(18)
@@ -2933,6 +3048,7 @@ class MainWindow(QMainWindow):
             f" color: {Styles.TEXT_FAINT};"
         )
         d_layout.addWidget(self.lbl_deepl_endpoint)
+        self.lbl_deepl_endpoint.hide()
         self.rb_deepl_free.clicked.connect(lambda: self._select_deepl_plan(False))
         self.rb_deepl_pro.clicked.connect(lambda: self._select_deepl_plan(True))
         self.txt_deepl_key.textChanged.connect(
@@ -2996,6 +3112,7 @@ class MainWindow(QMainWindow):
         save_row.setSpacing(14)
         self.btn_save_settings = LameButton(t("settings.btn_save"))
         self.btn_save_settings.set_role("affirmative")
+        self.btn_save_settings.setProperty("class", "btn-lg")
         self.btn_save_settings.setFixedHeight(44)
         self.btn_save_settings.setIcon(
             Icons.get_icon(
@@ -3287,13 +3404,18 @@ class MainWindow(QMainWindow):
                 )
             frame.update()
         if not path:
-            self.lbl_convert_pill.hide()
-            self.lbl_convert_output_note.setText("")
+            self.lbl_convert_pill.setText(t("pipeline.no_file"))
+            self.lbl_convert_pill.set_kind("neutral")
+            self.lbl_convert_pill.show()
+            self.lbl_convert_output_note.setText(
+                t("convert.output_note", name=f"*_processed.{target}")
+            )
             return
         source = os.path.splitext(path)[1].lstrip(".").upper()
         self.lbl_convert_pill.setText(
             t("convert.pill_ready", source=source, target=target.upper())
         )
+        self.lbl_convert_pill.set_kind("info")
         self.lbl_convert_pill.show()
         base, _ = os.path.splitext(os.path.basename(path))
         self.lbl_convert_output_note.setText(
@@ -4226,6 +4348,7 @@ class MainWindow(QMainWindow):
         if history_header is not None:
             history_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.history_table.setColumnWidth(0, 150)
+        self.history_table.setColumnWidth(3, 170)
         self.history_table.setColumnWidth(8, 84)
         history_vheader = self.history_table.verticalHeader()
         if history_vheader is not None:
@@ -4284,6 +4407,7 @@ class MainWindow(QMainWindow):
             t("history.col_actions"),
         ]
         self.history_table.setHorizontalHeaderLabels([h.upper() for h in headers])
+        _left_align_header(self.history_table)
         try:
             with HistoryStore() as store:
                 rows = store.recent_runs(limit=100)
@@ -4425,6 +4549,7 @@ class MainWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet("background: transparent; border: none;")
 
@@ -4984,6 +5109,7 @@ class MainWindow(QMainWindow):
                     t("batch.col_status").upper(),
                 ]
             )
+            _left_align_header(self.batch_table)
             self.btn_start_batch.setText(t("batch.btn_start"))
             self.btn_cancel_batch.setText(t("batch.btn_cancel"))
             self._refresh_batch_pill()
@@ -5064,7 +5190,7 @@ class MainWindow(QMainWindow):
             self.lbl_dev_bio.setText(t("about.author_bio"))
             self.btn_github.setText(t("about.btn_profile") + f" (@{APP_GITHUB_OWNER})")
             self.btn_repo.setText(t("about.btn_repo") + " (SRT4U)")
-            self.lbl_lic_title.setText(t("about.license_title"))
+            self.lbl_lic_title.setText(t("about.license_title").upper())
             self.lbl_lic_name.setText(t("about.license_name"))
             self.lbl_lic_para.setText(t("about.license_desc"))
             self.lbl_perm_title.setText(t("about.perm_title"))

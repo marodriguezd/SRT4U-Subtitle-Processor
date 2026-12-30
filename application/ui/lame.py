@@ -23,6 +23,7 @@ from PyQt6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPen,
+    QPixmap,
     QRadialGradient,
 )
 from PyQt6.QtWidgets import (
@@ -162,7 +163,7 @@ def card_spec(dark: bool) -> LameSpec:
     return _spec(
         dark,
         LameSpec(18, 3.7, "#1A1B23", ("#2C363B", "#2C363B", "#2C363B")),
-        LameSpec(18, 3.7, "#FFFFFF", ("#D4DFD8", "#D4DFD8", "#D4DFD8")),
+        LameSpec(18, 3.7, "#F9FBF8", ("#D4DFD8", "#D4DFD8", "#D4DFD8")),
     )
 
 
@@ -190,7 +191,12 @@ def container_spec(dark: bool) -> LameSpec:
 def sub_card_spec(dark: bool) -> LameSpec:
     return _spec(
         dark,
-        LameSpec(13, 3.7, "#1E262B", ("#2C363B", "#2C363B", "#2C363B")),
+        LameSpec(
+            13,
+            3.7,
+            "#1E262B",
+            ("rgba(216,239,226,0.14)", "#2C363B", "#2C363B"),
+        ),
         LameSpec(13, 3.7, "#EBF1EC", ("#C9D6CE", "#C9D6CE", "#C9D6CE")),
     )
 
@@ -321,12 +327,16 @@ class LameButton(QPushButton):
             paint_lame(painter, QRectF(self.rect()), focus)
         # The label is drawn by hand: the stylesheet style would override
         # the palette with its generic QPushButton text colour.
-        if state == "disabled":
+        if state == "disabled" and self._role == "danger":
+            text_color = QColor(self._ROLE_TEXT["danger"][0 if dark else 1])
+        elif state == "disabled":
             text_color = QColor("#6D8779" if dark else "#60726A")
         elif self._role in self._ROLE_TEXT:
             text_color = QColor(self._ROLE_TEXT[self._role][0 if dark else 1])
         else:
-            text_color = QColor(Styles.TEXT if dark else Styles.TEXT_MAIN_LIGHT)
+            text_color = QColor(
+                Styles.TEXT_SUBTLE if dark else Styles.TEXT_SUBTLE_LIGHT
+            )
         painter.setPen(text_color)
         painter.setFont(self.font())
         text = self.text()
@@ -339,8 +349,18 @@ class LameButton(QPushButton):
             icon_w = icon_size.width() + (6 if text else 0)
         x = (self.width() - icon_w - text_w) / 2
         if not icon.isNull():
-            mode = QIcon.Mode.Disabled if state == "disabled" else QIcon.Mode.Normal
-            pixmap = icon.pixmap(icon_size, mode)
+            pixmap = icon.pixmap(icon_size, QIcon.Mode.Normal)
+            if state == "disabled":
+                tinted = QPixmap(pixmap.size())
+                tinted.fill(Qt.GlobalColor.transparent)
+                tint = QPainter(tinted)
+                tint.drawPixmap(0, 0, pixmap)
+                tint.setCompositionMode(
+                    QPainter.CompositionMode.CompositionMode_SourceIn
+                )
+                tint.fillRect(tinted.rect(), text_color)
+                tint.end()
+                pixmap = tinted
             painter.drawPixmap(
                 int(x), int((self.height() - icon_size.height()) / 2), pixmap
             )
@@ -393,7 +413,7 @@ def button_spec(role: str, dark: bool, state: str) -> LameSpec:
                 3.7,
                 "#2E1E22",
                 (
-                    "rgba(242,116,107,0.36)",
+                    "rgba(242,116,107,0.62)",
                     "rgba(242,116,107,0.36)",
                     "rgba(242,116,107,0.36)",
                 ),
@@ -408,7 +428,7 @@ def button_spec(role: str, dark: bool, state: str) -> LameSpec:
                 3.7,
                 "#1D3831",
                 (
-                    "rgba(133,215,174,0.34)",
+                    "rgba(133,215,174,0.58)",
                     "rgba(133,215,174,0.34)",
                     "rgba(133,215,174,0.34)",
                 ),
@@ -489,6 +509,7 @@ class LamePill(QLabel):
     """Status pill: Lamé background, text painted in the kind's tone."""
 
     _TEXT_COLORS = {
+        "ready": ("#85D7AE", "#0C3C32"),
         "ok": ("#B4EED1", "#0C3C32"),
         "affirmative": ("#C4EEB2", "#153827"),
         "warn": ("#FFE0BC", "#452403"),
@@ -545,6 +566,7 @@ class LamePill(QLabel):
 def pill_spec(kind: str, dark: bool) -> LameSpec:
     """Lamé spec for the status pill kinds used across the app."""
     fills = {
+        "ready": ("#253330", "#D3EFE4"),
         "ok": ("#1D3831", "#D3EFE4"),
         "affirmative": ("#224434", "#D7ECDF"),
         "warn": ("#33251B", "#F8E8D4"),

@@ -871,6 +871,7 @@ class SelectableOption(LameFrame):
         super().__init__(container_spec, parent)
         self._checked = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(10)
@@ -907,24 +908,30 @@ class SelectableOption(LameFrame):
 
     def setChecked(self, checked: bool) -> None:
         self._checked = checked
-        from .lame import button_spec
+        from .lame import LameSpec, button_spec
 
-        if checked:
-            self.set_spec_fn(lambda dark: button_spec("affirmative", dark, "normal"))
-            self.title_lbl.setStyleSheet(
-                "font-size: 13px; font-weight: 600; color: #C4EEB2;"
-            )
-            self.icon_lbl.setPixmap(
-                Icons.get_pixmap(self._icon_name, color="#C4EEB2", size=16)
-            )
-        else:
+        dark = Styles.is_dark()
+        if checked and dark:
+            self.set_spec_fn(lambda d: button_spec("affirmative", d, "normal"))
+            title_color, icon_color, sub_color = "#C4EEB2", "#C4EEB2", "#A8B8B2"
+        elif checked:
+            self.set_spec_fn(lambda d: LameSpec(13, 3.7, "#D7ECDF", ("#B9D2C2",) * 3))
+            title_color, icon_color, sub_color = "#153827", "#153827", "#2E3E37"
+        elif dark:
             self.set_spec_fn(container_spec)
-            self.title_lbl.setStyleSheet(
-                f"font-size: 13px; font-weight: 600; color: {Styles.TEXT};"
-            )
-            self.icon_lbl.setPixmap(
-                Icons.get_pixmap(self._icon_name, color=Styles.TEXT_MUTED, size=16)
-            )
+            title_color, icon_color, sub_color = "#EDF4EE", "#A8B8B2", "#8C9E97"
+        else:
+            self.set_spec_fn(lambda d: LameSpec(13, 3.7, "#FFFFFF", ("#C9D6CE",) * 3))
+            title_color, icon_color, sub_color = "#16201C", "#53655E", "#53655E"
+        self.title_lbl.setStyleSheet(
+            f"font-size: 13px; font-weight: 600; color: {title_color};"
+        )
+        self.sub_lbl.setStyleSheet(
+            f"font-family: 'JetBrains Mono'; font-size: 10.8px; color: {sub_color};"
+        )
+        self.icon_lbl.setPixmap(
+            Icons.get_pixmap(self._icon_name, color=icon_color, size=16)
+        )
         self.check_lbl.setVisible(checked)
 
     def setText(self, text: str) -> None:
@@ -938,6 +945,17 @@ class SelectableOption(LameFrame):
         super().mousePressEvent(event)
         self.clicked.emit()
 
+    def keyPressEvent(self, event: Optional[QKeyEvent]) -> None:
+        if event is not None and event.key() in (
+            Qt.Key.Key_Space,
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+        ):
+            self.clicked.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
 
 def _option_card_spec(dark: bool) -> LameSpec:
     # Dark options sit at N2; in Mineral they are pure white cards.
@@ -949,8 +967,6 @@ class OptionCard(LameFrame):
 
     def set_dimmed(self, dimmed: bool) -> None:
         # Off-state cards sit on the lower N1 surface per the preview.
-        from .lame import card_spec
-
         self.set_spec_fn(card_spec if dimmed else _option_card_spec)
 
     def __init__(
@@ -980,8 +996,7 @@ class OptionCard(LameFrame):
         text_layout.addWidget(self.t_lbl)
         text_layout.addWidget(self.d_lbl)
 
-        layout.addLayout(text_layout)
-        layout.addStretch()
+        layout.addLayout(text_layout, stretch=1)
         layout.addWidget(toggle)
 
     def set_texts(self, title: str, description: str) -> None:
@@ -1327,7 +1342,7 @@ class SubtitleDiffViewer(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        shell = LameFrame(card_spec)
+        shell = LameFrame(card_white_spec)
         shell_layout = QVBoxLayout(shell)
         shell_layout.setContentsMargins(1, 1, 1, 1)
         shell_layout.setSpacing(0)
@@ -1777,8 +1792,17 @@ class WaveformView(QWidget):
     """Stylized signal monitor for the Transcribe chamber well.
 
     Paints the designed waveform (primary bars over a VAD band with a
-    time ruler) as a deterministic decoration of the signal seat.
+    time ruler) as a deterministic decoration of the signal seat. With
+    no media loaded it paints only the idle baseline and ruler.
     """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._has_media = False
+
+    def set_media_loaded(self, loaded: bool) -> None:
+        self._has_media = loaded
+        self.update()
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         painter = QPainter(self)
@@ -1789,6 +1813,11 @@ class WaveformView(QWidget):
             return
         ruler_h = 14.0
         wave_h = height - ruler_h
+        if not self._has_media:
+            painter.setPen(QPen(QColor(133, 215, 174, 70), 1.5))
+            painter.drawLine(QPointF(6, wave_h / 2.0), QPointF(width - 6, wave_h / 2.0))
+            painter.end()
+            return
         band_x0, band_x1 = width * 0.30, width * 0.62
         painter.fillRect(
             QRectF(band_x0, 4, band_x1 - band_x0, wave_h - 8),
@@ -2087,7 +2116,7 @@ class VideoPreviewPlayer(QFrame):
         return f"""
             QSlider::groove:horizontal {{ height: 6px; background: {groove}; border-radius: 3px; }}
             QSlider::sub-page:horizontal {{ background: {accent}; border-radius: 3px; }}
-            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -3px 0; border-radius: 6px; background: {accent}; }}
+            QSlider::handle:horizontal {{ width: 0px; height: 0px; margin: 0; background: transparent; border: none; }}
         """
 
     def refresh_theme(self) -> None:
