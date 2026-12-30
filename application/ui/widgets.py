@@ -243,9 +243,6 @@ class SidebarThemeSeg(QWidget):
             self.mode_selected.emit("light")
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
-        from .icons import Icons
-        from .lame import LameSpec, paint_lame
-
         dark = Styles.is_dark()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
