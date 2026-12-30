@@ -60,6 +60,7 @@ from ..services.i18n_service import t
 from ..services.subtitle_service import SubtitleItem
 from .file_dialogs import ask_open_file
 from .icons import Icons
+from .lame import LameSpec, paint_lame
 from .styles import Styles, sync_minimum_size
 
 
@@ -74,8 +75,6 @@ class ModernToggle(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def paintEvent(self, e: Optional[QPaintEvent]) -> None:
-        from .lame import LameSpec, paint_lame
-
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         dark = Styles.is_dark()
@@ -129,8 +128,6 @@ class LogoBadge(QWidget):
         self.setFixedSize(38, 38)
 
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
-        from .lame import LameSpec, paint_lame
-
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         spec = LameSpec(

@@ -85,3 +85,16 @@ def test_toggle_geometry_and_colors(qtbot) -> None:
     toggle.update()
     # OFF: thumb and border are the outline tone over the well.
     assert _pixel(toggle, 12, 12).name().upper() == "#6E827B"
+
+
+def test_lame_path_clamps_both_radii_like_the_preview() -> None:
+    # Wide-short rect (200x20, r18): the JS clamp is rx = ry = min(r, w/2, h/2)
+    # = 10, so the top edge runs from x=10 to x=190 (not x=18 to x=182).
+    path = lame_path(200, 20, 18, 3.7)
+    polygon = path.toFillPolygon()
+    top_xs = [
+        polygon.at(i).x() for i in range(polygon.count()) if polygon.at(i).y() < 0.01
+    ]
+    assert top_xs, "the path must include the top edge"
+    assert abs(max(top_xs) - 190.0) < 1.0
+    assert abs(min(top_xs) - 10.0) < 1.0

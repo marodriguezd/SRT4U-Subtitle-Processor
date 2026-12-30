@@ -18,6 +18,7 @@ from PyQt6.QtGui import (
     QPainter,
     QPainterPath,
     QPaintEvent,
+    QPalette,
     QPen,
     QRadialGradient,
 )
@@ -50,8 +51,8 @@ def lame_path(
     y0 = inset
     iw = max(2.0, width - inset * 2)
     ih = max(2.0, height - inset * 2)
-    rx = min(radius, iw / 2)
-    ry = min(radius, ih / 2)
+    # The preview clamps both radii by the same value (rx == ry always).
+    rx = ry = min(radius, iw / 2, ih / 2)
     exp = 2.0 / exponent
     points: List[Tuple[float, float]] = []
 
@@ -94,7 +95,7 @@ class LameSpec:
 
     radius: float
     exponent: float
-    fill: str
+    fill: Optional[str]
     stroke: Optional[Tuple[str, str, str]] = None
     stroke_width: float = 1.05
     dash: Optional[Tuple[float, ...]] = None
@@ -109,7 +110,8 @@ def paint_lame(
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     fill_path = lame_path(rect.width(), rect.height(), spec.radius, spec.exponent)
     fill_path.translate(rect.topLeft())
-    painter.fillPath(fill_path, QBrush(QColor(spec.fill)))
+    if spec.fill is not None:
+        painter.fillPath(fill_path, QBrush(QColor(spec.fill)))
     if spec.stroke is None:
         return
     inset = spec.stroke_width / 2
@@ -252,13 +254,40 @@ class LameButton(QPushButton):
             return "hover"
         return "normal"
 
+    # Label colours per role from the design tokens (dark, light).
+    _ROLE_TEXT = {
+        "affirmative": ("#C4EEB2", "#E6F8DE"),
+        "mint": ("#B4EED1", "#0C3C32"),
+        "danger": ("#F4948C", "#AF302B"),
+    }
+
     def paintEvent(self, event: Optional[QPaintEvent]) -> None:
         painter = QPainter(self)
-        spec = button_spec(self._role, Styles.is_dark(), self._state())
+        dark = Styles.is_dark()
+        state = self._state()
+        spec = button_spec(self._role, dark, state)
         paint_lame(painter, QRectF(self.rect()), spec)
+        if self.hasFocus():
+            focus = LameSpec(
+                spec.radius,
+                spec.exponent,
+                None,
+                ("#A5D48B", "#A5D48B", "#A5D48B"),
+            )
+            paint_lame(painter, QRectF(self.rect()), focus)
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.state &= ~QStyle.StateFlag.State_HasFocus
+        if state == "disabled" and self._role == "affirmative":
+            option.palette.setColor(
+                QPalette.ColorRole.ButtonText,
+                QColor("#6D8779" if dark else "#60726A"),
+            )
+        elif self._role in self._ROLE_TEXT:
+            option.palette.setColor(
+                QPalette.ColorRole.ButtonText,
+                QColor(self._ROLE_TEXT[self._role][0 if dark else 1]),
+            )
         style = self.style()
         if style is not None:
             style.drawControl(
