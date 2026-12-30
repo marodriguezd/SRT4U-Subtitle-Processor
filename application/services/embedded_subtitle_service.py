@@ -30,7 +30,13 @@ TEXT_TRACK_FORMATS = {
     "webvtt": ("vtt", "webvtt"),
     "text": ("txt", "text"),
     "mov_text": ("srt", "subrip"),
+    "tx3g": ("srt", "subrip"),
     "hdmv_text_subtitle": ("srt", "subrip"),
+    # Decoded from text by FFmpeg itself (closed captions, teletext,
+    # Spruce): conversion to SRT, never stream-copyable, never OCR.
+    "eia_608": ("srt", "subrip"),
+    "dvb_teletext": ("srt", "subrip"),
+    "stl": ("srt", "subrip"),
     "mpl2": ("srt", "subrip"),
     "sami": ("srt", "subrip"),
     "microdvd": ("srt", "subrip"),
@@ -121,7 +127,11 @@ class EmbeddedProbe:
 
     @property
     def image_tracks(self) -> List[EmbeddedTrack]:
-        return [track for track in self.tracks if track.kind != "text"]
+        return [track for track in self.tracks if track.kind == "image"]
+
+    @property
+    def unsupported_tracks(self) -> List[EmbeddedTrack]:
+        return [track for track in self.tracks if track.kind == "unsupported"]
 
     def default_text_track(self) -> Optional[EmbeddedTrack]:
         """The container's default text track, else the first text track."""
@@ -142,6 +152,7 @@ class ExtractionResult:
     output_format: str
     lossless: bool
     image_tracks: List[EmbeddedTrack] = field(default_factory=list)
+    unsupported_tracks: List[EmbeddedTrack] = field(default_factory=list)
     duration_ms: int = 0
 
     def to_dict(self) -> dict:
@@ -159,6 +170,9 @@ class ExtractionResult:
             "output_format": self.output_format,
             "lossless": self.lossless,
             "image_tracks": [track.describe() for track in self.image_tracks],
+            "unsupported_tracks": [
+                track.describe() for track in self.unsupported_tracks
+            ],
             "duration_ms": self.duration_ms,
         }
 
@@ -260,17 +274,18 @@ class EmbeddedSubtitleService:
                 "the file contains no embedded subtitle tracks",
             )
         if chosen is None:
-            names = ", ".join(t.describe() for t in probe.image_tracks)
+            raise EmbeddedSubtitleError("no_text_tracks", self._no_text_message(probe))
+        if chosen.kind == "image":
             raise EmbeddedSubtitleError(
                 "no_text_tracks",
-                "only image-based subtitle tracks were found "
-                f"({names}); extracting those requires OCR",
+                f"track {chosen.describe()} is not a text track; "
+                "extracting it requires OCR",
             )
         if chosen.kind != "text":
             raise EmbeddedSubtitleError(
                 "no_text_tracks",
                 f"track {chosen.describe()} is not a text track; "
-                "extracting it requires OCR",
+                "its codec cannot be extracted yet",
             )
         fmt, encoder, lossless = self._resolve_output(chosen, output_format)
         destination = output_path or self._default_output(
@@ -290,7 +305,29 @@ class EmbeddedSubtitleService:
             output_format=fmt,
             lossless=lossless,
             image_tracks=probe.image_tracks,
+            unsupported_tracks=probe.unsupported_tracks,
             duration_ms=int((time.perf_counter() - started) * 1000),
+        )
+
+    @staticmethod
+    def _no_text_message(probe: EmbeddedProbe) -> str:
+        """Name each non-text group with its own reason, never a blanket OCR."""
+        image = ", ".join(t.describe() for t in probe.image_tracks)
+        unsupported = ", ".join(t.describe() for t in probe.unsupported_tracks)
+        if image and unsupported:
+            return (
+                "no extractable text tracks: the image-based ones "
+                f"({image}) require OCR and the others ({unsupported}) "
+                "use codecs that cannot be extracted yet"
+            )
+        if unsupported:
+            return (
+                "only subtitle tracks with unsupported codecs were found "
+                f"({unsupported}); those codecs cannot be extracted yet"
+            )
+        return (
+            "only image-based subtitle tracks were found "
+            f"({image}); extracting those requires OCR"
         )
 
     @staticmethod

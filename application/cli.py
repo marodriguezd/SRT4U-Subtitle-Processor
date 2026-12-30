@@ -350,7 +350,7 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="target_format",
         default=None,
         choices=("srt", "vtt", "ass", "txt"),
-        help="output format (default: the track's native format, without loss)",
+        help="output format (default: the track's native format)",
     )
     extract.add_argument(
         "--db",
@@ -1382,6 +1382,13 @@ def _run_extract(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
         names = ", ".join(track.describe() for track in result.image_tracks)
         print(
             f"NOTE: image-based tracks were not extracted (they require OCR): {names}",
+            file=sys.stderr,
+        )
+    if result.unsupported_tracks:
+        names = ", ".join(track.describe() for track in result.unsupported_tracks)
+        print(
+            "NOTE: tracks with unsupported codecs were not extracted "
+            f"(those codecs cannot be extracted yet): {names}",
             file=sys.stderr,
         )
     if args.stats_json:

@@ -325,6 +325,25 @@ class FormatConversionWorker(QThread):
             self.failed.emit(exc)
 
 
+class EmbeddedProbeWorker(QThread):
+    """Container probing off the UI thread (same shape as A1 workers)."""
+
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
+
+    def __init__(self, service: EmbeddedSubtitleService, file_path: str) -> None:
+        super().__init__()
+        self.service = service
+        self.file_path = file_path
+
+    def run(self) -> None:
+        try:
+            self.completed.emit(self.service.probe_tracks(self.file_path))
+        except Exception as exc:
+            logger.exception("Embedded probe failed")
+            self.failed.emit(exc)
+
+
 class EmbeddedExtractWorker(QThread):
     """Embedded-track extraction off the UI thread (same shape as A1 workers)."""
 
@@ -4136,7 +4155,10 @@ class MainWindow(QMainWindow):
         out_path = f"{base}_processed.{tgt_fmt}"
 
         self._io_worker: Union[
-            FormatConversionWorker, SubtitleLoadWorker, EmbeddedExtractWorker
+            FormatConversionWorker,
+            SubtitleLoadWorker,
+            EmbeddedExtractWorker,
+            EmbeddedProbeWorker,
         ] = FormatConversionWorker(
             service=self.subtitle_service,
             file_path=self.current_subtitle_path,
@@ -4198,13 +4220,19 @@ class MainWindow(QMainWindow):
         self.lbl_extract_output_note.setText("")
         if not self.extract_media_path:
             return
-        try:
-            probe = self.embedded_service.probe_tracks(self.extract_media_path)
-        except EmbeddedSubtitleError as exc:
-            ThemedMessageBox.warning(
-                self, t("extract.error_title"), self._extract_error_text(exc)
-            )
-            return
+        self._io_worker = EmbeddedProbeWorker(
+            self.embedded_service, self.extract_media_path
+        )
+        self._io_worker.completed.connect(self._on_extract_probed)
+        self._io_worker.failed.connect(self._on_extract_probe_failed)
+        self._io_worker.start()
+
+    def _on_extract_probe_failed(self, exc: Exception) -> None:
+        ThemedMessageBox.warning(
+            self, t("extract.error_title"), self._extract_error_text(exc)
+        )
+
+    def _on_extract_probed(self, probe: EmbeddedProbe) -> None:
         self.extract_probe = probe
         if not probe.tracks:
             ThemedMessageBox.warning(
@@ -4220,13 +4248,24 @@ class MainWindow(QMainWindow):
                 self.cb_extract_track.setCurrentIndex(index)
         self.cb_extract_track.setEnabled(len(probe.text_tracks) > 1)
         self.btn_run_extract.setEnabled(bool(probe.text_tracks))
+        notes = []
         if probe.image_tracks:
             names = ", ".join(track.describe() for track in probe.image_tracks)
-            self.lbl_extract_image_note.setText(t("extract.image_note", tracks=names))
+            notes.append(t("extract.image_note", tracks=names))
+        if probe.unsupported_tracks:
+            names = ", ".join(track.describe() for track in probe.unsupported_tracks)
+            notes.append(t("extract.unsupported_note", tracks=names))
+        if notes:
+            self.lbl_extract_image_note.setText("\n".join(notes))
             self.lbl_extract_image_note.show()
         if not probe.text_tracks:
+            descs = []
+            if probe.image_tracks:
+                descs.append(t("extract.image_only_desc"))
+            if probe.unsupported_tracks:
+                descs.append(t("extract.unsupported_only_desc"))
             ThemedMessageBox.warning(
-                self, t("extract.no_tracks_title"), t("extract.image_only_desc")
+                self, t("extract.no_tracks_title"), " ".join(descs)
             )
 
     def _run_extract(self) -> None:
@@ -4262,10 +4301,13 @@ class MainWindow(QMainWindow):
         self.lbl_extract_output_note.setText(
             t("extract.output_note", name=os.path.basename(result.output_path))
         )
+        success_key = (
+            "extract.success_desc" if result.lossless else "extract.success_converted"
+        )
         ThemedMessageBox.information(
             self,
             t("extract.success_title"),
-            t("extract.success_desc", path=result.output_path),
+            t(success_key, path=result.output_path),
         )
 
     def _on_extract_failed(self, exc: Exception) -> None:
@@ -4284,7 +4326,7 @@ class MainWindow(QMainWindow):
             if exc.error_type == "no_subtitle_tracks":
                 return t("extract.no_tracks_desc")
             if exc.error_type == "no_text_tracks":
-                return t("extract.image_only_desc")
+                return t("extract.no_text_desc")
         return t("extract.error_desc")
 
     def _show_file_too_large(self, exc: SubtitleFileTooLargeError) -> None:

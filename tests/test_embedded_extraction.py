@@ -88,6 +88,24 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'plain.mp4':
   Stream #0:1: Audio: aac (LC), 44100 Hz, mono, fltp
 """
 
+SECOND_DEFAULT_STDERR = """\
+Input #0, matroska,webm, from 'second.mkv':
+  Duration: 00:00:04.02, start: 0.000000, bitrate: 106 kb/s
+  Stream #0:0: Video: h264 (High), yuv420p(tv, progressive), 320x240, 10 fps
+  Stream #0:1(spa): Subtitle: subrip (srt)
+  Stream #0:2(eng): Subtitle: subrip (srt) (default)
+"""
+
+DECODED_TEXT_STDERR = """\
+Input #0, matroska,webm, from 'broadcast.mkv':
+  Duration: 00:01:00.00, start: 0.000000, bitrate: 800 kb/s
+  Stream #0:0: Video: h264 (High), yuv420p, 720x576, 25 fps
+  Stream #0:1(spa): Subtitle: dvb_teletext
+  Stream #0:2(eng): Subtitle: eia_608
+  Stream #0:3(eng): Subtitle: stl
+  Stream #0:4(spa): Subtitle: tx3g
+"""
+
 
 def _run_ffmpeg(*args: str) -> None:
     result = subprocess.run(
@@ -149,6 +167,54 @@ def multi_track_mkv(tmp_path_factory) -> Path:
     return target
 
 
+SRT_EN = (
+    "1\n00:00:01,000 --> 00:00:02,500\nHello world.\n\n"
+    "2\n00:00:03,000 --> 00:00:04,000\nSecond line.\n"
+)
+
+
+@pytest.fixture(scope="module")
+def second_default_mkv(tmp_path_factory) -> Path:
+    folder = tmp_path_factory.mktemp("embedded_second_default")
+    es_srt = folder / "es.srt"
+    es_srt.write_text(SRT_ES, encoding="utf-8")
+    en_srt = folder / "en.srt"
+    en_srt.write_text(SRT_EN, encoding="utf-8")
+    target = folder / "second.mkv"
+    _run_ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=4:size=320x240:rate=10",
+        "-i",
+        str(es_srt),
+        "-i",
+        str(en_srt),
+        "-map",
+        "0:v",
+        "-map",
+        "1",
+        "-map",
+        "2",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:s",
+        "copy",
+        "-metadata:s:s:0",
+        "language=spa",
+        "-metadata:s:s:1",
+        "language=eng",
+        "-disposition:s:0",
+        "0",
+        "-disposition:s:1",
+        "default",
+        str(target),
+    )
+    return target
+
+
 @pytest.fixture(scope="module")
 def no_track_mp4(tmp_path_factory) -> Path:
     folder = tmp_path_factory.mktemp("embedded_plain")
@@ -205,7 +271,30 @@ def test_parse_stderr_classifies_image_tracks_without_hiding_them():
     assert [track.kind for track in probe.tracks] == ["image", "image"]
     assert probe.text_tracks == []
     assert probe.image_tracks == probe.tracks
+    assert probe.unsupported_tracks == []
     assert probe.default_text_track() is None
+
+
+def test_parse_stderr_default_can_be_the_second_text_track():
+    probe = parse_probe_stderr(SECOND_DEFAULT_STDERR)
+    assert [track.is_default for track in probe.tracks] == [False, True]
+    default = probe.default_text_track()
+    assert default is not None
+    assert default.language == "eng"
+    assert default is probe.tracks[1]
+
+
+def test_parse_stderr_reads_codecs_ffmpeg_decodes_from_text():
+    probe = parse_probe_stderr(DECODED_TEXT_STDERR)
+    assert [track.codec for track in probe.tracks] == [
+        "dvb_teletext",
+        "eia_608",
+        "stl",
+        "tx3g",
+    ]
+    assert all(track.kind == "text" for track in probe.tracks)
+    assert all(track.native_format == "srt" for track in probe.tracks)
+    assert probe.unsupported_tracks == []
 
 
 def test_parse_stderr_without_subtitle_streams_is_empty():
@@ -320,6 +409,25 @@ def test_extract_single_text_track_uses_the_plain_default_name(tmp_path):
 
 
 @requires_ffmpeg
+def test_extract_prefers_the_default_when_it_is_the_second_track(
+    second_default_mkv, tmp_path
+):
+    target = tmp_path / "copy.mkv"
+    shutil.copy(second_default_mkv, target)
+    service = EmbeddedSubtitleService()
+    probe = service.probe_tracks(str(target))
+    assert [track.is_default for track in probe.text_tracks] == [False, True]
+    result = service.extract(str(target))
+    assert result.track == probe.text_tracks[1]
+    assert result.track.language == "eng"
+    assert result.output_path == str(tmp_path / "copy_extracted_1.srt")
+    items = SubtitleService().parse_subtitles(
+        Path(result.output_path).read_text(encoding="utf-8"), "srt"
+    )
+    assert _cue_tuples(items)[0] == (1000, 2500, "Hello world.")
+
+
+@requires_ffmpeg
 def test_extract_without_any_track_is_a_typed_error(no_track_mp4):
     with pytest.raises(EmbeddedSubtitleError) as excinfo:
         EmbeddedSubtitleService().extract(str(no_track_mp4))
@@ -341,6 +449,37 @@ def test_extract_image_only_container_names_the_image_tracks(monkeypatch, tmp_pa
     assert excinfo.value.error_type == "no_text_tracks"
     assert "hdmv_pgs_subtitle" in str(excinfo.value)
     assert "OCR" in str(excinfo.value)
+
+
+def test_extract_unsupported_only_container_never_blames_ocr(monkeypatch, tmp_path):
+    service = EmbeddedSubtitleService(ffmpeg_path=FFMPEG or "ffmpeg")
+    fake = EmbeddedProbe(
+        tracks=[EmbeddedTrack(stream_index=2, codec="arib_caption", language="jpn")]
+    )
+    monkeypatch.setattr(service, "probe_tracks", lambda _path: fake)
+    media = tmp_path / "broadcast.mkv"
+    media.write_bytes(b"placeholder")
+    with pytest.raises(EmbeddedSubtitleError) as excinfo:
+        service.extract(str(media))
+    assert excinfo.value.error_type == "no_text_tracks"
+    message = str(excinfo.value)
+    assert "arib_caption" in message
+    assert "OCR" not in message
+
+
+def test_extract_explicit_unsupported_track_never_blames_ocr(monkeypatch, tmp_path):
+    service = EmbeddedSubtitleService(ffmpeg_path=FFMPEG or "ffmpeg")
+    track = EmbeddedTrack(stream_index=2, codec="arib_caption", language="jpn")
+    fake = EmbeddedProbe(tracks=[track])
+    monkeypatch.setattr(service, "probe_tracks", lambda _path: fake)
+    media = tmp_path / "broadcast.mkv"
+    media.write_bytes(b"placeholder")
+    with pytest.raises(EmbeddedSubtitleError) as excinfo:
+        service.extract(str(media), track=track)
+    assert excinfo.value.error_type == "no_text_tracks"
+    message = str(excinfo.value)
+    assert "arib_caption" in message
+    assert "OCR" not in message
 
 
 def test_probe_rejects_missing_and_non_media_files(tmp_path):
@@ -517,7 +656,7 @@ def gui_boxes(monkeypatch):
 
 @requires_ffmpeg
 def test_gui_probe_populates_the_track_combo(
-    window, gui_boxes, monkeypatch, multi_track_mkv
+    window, gui_boxes, qapp, monkeypatch, multi_track_mkv
 ):
     from application.ui import main_window as main_window_module
 
@@ -527,8 +666,8 @@ def test_gui_probe_populates_the_track_combo(
         lambda *args, **kwargs: str(multi_track_mkv),
     )
     window._choose_extract_file()
+    assert _pump_until(qapp, lambda: window.cb_extract_track.count() == 2)
     assert gui_boxes["warning"] == []
-    assert window.cb_extract_track.count() == 2
     assert window.cb_extract_track.currentData() == 2
     assert window.cb_extract_track.isEnabled()
     assert window.btn_run_extract.isEnabled()
@@ -548,6 +687,7 @@ def test_gui_extract_writes_the_output_file(
         lambda *args, **kwargs: str(target),
     )
     window._choose_extract_file()
+    assert _pump_until(qapp, lambda: window.extract_probe is not None)
     window._run_extract()
     assert _pump_until(qapp, lambda: bool(gui_boxes["information"]))
     assert gui_boxes["critical"] == []
@@ -557,7 +697,7 @@ def test_gui_extract_writes_the_output_file(
 
 
 def test_gui_image_only_probe_warns_and_keeps_the_cta_disabled(
-    window, gui_boxes, monkeypatch, tmp_path
+    window, gui_boxes, qapp, monkeypatch, tmp_path
 ):
     from application.services.i18n_service import t
     from application.ui import main_window as main_window_module
@@ -576,7 +716,55 @@ def test_gui_image_only_probe_warns_and_keeps_the_cta_disabled(
         lambda *args, **kwargs: str(media),
     )
     window._choose_extract_file()
+    assert _pump_until(qapp, lambda: bool(gui_boxes["warning"]))
     assert not window.btn_run_extract.isEnabled()
     assert not window.lbl_extract_image_note.isHidden()
     warnings = gui_boxes["warning"]
     assert warnings and warnings[0][1] == t("extract.image_only_desc")
+
+
+@requires_ffmpeg
+def test_gui_extract_declares_the_conversion_on_success(
+    window, gui_boxes, qapp, monkeypatch, tmp_path
+):
+    from application.services.i18n_service import t
+    from application.ui import main_window as main_window_module
+
+    source = tmp_path / "only.srt"
+    source.write_text(SRT_ES, encoding="utf-8")
+    target = tmp_path / "single.mp4"
+    _run_ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=4:size=320x240:rate=10",
+        "-i",
+        str(source),
+        "-map",
+        "0:v",
+        "-map",
+        "1",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:s",
+        "mov_text",
+        "-metadata:s:s:0",
+        "language=spa",
+        str(target),
+    )
+    monkeypatch.setattr(
+        main_window_module,
+        "ask_open_file",
+        lambda *args, **kwargs: str(target),
+    )
+    window._choose_extract_file()
+    assert _pump_until(qapp, lambda: window.extract_probe is not None)
+    window._run_extract()
+    assert _pump_until(qapp, lambda: bool(gui_boxes["information"]))
+    assert gui_boxes["critical"] == []
+    output = tmp_path / "single_extracted.srt"
+    assert output.exists()
+    info = gui_boxes["information"]
+    assert info and info[0][1] == t("extract.success_converted", path=str(output))
