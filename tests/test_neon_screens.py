@@ -153,6 +153,7 @@ def test_cps_pill_refreshes_when_the_text_is_edited(qtbot) -> None:
     assert card.cps_pill._kind == "warn"
     assert card.cps_pill.text() == "80.0"
 
+
 def test_page_titles_match_the_preview(qtbot) -> None:
     window = MainWindow()
     qtbot.addWidget(window)
