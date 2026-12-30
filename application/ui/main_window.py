@@ -3028,7 +3028,7 @@ class MainWindow(QMainWindow):
             mini_layout.addWidget(caption)
             mini_layout.addWidget(value)
             mini_layout.addWidget(pill, alignment=Qt.AlignmentFlag.AlignLeft)
-            qa_grid.addWidget(mini)
+            qa_grid.addWidget(mini, 0, qa_grid.count())
             return value, pill
 
         qa_grid = QGridLayout()
