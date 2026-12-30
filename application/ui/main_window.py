@@ -87,6 +87,7 @@ from .widgets import (
     AcousticChamber,
     Divider,
     DropZone,
+    FlowLayout,
     LogoBadge,
     MetricCard,
     ModernToggle,
@@ -1979,9 +1980,8 @@ class MainWindow(QMainWindow):
         self.toggle_pipeline_burn = ModernToggle(checked=False)
 
         ribbon = LameFrame(card_spec)
-        ribbon_layout = QHBoxLayout(ribbon)
+        ribbon_layout = FlowLayout(ribbon, spacing=7)
         ribbon_layout.setContentsMargins(16, 12, 16, 12)
-        ribbon_layout.setSpacing(7)
         ribbon_defs: list[tuple[str, Optional[ModernToggle], str]] = [
             ("pipeline.step_transcribe", None, "affirmative"),
             ("pipeline.step_clean", self.toggle_pipeline_clean, ""),
@@ -1998,16 +1998,20 @@ class MainWindow(QMainWindow):
         for position, (key, toggle, always_kind) in enumerate(ribbon_defs):
             pill = LamePill("", always_kind or "neutral")
             self._ribbon_entries.append((pill, key, toggle, always_kind))
-            ribbon_layout.addWidget(pill)
+            pair = QWidget()
+            pair_layout = QHBoxLayout(pair)
+            pair_layout.setContentsMargins(0, 0, 0, 0)
+            pair_layout.setSpacing(7)
+            pair_layout.addWidget(pill)
             if position < len(ribbon_defs) - 1:
                 arrow = QLabel("→")
                 arrow.setStyleSheet(f"font-size: 12px; color: {Styles.TEXT_FAINT};")
-                ribbon_layout.addWidget(arrow)
+                pair_layout.addWidget(arrow)
+            ribbon_layout.addWidget(pair)
             if toggle is not None:
                 toggle.toggled.connect(
                     lambda _checked=False: self._refresh_pipeline_ribbon()
                 )
-        ribbon_layout.addStretch()
         layout.addWidget(ribbon)
 
         file_card = LameFrame(container_spec)
@@ -2756,7 +2760,11 @@ class MainWindow(QMainWindow):
         self.lbl_lang_effective.setStyleSheet(
             f"font-size: 11.5px; color: {Styles.TEXT_MUTED};"
         )
-        lang_label_row.addWidget(self.lbl_lang_effective)
+        self.lbl_lang_effective.setWordWrap(True)
+        self.lbl_lang_effective.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+        )
+        lang_label_row.addWidget(self.lbl_lang_effective, stretch=1)
         lang_layout.addLayout(lang_label_row)
         self.cb_settings_lang = LameComboBox()
         self.cb_settings_lang.addItem(t("settings.lang_auto"), "auto")
