@@ -591,6 +591,10 @@ class Styles:
             color: {muted};
             border-color: {border};
         }}
+        QPushButton.btn-lg {{
+            min-height: 42px;
+            max-height: 42px;
+        }}
         QPushButton.btn-sm {{
             min-height: 32px;
             max-height: 32px;
@@ -779,8 +783,8 @@ class Styles:
             min-height: 38px;
         }}
         QLineEdit.search-sm {{
-            min-height: 32px;
-            max-height: 32px;
+            min-height: 34px;
+            max-height: 34px;
             padding: 0 8px 0 4px;
             font-size: 12.8px;
         }}
