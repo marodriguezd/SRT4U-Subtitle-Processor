@@ -1112,7 +1112,9 @@ class SubtitleDiffViewer(QWidget):
         header_font.setWeight(QFont.Weight.Bold)
         header_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.9)
 
-        def _header_label(text: str, width: int = 0, align_right: bool = False):
+        def _header_label(
+            text: str, width: int = 0, align_right: bool = False
+        ) -> QLabel:
             label = QLabel(text)
             label.setFont(header_font)
             label.setStyleSheet(f"color: {Styles.TEXT_FAINT};")
