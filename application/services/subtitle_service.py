@@ -1339,6 +1339,24 @@ class SubtitleService:
         ]
         qa_report = QAReport(findings=findings)
         raw = report["analytics"]
+        intervals = sorted(
+            (item.start_ms, item.end_ms)
+            for item in processed_items
+            if item.start_ms >= 0 and item.end_ms > item.start_ms
+        )
+        sum_cue_ms = sum(end - start for start, end in intervals)
+        positive_gaps = [
+            nxt[0] - prev[1]
+            for prev, nxt in zip(intervals, intervals[1:], strict=False)
+            if nxt[0] - prev[1] > 0
+        ]
+        tag_bad = {
+            f.subtitle_index
+            for f in findings
+            if f.rule in ("malformed_formatting_tag", "formatting_tag_mismatch")
+            and f.subtitle_index is not None
+        }
+        cue_total = len(processed_items)
         rule_counts: dict = {}
         for finding in findings:
             rule_counts[finding.rule] = rule_counts.get(finding.rule, 0) + 1
@@ -1366,6 +1384,8 @@ class SubtitleService:
             ),
             timing=TimingMetrics(
                 total_duration_ms=int(raw["timing"]["total_duration_ms"]),
+                sum_cue_duration_ms=sum_cue_ms,
+                min_gap_ms=min(positive_gaps, default=0),
                 average_cps=float(raw["timing"]["average_cps"]),
                 max_cps=float(raw["timing"]["maximum_cps"]),
                 min_cps=float(raw["timing"]["min_cps"]),
@@ -1376,6 +1396,12 @@ class SubtitleService:
             ),
             quality=QualityMetrics(
                 line_length_violations=int(raw["quality"]["line_length_violations"]),
+                tags_valid_percent=(
+                    round(100.0 * (cue_total - len(tag_bad)) / cue_total, 1)
+                    if cue_total
+                    else 100.0
+                ),
+                tags_invalid_cues=len(tag_bad),
                 errors=int(raw["quality"]["errors"]),
                 warnings=int(raw["quality"]["warnings"]),
                 infos=int(raw["quality"]["infos"]),

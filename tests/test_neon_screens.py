@@ -1,10 +1,23 @@
 """Regression tests for the Neon screens (foundations through PR5)."""
 
+import pytest
+
+from application.services.i18n_service import get_i18n
 from application.ui.lame import LameButton, LameFrame
 from application.ui.main_window import MainWindow
 from application.ui.widgets import DropZone
 
 SAMPLE_SRT = "1\n00:00:01,000 --> 00:00:02,000\nHola\n\n2\n00:00:03,000 --> 00:00:04,000\nMundo\n"
+
+
+@pytest.fixture(autouse=True)
+def _english_ui():
+    # Other suites leave the shared i18n singleton in another language.
+    service = get_i18n()
+    previous = service.current_language
+    service.set_language("en", save_to_config=False)
+    yield
+    service.set_language(previous, save_to_config=False)
 
 
 def test_dropzone_empty_and_loaded_states(qtbot, tmp_path) -> None:
