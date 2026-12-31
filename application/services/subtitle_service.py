@@ -19,6 +19,7 @@ from .subtitle_analytics import (
     TimingMetrics,
 )
 from .subtitle_qa import QAFinding, QAReport, QARules, SubtitleQA
+from .tools_client import run_retime_cues
 from .translation_models import TranslationMetrics
 from .translation_service import TranslationService
 
@@ -356,6 +357,7 @@ class SubtitleService:
         self.qa_service = SubtitleQA(qa_rules)
         self.analytics_service = SubtitleAnalyticsService(qa_rules)
         self.last_engine_used: bool = False
+        self.last_tools_used: bool = False
         self.last_translation_metrics: Optional[TranslationMetrics] = None
         self._last_translation_started_at: Optional[float] = None
         self.last_translation_failures = 0
@@ -833,6 +835,23 @@ class SubtitleService:
         """
         if scale is not None and scale <= 0:
             raise ValueError("the scale factor must be positive")
+        self.last_tools_used = False
+        pairs = run_retime_cues(
+            [(item.start_ms, item.end_ms) for item in items], shift_ms, scale
+        )
+        if pairs is not None:
+            self.last_tools_used = True
+            return [
+                SubtitleItem(
+                    index=item.index,
+                    start_ms=start,
+                    end_ms=end,
+                    text=item.text,
+                    style=item.style,
+                    extra=item.extra,
+                )
+                for item, (start, end) in zip(items, pairs, strict=True)
+            ]
         retimed: List[SubtitleItem] = []
         for item in items:
             start = _retimed_ms(item.start_ms, shift_ms, scale)
@@ -1280,7 +1299,7 @@ class SubtitleService:
         check_cancelled()
 
         # The engine contract has no retiming step, so a retimed job
-        # always takes the Python path, like a translated one.
+        # never takes the engine path, like a translated one.
         retiming = shift_ms != 0 or (scale_factor is not None and scale_factor != 1)
         self.last_engine_used = False
         if (
