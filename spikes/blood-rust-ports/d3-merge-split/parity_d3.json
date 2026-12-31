@@ -1,0 +1,20 @@
+{
+  "oracle_root": "/home/hatch/workspace/SRT4U-d3",
+  "counts": {
+    "merge": 27,
+    "split": 31,
+    "parsetime": 30,
+    "random": 150
+  },
+  "failures": [],
+  "bench": {
+    "merge_core_cues": 60000,
+    "merge_core_blood_median_ms": 34.052,
+    "merge_core_python_median_ms": 233.641,
+    "split_core_cues": 40000,
+    "split_core_blood_median_ms": 23.428,
+    "split_core_python_median_ms": 137.222,
+    "merge_wall_blood_median_s": 0.179,
+    "merge_wall_python_median_s": 0.969
+  }
+}

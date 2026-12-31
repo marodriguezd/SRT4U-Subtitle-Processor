@@ -1,0 +1,367 @@
+namespace d3merge.srtio
+
+// SRT/WebVTT parsing and rendering for the D3 spike port, mirroring
+// SubtitleService._parse_srt / _parse_vtt / _format_srt / _format_vtt
+// and the shared grammar of application/services/timestamps.py.
+// Parsers return the cues plus the parse-issue kinds in encounter
+// order (the Python ParseIssue kinds), never a bare count: D3 reports
+// dropped cues by kind, so the port must too.
+
+pub struct BadTimestamp {
+    priv text: str
+}
+
+pub struct Cue {
+    pub index: u64
+    pub start_ms: i64
+    pub end_ms: i64
+    pub text: str
+    pub extra: str
+}
+
+/// Outcome of validating one cue's two timestamps.
+pub struct TsCheck {
+    pub ok: bool
+    pub kind: str
+    pub start_ms: i64
+    pub end_ms: i64
+}
+
+priv fn digits_value(s: str) -> Option<u64> {
+    if s.is_empty() {
+        return .None
+    }
+    let v: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' {
+            return .None
+        }
+        v = v * 10 + (b - '0').to_u64()
+        i += 1
+    }
+    .Some(v)
+}
+
+priv fn component(raw: str, max_len: u64, whole: str) -> u64 fails { BadTimestamp } {
+    if max_len > 0 && raw.len() > max_len {
+        fail BadTimestamp { text: whole.clone() }
+    }
+    let .Some(v) = digits_value(raw) else { fail BadTimestamp { text: whole.clone() } }
+    v
+}
+
+priv fn clock_to_ms(hours: u64, minutes: u64, seconds: u64, whole: str) -> i64 fails { BadTimestamp } {
+    if minutes > 59 || seconds > 59 {
+        fail BadTimestamp { text: whole.clone() }
+    }
+    ((hours * 3600 + minutes * 60 + seconds) * 1000).to_i64()
+}
+
+priv fn fraction_ms(raw: str, whole: str) -> i64 fails { BadTimestamp } {
+    if raw.is_empty() {
+        return 0
+    }
+    if raw.len() > 3 {
+        fail BadTimestamp { text: whole.clone() }
+    }
+    let .Some(v) = digits_value(raw) else { fail BadTimestamp { text: whole.clone() } }
+    let scaled = if raw.len() == 1 { v * 100 } else if raw.len() == 2 { v * 10 } else { v }
+    scaled.to_i64()
+}
+
+/// The shared grammar: ``parse_timestamp_to_ms`` of timestamps.py.
+pub fn parse_to_ms(text: str) -> i64 fails { BadTimestamp } {
+    let normalized = text.trim().replace(",", ".")
+    if normalized.is_empty() {
+        fail BadTimestamp { text: text.clone() }
+    }
+    let parts = normalized.split(":")
+    if parts.len() != 2 && parts.len() != 3 {
+        fail BadTimestamp { text: text.clone() }
+    }
+    let hours_raw = if parts.len() == 3 { parts.get_cloned(0) ?? "" } else { "0" }
+    let minutes_raw = parts.get_cloned(if parts.len() == 3 { 1 } else { 0 }) ?? ""
+    let seconds_raw = parts.get_cloned(if parts.len() == 3 { 2 } else { 1 }) ?? ""
+    let hours = component(hours_raw, 0, text)?
+    let minutes = component(minutes_raw, 2, text)?
+    let dot = seconds_raw.find(".") catch { NotFound { .. } => seconds_raw.len() }
+    let whole = if dot < seconds_raw.len() { seconds_raw[0..dot] } else { seconds_raw }
+    let fraction = if dot < seconds_raw.len() { seconds_raw[dot + 1..seconds_raw.len()] } else { "" }
+    let seconds = component(whole, 2, text)?
+    clock_to_ms(hours, minutes, seconds, text)? + fraction_ms(fraction, text)?
+}
+
+priv fn pad(value: u64, width: u64) -> str {
+    let digits = std.text.show(value)
+    if digits.len() >= width {
+        return digits
+    }
+    let out: str = ""
+    let missing = width - digits.len()
+    let i: u64 = 0
+    while i < missing {
+        out.push("0")
+        i += 1
+    }
+    out.push(digits)
+    out
+}
+
+priv fn ms_to_clock(ms: i64, separator: str) -> str {
+    let rest = if ms > 0 { ms } else { 0 }
+    let hours = (rest / 3600000).to_u64()
+    let minutes = ((rest % 3600000) / 60000).to_u64()
+    let seconds = ((rest % 60000) / 1000).to_u64()
+    let millis = (rest % 1000).to_u64()
+    "${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)}${separator}${pad(millis, 3)}"
+}
+
+pub fn ms_to_srt(ms: i64) -> str {
+    ms_to_clock(ms, ",")
+}
+
+pub fn ms_to_vtt(ms: i64) -> str {
+    ms_to_clock(ms, ".")
+}
+
+/// Python's splitlines for the CR family: CRLF and lone CR both split.
+pub fn split_lines(content: str) -> Vec<str> {
+    let normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+    normalized.lines()
+}
+
+priv fn strip_newlines(s: str) -> str {
+    let lo: u64 = 0
+    let hi = s.len()
+    while lo < hi && s.byte(lo) == '\n' {
+        lo += 1
+    }
+    while hi > lo && s.byte(hi - 1) == '\n' {
+        hi -= 1
+    }
+    s[lo..hi].clone()
+}
+
+priv fn all_digits(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+/// parse_to_ms as an Option, for callers in other namespaces (the
+/// BadTimestamp pattern is sealed to this namespace).
+pub fn parse_to_ms_opt(text: str) -> Option<i64> {
+    let ms = parse_to_ms(text) catch { BadTimestamp { .. } => return .None }
+    .Some(ms)
+}
+
+pub fn safe_timestamps(start_raw: str, end_raw: str) -> TsCheck {
+    let start = parse_to_ms(start_raw) catch { BadTimestamp { .. } => return TsCheck { ok: false, kind: "invalid_timestamp", start_ms: 0, end_ms: 0 } }
+    let end = parse_to_ms(end_raw) catch { BadTimestamp { .. } => return TsCheck { ok: false, kind: "invalid_timestamp", start_ms: 0, end_ms: 0 } }
+    if end < start {
+        return TsCheck { ok: false, kind: "reversed_timing", start_ms: start, end_ms: end }
+    }
+    TsCheck { ok: true, kind: "", start_ms: start, end_ms: end }
+}
+
+priv const SRT_TS: str = "(?:\\d{1,}):(?:\\d{1,2}):(?:\\d{1,2})[,.](?:\\d{1,3})"
+priv const VTT_TS: str = "(?:(?:\\d{1,}):)?(?:\\d{1,2}):(?:\\d{1,2})[.](?:\\d{1,3})"
+
+/// The two timing-line matchers, compiled once like the Python module's.
+pub struct Timing {
+    priv srt: regex.Matcher
+    priv vtt: regex.Matcher
+}
+
+pub fn Timing.new() -> Timing fails { regex.Refused } {
+    let options = regex.CompileOptions { budget: regex.BudgetMode.Runtime }
+    Timing {
+        srt: regex.Matcher.compile("(${SRT_TS})\\s*-->\\s*(${SRT_TS})", options)?,
+        vtt: regex.Matcher.compile("(${VTT_TS})\\s*-->\\s*(${VTT_TS})", options)?,
+    }
+}
+
+priv fn timing_groups(m: regex.Matcher, line: str) -> Option<(str, str, u64)> {
+    let caps = regex.Matcher.captures(m, line)?
+    let start = caps.text(line, 1)?
+    let end = caps.text(line, 2)?
+    let (_, match_end) = caps.group(0)?
+    .Some((start, end, match_end))
+}
+
+/// Parse SRT content by walking lines, like the Python `_parse_srt`.
+pub fn Timing.parse_srt(t: Timing, content: str) -> (Vec<Cue>, Vec<str>) {
+    let lines = split_lines(content)
+    let total = lines.len()
+    let items: Vec<Cue> = []
+    let kinds: Vec<str> = []
+    let index: u64 = 0
+    let pos: u64 = 0
+    let first_timing: u64 = total + 1
+    while pos < total {
+        let line = lines.get_cloned(pos) ?? ""
+        let found = timing_groups(t.srt, line)
+        if found is .None {
+            pos += 1
+            continue
+        }
+        let .Some((start_raw, end_raw, _)) = found else { continue }
+        if first_timing == total + 1 {
+            first_timing = pos
+        }
+        pos += 1
+        let text_lines: Vec<str> = []
+        while pos < total {
+            let candidate = lines.get_cloned(pos) ?? ""
+            if timing_groups(t.srt, candidate) is .Some(_) {
+                break
+            }
+            if all_digits(candidate.trim()) {
+                let look = pos + 1
+                while look < total && (lines.get_cloned(look) ?? "").trim().is_empty() {
+                    look += 1
+                }
+                if look < total && timing_groups(t.srt, lines.get_cloned(look) ?? "") is .Some(_) {
+                    break
+                }
+            }
+            text_lines.push(candidate)
+            pos += 1
+        }
+        let check = safe_timestamps(start_raw, end_raw)
+        if !check.ok {
+            kinds.push(check.kind.clone())
+            continue
+        }
+        let text = strip_newlines(std.text.join(text_lines, "\n"))
+        if text.trim().is_empty() {
+            kinds.push("empty_cue")
+            continue
+        }
+        index += 1
+        items.push(Cue { index, start_ms: check.start_ms, end_ms: check.end_ms, text, extra: "" })
+    }
+    if first_timing <= total {
+        let off: u64 = 0
+        while off < first_timing {
+            let candidate = (lines.get_cloned(off) ?? "").trim()
+            if !candidate.is_empty() && !all_digits(candidate) {
+                kinds.push("unattached_text")
+            }
+            off += 1
+        }
+    }
+    (items, kinds)
+}
+
+priv fn is_block_header(line: str, word: str) -> bool {
+    line == word || line.starts_with("${word} ") || line.starts_with("${word}\t")
+}
+
+/// Parse WebVTT content, like the Python `_parse_vtt`.
+pub fn Timing.parse_vtt(t: Timing, content: str) -> (Vec<Cue>, Vec<str>) {
+    let lines = split_lines(content)
+    let total = lines.len()
+    let items: Vec<Cue> = []
+    let kinds: Vec<str> = []
+    let curr: u64 = 1
+    let i: u64 = 0
+    while i < total {
+        let line = (lines.get_cloned(i) ?? "").trim().clone()
+        if line.is_empty() {
+            i += 1
+            continue
+        }
+        if is_block_header(line, "NOTE") || is_block_header(line, "STYLE") || is_block_header(line, "REGION") {
+            i += 1
+            while i < total && !(lines.get_cloned(i) ?? "").trim().is_empty() {
+                i += 1
+            }
+            continue
+        }
+        if line == "WEBVTT" || line.starts_with("WEBVTT ") || line.starts_with("WEBVTT\t") {
+            i += 1
+            continue
+        }
+        let found = timing_groups(t.vtt, line)
+        if found is .None && i + 1 < total {
+            let next = (lines.get_cloned(i + 1) ?? "").trim().clone()
+            let found_next = timing_groups(t.vtt, next)
+            if found_next is .Some(_) {
+                found = found_next
+                line = next
+                i += 1
+            }
+        }
+        if found is .None {
+            i += 1
+            continue
+        }
+        let .Some((start_raw, end_raw, match_end)) = found else { continue }
+        let after = line[match_end..line.len()].trim().clone()
+        let extra = if after.is_empty() { "" } else { after }
+        let text_lines: Vec<str> = []
+        i += 1
+        while i < total && !(lines.get_cloned(i) ?? "").trim().is_empty() {
+            let raw = lines.get_cloned(i) ?? ""
+            if timing_groups(t.vtt, raw) is .Some(_) {
+                break
+            }
+            text_lines.push(raw.trim().clone())
+            i += 1
+        }
+        let check = safe_timestamps(start_raw, end_raw)
+        if !check.ok {
+            kinds.push(check.kind.clone())
+            continue
+        }
+        let text = std.text.join(text_lines, "\n")
+        if text.trim().is_empty() {
+            kinds.push("empty_cue")
+            continue
+        }
+        items.push(Cue { index: curr, start_ms: check.start_ms, end_ms: check.end_ms, text, extra })
+        curr += 1
+    }
+    (items, kinds)
+}
+
+pub fn format_srt(items: Vec<Cue>) -> str {
+    let blocks: Vec<str> = []
+    let idx: u64 = 0
+    for item in items {
+        idx += 1
+        blocks.push("${idx}\n${ms_to_srt(item.start_ms)} --> ${ms_to_srt(item.end_ms)}\n${item.text}\n")
+    }
+    let joined = std.text.join(blocks, "\n").trim().clone()
+    joined.push("\n")
+    joined
+}
+
+pub fn format_vtt(items: Vec<Cue>) -> str {
+    let lines: Vec<str> = []
+    lines.push("WEBVTT\n")
+    let idx: u64 = 0
+    for item in items {
+        idx += 1
+        let cue_line = "${ms_to_vtt(item.start_ms)} --> ${ms_to_vtt(item.end_ms)}"
+        if !item.extra.is_empty() {
+            cue_line.push(" ${item.extra}")
+        }
+        lines.push("${idx}\n${cue_line}\n${item.text}\n")
+    }
+    let joined = std.text.join(lines, "\n").trim().clone()
+    joined.push("\n")
+    joined
+}

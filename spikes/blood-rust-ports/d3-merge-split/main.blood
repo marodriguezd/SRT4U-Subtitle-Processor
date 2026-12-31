@@ -1,0 +1,231 @@
+namespace d3merge
+
+// Standalone D3 merge/split port (spike): mirrors
+// application/services/merge_split_service.py.
+//   d3merge parsetime <text>                -> "OK <ms>" | "ERROR"
+//   d3merge merge <out|-> <in1> <in2> ...   -> result line | "ERROR <kind>"
+//   d3merge split-at <in> <time> <p1|-> <p2|->
+//   d3merge split-at-ms <in> <int> <p1|-> <p2|->
+//   d3merge split-count <in> <int> <p1|-> <p2|->
+//   d3merge split-none <in> | split-both <in> <int> <int>
+//   d3merge benchmerge <reps> <in1> <in2> <in3>
+//   d3merge benchsplit <reps> <in> <count>
+// "-" as an output path means the service default name.
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        run() catch { e => { let _ = dbg(e); 1 } }
+    }
+}
+
+priv fn out(s: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { e => { let _ = dbg(e); () } }
+}
+
+priv fn parse_i64(s: str) -> Option<i64> {
+    let v = std.num.parse_i64(s) catch { e => return .None }
+    .Some(v)
+}
+
+priv fn kinds_csv(kinds: Vec<str>) -> str {
+    if kinds.is_empty() {
+        return "-"
+    }
+    std.text.join(kinds, ",")
+}
+
+priv fn print_merge(r: d3merge.service.MergeOutcome) -> () needs { std.sys.Stdio } {
+    if !r.ok {
+        out("ERROR ${r.error_kind}\n")
+        return
+    }
+    out("OK format=${r.output_format} cues=${r.cue_count} issues=${r.issue_count} kinds=${kinds_csv(r.kinds.clone())} out=${r.output_path}\n")
+}
+
+priv fn print_split(r: d3merge.service.SplitOutcome) -> () needs { std.sys.Stdio } {
+    if !r.ok {
+        out("ERROR ${r.error_kind}\n")
+        return
+    }
+    out("OK format=${r.output_format} part1=${r.part1_cues} part2=${r.part2_cues} cut_offset=${r.cut_offset_ms} issues=${r.issue_count} kinds=${kinds_csv(r.kinds.clone())} p1=${r.part1_path} p2=${r.part2_path}\n")
+}
+
+priv fn dash_to_empty(s: str) -> str {
+    if s == "-" {
+        return ""
+    }
+    s.clone()
+}
+
+priv fn run() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, regex.Refused } {
+    let args = std.os.args()
+    if args.len() == 0 {
+        out("usage: d3merge parsetime|merge|split-at|split-at-ms|split-count|split-none|split-both|benchmerge|benchsplit ...\n")
+        return 2
+    }
+    let mode = args.get_cloned(0) ?? ""
+    if mode == "parsetime" {
+        if args.len() < 2 {
+            return 2
+        }
+        let ms = d3merge.service.parse_split_time(args.get_cloned(1) ?? "") catch { d3merge.service.BadSplitTime { .. } => { out("ERROR\n"); return 0 } }
+        out("OK ${ms}\n")
+        return 0
+    }
+    let timing = d3merge.srtio.Timing.new()?
+    if mode == "merge" {
+        if args.len() < 3 {
+            return 2
+        }
+        let output = dash_to_empty(args.get_cloned(1) ?? "")
+        let inputs: Vec<str> = []
+        let i: u64 = 2
+        while i < args.len() {
+            inputs.push(args.get_cloned(i) ?? "")
+            i += 1
+        }
+        print_merge(d3merge.service.merge_files(timing, inputs, output))
+        return 0
+    }
+    if mode == "split-at" {
+        if args.len() < 5 {
+            return 2
+        }
+        let at_ms = d3merge.service.parse_split_time(args.get_cloned(2) ?? "") catch { d3merge.service.BadSplitTime { .. } => { out("ERROR invalid_split_time\n"); return 0 } }
+        let cut = d3merge.service.Cut { has_at: true, at_ms, has_count: false, count: 0 }
+        print_split(d3merge.service.split_file(timing, args.get_cloned(1) ?? "", cut, dash_to_empty(args.get_cloned(3) ?? ""), dash_to_empty(args.get_cloned(4) ?? "")))
+        return 0
+    }
+    if mode == "split-at-ms" {
+        if args.len() < 5 {
+            return 2
+        }
+        let .Some(at_ms) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+        let cut = d3merge.service.Cut { has_at: true, at_ms, has_count: false, count: 0 }
+        print_split(d3merge.service.split_file(timing, args.get_cloned(1) ?? "", cut, dash_to_empty(args.get_cloned(3) ?? ""), dash_to_empty(args.get_cloned(4) ?? "")))
+        return 0
+    }
+    if mode == "split-count" {
+        if args.len() < 5 {
+            return 2
+        }
+        let .Some(count) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+        let cut = d3merge.service.Cut { has_at: false, at_ms: 0, has_count: true, count }
+        print_split(d3merge.service.split_file(timing, args.get_cloned(1) ?? "", cut, dash_to_empty(args.get_cloned(3) ?? ""), dash_to_empty(args.get_cloned(4) ?? "")))
+        return 0
+    }
+    if mode == "split-none" {
+        if args.len() < 2 {
+            return 2
+        }
+        let cut = d3merge.service.Cut { has_at: false, at_ms: 0, has_count: false, count: 0 }
+        print_split(d3merge.service.split_file(timing, args.get_cloned(1) ?? "", cut, "", ""))
+        return 0
+    }
+    if mode == "split-both" {
+        if args.len() < 4 {
+            return 2
+        }
+        let .Some(at_ms) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+        let .Some(count) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+        let cut = d3merge.service.Cut { has_at: true, at_ms, has_count: true, count }
+        print_split(d3merge.service.split_file(timing, args.get_cloned(1) ?? "", cut, "", ""))
+        return 0
+    }
+    if mode == "benchmerge" {
+        if args.len() < 5 {
+            return 2
+        }
+        let .Some(reps) = parse_i64(args.get_cloned(1) ?? "") else { return 2 }
+        // Parse the three inputs once; the timed section is the merge
+        // transform plus rendering, like the Python bench.
+        let parsed: Vec<Vec<d3merge.srtio.Cue>> = []
+        let pi: u64 = 0
+        while pi < 3 {
+            let .Some((content, _)) = d3merge.textio.read_subtitle(args.get_cloned(2 + pi) ?? "") else { return 2 }
+            let (items, _) = timing.parse_srt(content)
+            parsed.push(items)
+            pi += 1
+        }
+        let durations: Vec<u64> = []
+        let probe: i64 = 0
+        let out_len: u64 = 0
+        let rep: i64 = 0
+        while rep < reps {
+            let t0 = std.perf.now_ns()
+            let merged: Vec<d3merge.srtio.Cue> = []
+            let offset_ms: i64 = 0
+            let fi: u64 = 0
+            while fi < 3 {
+                let items = parsed[fi]
+                let ci: u64 = 0
+                while ci < items.len() {
+                    let item = items[ci]
+                    merged.push(d3merge.srtio.Cue { index: item.index, start_ms: item.start_ms + offset_ms, end_ms: item.end_ms + offset_ms, text: item.text.clone(), extra: item.extra.clone() })
+                    ci += 1
+                }
+                if !items.is_empty() {
+                    offset_ms += items[items.len() - 1].end_ms
+                }
+                fi += 1
+            }
+            let rendered = d3merge.srtio.format_srt(merged)
+            durations.push(std.perf.now_ns() - t0)
+            probe = merged[0].start_ms + merged[merged.len() - 1].end_ms + merged.len().to_i64()
+            out_len = rendered.len()
+            rep += 1
+        }
+        durations.sort()
+        let median = durations.get_cloned(durations.len() / 2) ?? 0
+        out("median_ns=${median} out_len=${out_len} probe=${probe}\n")
+        return 0
+    }
+    if mode == "benchsplit" {
+        if args.len() < 4 {
+            return 2
+        }
+        let .Some(reps) = parse_i64(args.get_cloned(1) ?? "") else { return 2 }
+        let .Some(count) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+        let .Some((content, _)) = d3merge.textio.read_subtitle(args.get_cloned(2) ?? "") else { return 2 }
+        let (items, _) = timing.parse_srt(content)
+        let index = count.to_u64()
+        let durations: Vec<u64> = []
+        let out_len: u64 = 0
+        let probe: i64 = 0
+        let rep: i64 = 0
+        while rep < reps {
+            let t0 = std.perf.now_ns()
+            let first: Vec<d3merge.srtio.Cue> = []
+            let second: Vec<d3merge.srtio.Cue> = []
+            let i: u64 = 0
+            while i < items.len() {
+                if i < index {
+                    first.push(items[i].clone())
+                } else {
+                    second.push(items[i].clone())
+                }
+                i += 1
+            }
+            let cut_offset = if first.is_empty() { 0 } else { first[first.len() - 1].end_ms }
+            let shifted_second: Vec<d3merge.srtio.Cue> = []
+            let j: u64 = 0
+            while j < second.len() {
+                let item = second[j]
+                shifted_second.push(d3merge.srtio.Cue { index: item.index, start_ms: item.start_ms - cut_offset, end_ms: item.end_ms - cut_offset, text: item.text.clone(), extra: item.extra.clone() })
+                j += 1
+            }
+            let r1 = d3merge.srtio.format_srt(first)
+            let r2 = d3merge.srtio.format_srt(shifted_second)
+            durations.push(std.perf.now_ns() - t0)
+            out_len = r1.len() + r2.len()
+            probe = cut_offset + shifted_second.len().to_i64()
+            rep += 1
+        }
+        durations.sort()
+        let median = durations.get_cloned(durations.len() / 2) ?? 0
+        out("median_ns=${median} out_len=${out_len} probe=${probe}\n")
+        return 0
+    }
+    out("unknown mode\n")
+    2
+}

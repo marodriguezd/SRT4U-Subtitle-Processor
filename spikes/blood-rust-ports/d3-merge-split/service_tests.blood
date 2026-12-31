@@ -1,0 +1,50 @@
+namespace d3merge
+
+test "parse_split_time golden values" {
+    assert d3merge.service.parse_split_time("00:01:30.500")? == 90500
+    assert d3merge.service.parse_split_time("01:30,500")? == 90500
+    assert d3merge.service.parse_split_time("90")? == 90000
+    assert d3merge.service.parse_split_time("90.5")? == 90500
+    assert d3merge.service.parse_split_time("0")? == 0
+    assert d3merge.service.parse_split_time("0.001")? == 1
+    assert d3merge.service.parse_split_time("1:30")? == 90000
+}
+
+priv fn split_time_verdict(text: str) -> i64 {
+    d3merge.service.parse_split_time(text) catch { d3merge.service.BadSplitTime { .. } => -1 }
+}
+
+test "parse_split_time rejects" {
+    let bad = ["", "abc", "-5", "0.0001", "1:99:00", "1/2", "1e3", "1_0", "+90", "1e-3", ".5", "90.", "90.5.5", "1:60:00"]
+    for text in bad {
+        assert split_time_verdict(text) == -1
+    }
+}
+
+test "detect_format prefers the extension" {
+    assert d3merge.service.detect_format("WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nHi\n", "movie.srt") == "srt"
+    assert d3merge.service.detect_format("whatever", "movie.VTT") == "vtt"
+    assert d3merge.service.detect_format("whatever", "movie.ssa") == "ass"
+}
+
+test "detect_format sniffs content without a known extension" {
+    assert d3merge.service.detect_format("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n", "movie") == "vtt"
+    assert d3merge.service.detect_format("1\n00:00:01,000 --> 00:00:02,000\nHi\n", "movie.data") == "srt"
+    assert d3merge.service.detect_format("[Script Info]\nTitle: x\n", "movie") == "ass"
+    assert d3merge.service.detect_format("just prose\n", "movie") == "txt"
+}
+
+test "split_ext follows splitext" {
+    let (base, ext) = d3merge.service.split_ext("/tmp/a/movie.srt")
+    assert base == "/tmp/a/movie" && ext == ".srt"
+    let (base2, ext2) = d3merge.service.split_ext("/tmp/a/.srt")
+    assert base2 == "/tmp/a/.srt" && ext2 == ""
+    let (base3, ext3) = d3merge.service.split_ext("dir.with.dot/movie")
+    assert base3 == "dir.with.dot/movie" && ext3 == ""
+}
+
+test "normalize_path collapses dots" {
+    assert d3merge.service.normalize_path("/a/b/../b/c.srt") == "/a/b/c.srt"
+    assert d3merge.service.normalize_path("/a/./b//c.srt") == "/a/b/c.srt"
+    assert d3merge.service.normalize_path("a/b/../../c") == "c"
+}
