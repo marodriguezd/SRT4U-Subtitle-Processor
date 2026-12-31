@@ -248,9 +248,7 @@ def _merge_case(
     args = ["merge", out_path if out_path else "-"] + in_paths
     line = _run_port(binary, *args, cwd=tmp)
     data = (
-        _port_outputs([oracle[0].rsplit("out=", 1)[1]])
-        if line.startswith("OK")
-        else {}
+        _port_outputs([oracle[0].rsplit("out=", 1)[1]]) if line.startswith("OK") else {}
     )
     _compare(failures, name, oracle, line, data)
 
@@ -376,7 +374,9 @@ def test_merge_parity(tools_binary: Path, tmp_path: Path) -> None:
         ["m1", "m2"],
     )
     run("merge sniffed srt", {"m1.data": a, "m2.data": b}, ["m1.data", "m2.data"])
-    run("merge utf8 bom", {"a.srt": b"\xef\xbb\xbf" + a, "b.srt": b}, ["a.srt", "b.srt"])
+    run(
+        "merge utf8 bom", {"a.srt": b"\xef\xbb\xbf" + a, "b.srt": b}, ["a.srt", "b.srt"]
+    )
     run(
         "merge utf16le bom",
         {"a.srt": b"\xff\xfe" + SAMPLE_A.encode("utf-16-le"), "b.srt": b},
@@ -404,7 +404,10 @@ def test_merge_parity(tools_binary: Path, tmp_path: Path) -> None:
     )
     run(
         "merge truncated utf8 seq",
-        {"a.srt": b"1\n00:00:01,000 --> 00:00:02,500\nCut \xe2\x82 here.\n", "b.srt": b},
+        {
+            "a.srt": b"1\n00:00:01,000 --> 00:00:02,500\nCut \xe2\x82 here.\n",
+            "b.srt": b,
+        },
         ["a.srt", "b.srt"],
     )
     run(
@@ -615,7 +618,9 @@ def test_split_parity(tools_binary: Path, tmp_path: Path) -> None:
                 if m_line.startswith("OK")
                 else {}
             )
-            _compare(failures, f"round trip merge at={at}", (o_line, o_data), m_line, m_data)
+            _compare(
+                failures, f"round trip merge at={at}", (o_line, o_data), m_line, m_data
+            )
             for p in (p1, p2):
                 if Path(p).exists():
                     Path(p).unlink()
@@ -912,7 +917,15 @@ def test_random_parity(tools_binary: Path, tmp_path: Path) -> None:
                 content = _gen_vtt(rng, rng.randint(0, 30))
             files[name] = content.encode()
             names.append(name)
-        _merge_case(failures, tools_binary, f"random merge {trial}", files, names, None, tmp_path)
+        _merge_case(
+            failures,
+            tools_binary,
+            f"random merge {trial}",
+            files,
+            names,
+            None,
+            tmp_path,
+        )
         cases += 1
     for trial in range(60):
         fmt = rng.choice(["srt", "vtt"])
