@@ -54,6 +54,7 @@ from ..services.merge_split_service import (
     SplitResult,
     parse_split_time,
 )
+from ..services.studio_edit_service import CueMatch, StudioEditError
 from ..services.subtitle_service import (
     ProcessingResult,
     SubtitleCancelledError,
@@ -1479,6 +1480,61 @@ class MainWindow(QMainWindow):
 
         page_layout.addWidget(toolbar)
 
+        find_bar = LameFrame(card_spec)
+        fb_layout = QHBoxLayout(find_bar)
+        fb_layout.setContentsMargins(12, 8, 12, 8)
+        fb_layout.setSpacing(10)
+
+        self.studio_find_input = LameLineEdit()
+        self.studio_find_input.setPlaceholderText(t("studio.find_placeholder"))
+        self.studio_find_input.setFixedSize(210, 34)
+        fb_layout.addWidget(self.studio_find_input)
+
+        self.studio_replace_input = LameLineEdit()
+        self.studio_replace_input.setPlaceholderText(t("studio.replace_placeholder"))
+        self.studio_replace_input.setFixedSize(210, 34)
+        fb_layout.addWidget(self.studio_replace_input)
+
+        self.lbl_find_case = QLabel(t("studio.case_sensitive"))
+        self.lbl_find_case.setStyleSheet(
+            f"font-size: 11.5px; font-weight: 500; color: {Styles.TEXT_SUBTLE};"
+        )
+        fb_layout.addWidget(self.lbl_find_case)
+        # The page's filter search is case-insensitive; the panel opens
+        # the same way and the toggle opts into exact case.
+        self.tgl_find_case = ModernToggle(checked=False)
+        fb_layout.addWidget(self.tgl_find_case)
+
+        def _find_button(text_key: str) -> LameButton:
+            button = LameButton()
+            button.set_role("neutral")
+            button.setProperty("class", "btn-sm")
+            button.setFixedHeight(34)
+            button.setText(t(text_key))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            return button
+
+        self.btn_find_next = _find_button("studio.btn_find_next")
+        self.btn_find_next.clicked.connect(self._on_find_next)
+        fb_layout.addWidget(self.btn_find_next)
+        self.btn_replace_one = _find_button("studio.btn_replace")
+        self.btn_replace_one.clicked.connect(self._on_replace_current)
+        fb_layout.addWidget(self.btn_replace_one)
+        self.btn_replace_all = _find_button("studio.btn_replace_all")
+        self.btn_replace_all.clicked.connect(self._on_replace_all)
+        fb_layout.addWidget(self.btn_replace_all)
+
+        self.lbl_find_feedback = QLabel("")
+        self.lbl_find_feedback.setStyleSheet(
+            f"font-size: 11.5px; font-weight: 500; color: {Styles.TEXT_SUBTLE};"
+        )
+        fb_layout.addWidget(self.lbl_find_feedback)
+        fb_layout.addStretch()
+        page_layout.addWidget(find_bar)
+
+        self._find_cursor: Tuple[int, int] = (0, 0)
+        self._current_match: Optional[CueMatch] = None
+
         splitter = QSplitter(Qt.Orientation.Vertical)
         self.studio_splitter = splitter
         splitter.setHandleWidth(8)
@@ -1500,6 +1556,7 @@ class MainWindow(QMainWindow):
         self.diff_viewer = SubtitleDiffViewer()
 
         self.diff_viewer.subtitles_edited.connect(self._on_subtitles_edited)
+        self.diff_viewer.edit_rejected.connect(self._on_studio_edit_rejected)
         self.diff_viewer.cue_selected.connect(self.video_player.seek_to_ms)
         self.diff_viewer.count_changed.connect(self._on_preview_count_changed)
         if self.video_player.player is not None:
@@ -4675,6 +4732,110 @@ class MainWindow(QMainWindow):
         """Apply the pending search once the user stops typing."""
         self.diff_viewer.filter_subtitles(self._pending_search)
 
+    _STUDIO_ERROR_KEYS = frozenset(
+        {
+            "end_not_after_start",
+            "overlaps_previous",
+            "overlaps_next",
+            "negative_time",
+            "invalid_time",
+            "empty_query",
+            "index_out_of_range",
+            "match_out_of_range",
+        }
+    )
+
+    def _on_studio_edit_rejected(self, error_type: str) -> None:
+        """Present a refused Studio edit; nothing was applied."""
+        key = (
+            f"studio.error.{error_type}"
+            if error_type in self._STUDIO_ERROR_KEYS
+            else "studio.error.generic"
+        )
+        ThemedMessageBox.warning(self, t("studio.reject_title"), t(key))
+
+    def _find_case_sensitive(self) -> bool:
+        return self.tgl_find_case.isChecked()
+
+    def _tracked_match(self, query: str, case_sensitive: bool) -> Optional[CueMatch]:
+        """The tracked match, if it still exists verbatim in the cues."""
+        match = self._current_match
+        if match is None:
+            return None
+        current = self.diff_viewer.edit_service.find_matches(
+            self.diff_viewer.processed_items, query, case_sensitive
+        )
+        for candidate in current:
+            if (candidate.cue_index, candidate.offset, candidate.length) == (
+                match.cue_index,
+                match.offset,
+                match.length,
+            ):
+                return candidate
+        return None
+
+    def _on_find_next(self) -> None:
+        query = self.studio_find_input.text()
+        if not query:
+            self.lbl_find_feedback.setText(t("studio.error.empty_query"))
+            return
+        case_sensitive = self._find_case_sensitive()
+        match = self.diff_viewer.find_next_match(
+            query, case_sensitive, *self._find_cursor
+        )
+        if match is None:
+            self._current_match = None
+            self.lbl_find_feedback.setText(t("studio.matches_none"))
+            return
+        self._current_match = match
+        self._find_cursor = (match.cue_index, match.offset + max(1, match.length))
+        self.diff_viewer.show_match(match)
+        total = self.diff_viewer.count_edit_matches(query, case_sensitive)
+        self.lbl_find_feedback.setText(t("studio.matches_count", count=total))
+
+    def _on_replace_current(self) -> None:
+        query = self.studio_find_input.text()
+        if not query:
+            self.lbl_find_feedback.setText(t("studio.error.empty_query"))
+            return
+        case_sensitive = self._find_case_sensitive()
+        match = self._tracked_match(query, case_sensitive)
+        if match is None:
+            match = self.diff_viewer.find_next_match(
+                query, case_sensitive, *self._find_cursor
+            )
+        if match is None:
+            self._current_match = None
+            self.lbl_find_feedback.setText(t("studio.matches_none"))
+            return
+        replacement = self.studio_replace_input.text()
+        try:
+            self.diff_viewer.replace_current_match(match, replacement)
+        except StudioEditError as exc:
+            self._on_studio_edit_rejected(exc.error_type)
+            return
+        self._current_match = None
+        self._find_cursor = (match.cue_index, match.offset + len(replacement))
+        self._on_find_next()
+
+    def _on_replace_all(self) -> None:
+        query = self.studio_find_input.text()
+        if not query:
+            self.lbl_find_feedback.setText(t("studio.error.empty_query"))
+            return
+        try:
+            total = self.diff_viewer.replace_all_matches(
+                query,
+                self.studio_replace_input.text(),
+                self._find_case_sensitive(),
+            )
+        except StudioEditError as exc:
+            self._on_studio_edit_rejected(exc.error_type)
+            return
+        self._current_match = None
+        self._find_cursor = (0, 0)
+        self.lbl_find_feedback.setText(t("studio.replaced_count", count=total))
+
     def _on_preview_count_changed(self, visible: int, total: int) -> None:
         if hasattr(self, "lbl_studio_pill"):
             translated = sum(
@@ -5802,6 +5963,14 @@ class MainWindow(QMainWindow):
                 t("preview.search_placeholder")
             )
             self.lbl_autoscroll.setText(t("preview.autoscroll"))
+            self.studio_find_input.setPlaceholderText(t("studio.find_placeholder"))
+            self.studio_replace_input.setPlaceholderText(
+                t("studio.replace_placeholder")
+            )
+            self.lbl_find_case.setText(t("studio.case_sensitive"))
+            self.btn_find_next.setText(t("studio.btn_find_next"))
+            self.btn_replace_one.setText(t("studio.btn_replace"))
+            self.btn_replace_all.setText(t("studio.btn_replace_all"))
             self.diff_viewer.retranslate()
             self.video_player.retranslate()
             self.diff_viewer.retranslate_header()

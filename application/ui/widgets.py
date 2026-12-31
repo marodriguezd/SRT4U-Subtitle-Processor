@@ -35,6 +35,7 @@ from PyQt6.QtGui import (
     QPen,
     QRadialGradient,
     QResizeEvent,
+    QTextCursor,
 )
 from PyQt6.QtWidgets import (
     QAbstractButton,
@@ -44,6 +45,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLayout,
     QLayoutItem,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -66,7 +68,16 @@ except ImportError, OSError:
     MULTIMEDIA_AVAILABLE = False
 
 from ..services.i18n_service import t
-from ..services.subtitle_service import SubtitleItem
+from ..services.studio_edit_service import (
+    CueMatch,
+    StudioEditError,
+    StudioEditService,
+)
+from ..services.subtitle_service import (
+    SubtitleItem,
+    ms_to_srt_time,
+    parse_timestamp_to_ms,
+)
 from .file_dialogs import ask_open_file
 from .icons import Icons
 from .lame import (
@@ -1079,6 +1090,9 @@ class MetricCard(LameFrame):
 class SubtitleCard(QFrame):
     jump_clicked = pyqtSignal(int)
     text_changed = pyqtSignal()
+    times_change_requested = pyqtSignal(int, int)
+    nudge_requested = pyqtSignal(int)
+    edit_rejected = pyqtSignal(str)
 
     def __init__(
         self,
@@ -1134,17 +1148,73 @@ class SubtitleCard(QFrame):
         self.idx_pill = LamePill(f"#{self.edited_item.index}", "ok")
         meta_layout.addWidget(self.idx_pill)
 
-        time_str = self.edited_item.get_srt_time()
-        time_lbl = QLabel(time_str)
-        time_lbl.setStyleSheet(
-            f"font-family: monospace; font-size: 11px; color: {Styles.TEXT_MUTED}; font-weight: 600;"
-        )
-        meta_layout.addWidget(time_lbl)
+        time_edit_style = f"""
+            QLineEdit {{
+                background: #13191D;
+                border: 1px solid {Styles.BORDER};
+                border-radius: 6px;
+                color: {Styles.TEXT};
+                font-family: monospace;
+                font-size: 11px;
+                font-weight: 600;
+                padding: 2px 6px;
+            }}
+            QLineEdit:focus {{
+                border-color: {Styles.PRIMARY};
+            }}
+        """
+        tag_style = f"font-size: 10px; font-weight: 700; color: {Styles.TEXT_FAINT};"
+        self.lbl_start_tag = QLabel(t("studio.start_label"))
+        self.lbl_start_tag.setStyleSheet(tag_style)
+        meta_layout.addWidget(self.lbl_start_tag)
+        self.start_edit = QLineEdit(ms_to_srt_time(self.edited_item.start_ms))
+        self.start_edit.setStyleSheet(time_edit_style)
+        self.start_edit.setFixedSize(96, 24)
+        self.start_edit.editingFinished.connect(self._on_time_fields_finished)
+        meta_layout.addWidget(self.start_edit)
+
+        self.lbl_end_tag = QLabel(t("studio.end_label"))
+        self.lbl_end_tag.setStyleSheet(tag_style)
+        meta_layout.addWidget(self.lbl_end_tag)
+        self.end_edit = QLineEdit(ms_to_srt_time(self.edited_item.end_ms))
+        self.end_edit.setStyleSheet(time_edit_style)
+        self.end_edit.setFixedSize(96, 24)
+        self.end_edit.editingFinished.connect(self._on_time_fields_finished)
+        meta_layout.addWidget(self.end_edit)
 
         dur_s = max(0.0, (self.edited_item.end_ms - self.edited_item.start_ms) / 1000.0)
-        dur_lbl = QLabel(f"({dur_s:.1f}s)")
-        dur_lbl.setStyleSheet(f"font-size: 11px; color: {Styles.TEXT_FAINT};")
-        meta_layout.addWidget(dur_lbl)
+        self.dur_lbl = QLabel(f"({dur_s:.1f}s)")
+        self.dur_lbl.setStyleSheet(f"font-size: 11px; color: {Styles.TEXT_FAINT};")
+        meta_layout.addWidget(self.dur_lbl)
+
+        nudge_style = """
+            QPushButton {
+                background: #273136;
+                color: #C4D2CB;
+                border: 1px solid #2C363B;
+                border-radius: 6px;
+                padding: 3px 8px;
+                font-size: 11px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background: #242E33;
+            }
+        """
+        self.btn_nudge_back = QPushButton("-100 ms")
+        self.btn_nudge_back.setStyleSheet(nudge_style)
+        self.btn_nudge_back.setFixedHeight(24)
+        self.btn_nudge_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_nudge_back.setToolTip(t("studio.nudge_back_tooltip"))
+        self.btn_nudge_back.clicked.connect(lambda: self.nudge_requested.emit(-100))
+        meta_layout.addWidget(self.btn_nudge_back)
+        self.btn_nudge_fwd = QPushButton("+100 ms")
+        self.btn_nudge_fwd.setStyleSheet(nudge_style)
+        self.btn_nudge_fwd.setFixedHeight(24)
+        self.btn_nudge_fwd.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_nudge_fwd.setToolTip(t("studio.nudge_fwd_tooltip"))
+        self.btn_nudge_fwd.clicked.connect(lambda: self.nudge_requested.emit(100))
+        meta_layout.addWidget(self.btn_nudge_fwd)
 
         meta_layout.addStretch()
 
@@ -1255,10 +1325,63 @@ class SubtitleCard(QFrame):
         self.cps_pill.set_kind("warn" if cps > 20 else "ok")
         self.text_changed.emit()
 
+    def _on_time_fields_finished(self) -> None:
+        # The viewer validates and applies; here the fields only parse.
+        try:
+            start_ms = parse_timestamp_to_ms(self.start_edit.text().strip())
+            end_ms = parse_timestamp_to_ms(self.end_edit.text().strip())
+        except ValueError:
+            self.refresh_times()
+            self.edit_rejected.emit("invalid_time")
+            return
+        if (start_ms, end_ms) == (self.edited_item.start_ms, self.edited_item.end_ms):
+            self.refresh_times()
+            return
+        self.times_change_requested.emit(start_ms, end_ms)
+
+    def refresh_times(self) -> None:
+        """Redraw the time fields, duration and CPS from the edited item."""
+        for field, value in (
+            (self.start_edit, self.edited_item.start_ms),
+            (self.end_edit, self.edited_item.end_ms),
+        ):
+            field.blockSignals(True)
+            field.setText(ms_to_srt_time(value))
+            field.blockSignals(False)
+        dur_s = max(0.0, (self.edited_item.end_ms - self.edited_item.start_ms) / 1000.0)
+        self.dur_lbl.setText(f"({dur_s:.1f}s)")
+        cps = self._cps()
+        self.cps_pill.setText(f"{cps:.1f}")
+        self.cps_pill.set_kind("warn" if cps > 20 else "ok")
+
+    def set_text_programmatic(self, text: str) -> None:
+        """Set the edited text without the keystroke signal path."""
+        self.edited_item.text = text
+        self.edit_text.blockSignals(True)
+        self.edit_text.setPlainText(text)
+        self.edit_text.blockSignals(False)
+        line_count = max(1, text.count("\n") + 1)
+        self.edit_text.setFixedHeight(max(40, min(140, line_count * 22 + 18)))
+        cps = self._cps()
+        self.cps_pill.setText(f"{cps:.1f}")
+        self.cps_pill.set_kind("warn" if cps > 20 else "ok")
+
+    def select_span(self, offset: int, length: int) -> None:
+        """Select a code-point span of the edited text and take focus."""
+        cursor = self.edit_text.textCursor()
+        cursor.setPosition(offset)
+        cursor.setPosition(offset + length, QTextCursor.MoveMode.KeepAnchor)
+        self.edit_text.setTextCursor(cursor)
+        self.edit_text.setFocus()
+
     def retranslate(self) -> None:
         self.btn_jump.setText(t("preview.btn_jump"))
         self.lbl_orig_tag.setText(t("preview.tag_orig"))
         self.lbl_edit_tag.setText(t("preview.tag_edit"))
+        self.lbl_start_tag.setText(t("studio.start_label"))
+        self.lbl_end_tag.setText(t("studio.end_label"))
+        self.btn_nudge_back.setToolTip(t("studio.nudge_back_tooltip"))
+        self.btn_nudge_fwd.setToolTip(t("studio.nudge_fwd_tooltip"))
 
 
 class _CardSequence(Sequence):
@@ -1330,11 +1453,13 @@ class SubtitleDiffViewer(QWidget):
     cue_selected = pyqtSignal(int)
     subtitles_edited = pyqtSignal(list)
     count_changed = pyqtSignal(int, int)
+    edit_rejected = pyqtSignal(str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.original_items: List[SubtitleItem] = []
         self.processed_items: List[SubtitleItem] = []
+        self.edit_service = StudioEditService()
         #: Lazy sequence: ``len()`` is free, indexing materializes that card.
         self.cards: Sequence[SubtitleCard] = _CardSequence(self)
         self.active_card: Optional[SubtitleCard] = None
@@ -1518,6 +1643,9 @@ class SubtitleDiffViewer(QWidget):
         )
         card.jump_clicked.connect(self.cue_selected.emit)
         card.text_changed.connect(self._on_card_edited)
+        card.times_change_requested.connect(self._on_card_times_requested)
+        card.nudge_requested.connect(self._on_card_nudge_requested)
+        card.edit_rejected.connect(self.edit_rejected.emit)
         self._swap_row(position, card)
         self._live[position] = card
         card.setVisible(not self._hidden[position])
@@ -1617,6 +1745,122 @@ class SubtitleDiffViewer(QWidget):
                 self._heights[position] = max(40, card.sizeHint().height())
                 self._recompute_offsets()
         self.subtitles_edited.emit(self.processed_items)
+
+    def _rebuild_prefix_max_end(self) -> None:
+        self._prefix_max_end = []
+        max_end_so_far = -1
+        for item in self.processed_items:
+            self._prefix_max_end.append(max_end_so_far)
+            max_end_so_far = max(max_end_so_far, item.end_ms)
+
+    def _apply_moved_cue(
+        self, card: SubtitleCard, position: int, start_ms: int, end_ms: int
+    ) -> None:
+        item = self.processed_items[position]
+        item.start_ms = start_ms
+        item.end_ms = end_ms
+        self._rebuild_prefix_max_end()
+        card.refresh_times()
+        self.subtitles_edited.emit(self.processed_items)
+
+    def _on_card_times_requested(self, start_ms: int, end_ms: int) -> None:
+        card = self.sender()
+        if not isinstance(card, SubtitleCard):
+            return
+        position = self._row_position(card)
+        if position is None:
+            return
+        try:
+            moved = self.edit_service.set_cue_times(
+                self.processed_items, position, start_ms, end_ms
+            )
+        except StudioEditError as exc:
+            card.refresh_times()
+            self.edit_rejected.emit(exc.error_type)
+            return
+        self._apply_moved_cue(card, position, moved.start_ms, moved.end_ms)
+
+    def _on_card_nudge_requested(self, delta_ms: int) -> None:
+        card = self.sender()
+        if not isinstance(card, SubtitleCard):
+            return
+        position = self._row_position(card)
+        if position is None:
+            return
+        try:
+            moved = self.edit_service.nudge_cue(
+                self.processed_items, position, delta_ms
+            )
+        except StudioEditError as exc:
+            card.refresh_times()
+            self.edit_rejected.emit(exc.error_type)
+            return
+        self._apply_moved_cue(card, position, moved.start_ms, moved.end_ms)
+
+    def find_next_match(
+        self,
+        query: str,
+        case_sensitive: bool,
+        after_cue: int = 0,
+        after_offset: int = 0,
+    ) -> Optional[CueMatch]:
+        """The next literal match at or after the cursor, wrapping."""
+        return self.edit_service.find_next(
+            self.processed_items, query, case_sensitive, after_cue, after_offset
+        )
+
+    def count_edit_matches(self, query: str, case_sensitive: bool) -> int:
+        """How many literal matches the find/replace panel would act on."""
+        return len(
+            self.edit_service.find_matches(self.processed_items, query, case_sensitive)
+        )
+
+    def show_match(self, match: CueMatch) -> None:
+        """Materialize the matched cue, activate it and select the span."""
+        if self.active_card is not None:
+            self.active_card.set_active(False)
+        self._active_position = match.cue_index
+        card = self.card_at(match.cue_index)
+        self.active_card = card
+        card.set_active(True)
+        self._ensure_visible(match.cue_index)
+        card.select_span(match.offset, match.length)
+
+    def replace_current_match(self, match: CueMatch, replacement: str) -> str:
+        """Replace one match in place; returns the cue's new text."""
+        new_text = self.edit_service.replace_match(
+            self.processed_items, match, replacement
+        )
+        item = self.processed_items[match.cue_index]
+        item.text = new_text
+        card = self._live.get(match.cue_index)
+        if card is not None:
+            card.set_text_programmatic(new_text)
+            self._heights[match.cue_index] = max(40, card.sizeHint().height())
+            self._recompute_offsets()
+        self.subtitles_edited.emit(self.processed_items)
+        return new_text
+
+    def replace_all_matches(
+        self, query: str, replacement: str, case_sensitive: bool
+    ) -> int:
+        """Replace every match in place; returns the replacement count."""
+        new_items, total = self.edit_service.replace_all(
+            self.processed_items, query, replacement, case_sensitive
+        )
+        if total:
+            for position, new_item in enumerate(new_items):
+                item = self.processed_items[position]
+                if item.text == new_item.text:
+                    continue
+                item.text = new_item.text
+                card = self._live.get(position)
+                if card is not None:
+                    card.set_text_programmatic(new_item.text)
+                    self._heights[position] = max(40, card.sizeHint().height())
+            self._recompute_offsets()
+            self.subtitles_edited.emit(self.processed_items)
+        return total
 
     def get_processed_subtitles(self) -> List[SubtitleItem]:
         return self.processed_items

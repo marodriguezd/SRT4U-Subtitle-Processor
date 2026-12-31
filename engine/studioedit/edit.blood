@@ -1,0 +1,279 @@
+namespace d4edit.edit
+
+// Port of the Studio edit logic in
+// application/services/studio_edit_service.py: cue-time validation
+// and literal find/replace over the cue texts. Work is byte-based
+// (str in Blood 0.0.25 is a byte string: len() counts bytes and
+// byte(i) reads one), and match spans are reported in code points,
+// counted over UTF-8 lead bytes, so they mean the same thing as
+// the Python string indices on the other side.
+//
+// Case folding is the shared table from the Python header, applied
+// at the byte level: ASCII A-Z and the UTF-8 pairs C3 80..C3 9E
+// except C3 97 fold by +0x20 on the differing byte. A folded text
+// keeps the original's byte length and code-point count, so spans
+// found in the folded text map one to one onto the original.
+
+/// A typed refusal of the Python service, carried by its stable kind.
+pub struct EditRefusal {
+    pub kind: str
+}
+
+/// One literal match: cue position plus code-point span in its text.
+pub struct Match {
+    pub cue: u64
+    pub offset: u64
+    pub length: u64
+}
+
+priv fn byte_at(s: str, i: u64) -> u64 {
+    s.byte(i).to_u64()
+}
+
+priv fn is_lead(b: u64) -> bool {
+    b < 0x80 || b >= 0xC0
+}
+
+/// Code points in ``s`` before byte position ``upto``.
+priv fn codepoints_before(s: str, upto: u64) -> u64 {
+    let limit = if upto < s.len() { upto } else { s.len() }
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < limit {
+        if is_lead(byte_at(s, i)) {
+            count += 1
+        }
+        i += 1
+    }
+    count
+}
+
+/// Byte position where code point ``cp`` starts (end of text if last).
+priv fn byte_offset_of_cp(s: str, cp: u64) -> u64 {
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if count == cp {
+            return i
+        }
+        if is_lead(byte_at(s, i)) {
+            count += 1
+        }
+        i += 1
+    }
+    s.len()
+}
+
+/// The shared case fold, as a new string of the same byte length.
+priv fn folded(s: str) -> str {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let b = byte_at(s, i)
+        if b >= 65 && b <= 90 {
+            out.push((b + 32).to_u8())
+            i += 1
+        } else if b == 0xC3 && i + 1 < s.len() {
+            let second = byte_at(s, i + 1)
+            if second >= 0x80 && second <= 0x9E && second != 0x97 {
+                out.push(0xC3)
+                out.push((second + 0x20).to_u8())
+                i += 2
+            } else {
+                out.push(s.byte(i))
+                i += 1
+            }
+        } else {
+            out.push(s.byte(i))
+            i += 1
+        }
+    }
+    out.to_str() catch { e => s.clone() }
+}
+
+/// First byte offset of ``needle`` in ``hay`` at or after ``start``.
+priv fn find_from(hay: str, needle: str, start: u64) -> i64 {
+    if needle.is_empty() || needle.len() > hay.len() {
+        return -1
+    }
+    let last = hay.len() - needle.len()
+    let i = start
+    while i <= last {
+        let j: u64 = 0
+        let ok = true
+        while j < needle.len() && ok {
+            if hay.byte(i + j) != needle.byte(j) {
+                ok = false
+            }
+            j += 1
+        }
+        if ok {
+            return i.to_i64()
+        }
+        i += 1
+    }
+    -1
+}
+
+/// Non-overlapping (byte offset, byte length) spans of the query.
+priv fn spans_in(text: str, query: str, case_sensitive: bool) -> Vec<(u64, u64)> {
+    let spans: Vec<(u64, u64)> = []
+    if query.is_empty() {
+        return spans
+    }
+    let hay = if case_sensitive { text } else { folded(text) }
+    let target = if case_sensitive { query } else { folded(query) }
+    let from: u64 = 0
+    let searching = true
+    while searching {
+        let hit = find_from(hay.clone(), target.clone(), from)
+        if hit < 0 {
+            searching = false
+        } else {
+            let pos = hit.to_u64()
+            spans.push((pos, target.len()))
+            from = pos + target.len()
+        }
+    }
+    spans
+}
+
+/// Every literal match across the cue texts, in cue order.
+pub fn find_all(texts: Vec<str>, query: str, case_sensitive: bool) -> Vec<Match> {
+    let out: Vec<Match> = []
+    if query.is_empty() {
+        return out
+    }
+    let cue: u64 = 0
+    while cue < texts.len() {
+        let text = texts.get_cloned(cue) ?? ""
+        for (byte_off, byte_len) in spans_in(text.clone(), query.clone(), case_sensitive) {
+            let start_cp = codepoints_before(text.clone(), byte_off)
+            let end_cp = codepoints_before(text.clone(), byte_off + byte_len)
+            out.push(Match { cue: cue, offset: start_cp, length: end_cp - start_cp })
+        }
+        cue += 1
+    }
+    out
+}
+
+/// The first match at or after the cursor, wrapping to the first.
+pub fn find_next(
+    texts: Vec<str>,
+    query: str,
+    case_sensitive: bool,
+    after_cue: i64,
+    after_offset: i64
+) -> Option<Match> {
+    let all = find_all(texts, query, case_sensitive)
+    if all.is_empty() {
+        return .None
+    }
+    for m in all.clone() {
+        let mc = m.cue.to_i64()
+        let mo = m.offset.to_i64()
+        if mc > after_cue || (mc == after_cue && mo >= after_offset) {
+            return .Some(m)
+        }
+    }
+    .Some(all.get_cloned(0) ?? Match { cue: 0, offset: 0, length: 0 })
+}
+
+/// All cues with every match replaced, plus the total count.
+pub fn replace_all(
+    texts: Vec<str>, query: str, replacement: str, case_sensitive: bool
+) -> (Vec<str>, u64) fails { EditRefusal } {
+    if query.is_empty() {
+        fail EditRefusal { kind: "empty_query" }
+    }
+    let out: Vec<str> = []
+    let total: u64 = 0
+    for text in texts {
+        let spans = spans_in(text.clone(), query.clone(), case_sensitive)
+        if spans.is_empty() {
+            out.push(text.clone())
+        } else {
+            total += spans.len()
+            let rebuilt = ""
+            let cursor: u64 = 0
+            for (off, len) in spans {
+                rebuilt.push(text[cursor..off])
+                rebuilt.push(replacement.clone())
+                cursor = off + len
+            }
+            rebuilt.push(text[cursor..text.len()])
+            out.push(rebuilt)
+        }
+    }
+    (out, total)
+}
+
+/// One cue text with the span at (offset, length) code points replaced.
+pub fn replace_at(
+    text: str, offset: u64, length: u64, replacement: str
+) -> str fails { EditRefusal } {
+    let total_cp = codepoints_before(text.clone(), text.len())
+    if offset > total_cp || length > total_cp - offset {
+        fail EditRefusal { kind: "match_out_of_range" }
+    }
+    let byte_start = byte_offset_of_cp(text.clone(), offset)
+    let byte_end = byte_offset_of_cp(text.clone(), offset + length)
+    let out = ""
+    out.push(text[0..byte_start])
+    out.push(replacement)
+    out.push(text[byte_end..text.len()])
+    out
+}
+
+/// Validated cue times with position ``index`` moved, or a refusal.
+///
+/// The check order mirrors the Python oracle exactly: index, then
+/// intrinsic shape, then position, then each neighbour in turn.
+pub fn set_times(
+    starts: Vec<i64>, ends: Vec<i64>, index: i64, new_start: i64, new_end: i64
+) -> (Vec<i64>, Vec<i64>) fails { EditRefusal } {
+    if index < 0 || index >= starts.len().to_i64() {
+        fail EditRefusal { kind: "index_out_of_range" }
+    }
+    if new_end <= new_start {
+        fail EditRefusal { kind: "end_not_after_start" }
+    }
+    if new_start < 0 {
+        fail EditRefusal { kind: "negative_time" }
+    }
+    let i = index.to_u64()
+    if i > 0 && new_start < (ends.get_cloned(i - 1) ?? 0) {
+        fail EditRefusal { kind: "overlaps_previous" }
+    }
+    if i + 1 < starts.len() && new_end > (starts.get_cloned(i + 1) ?? 0) {
+        fail EditRefusal { kind: "overlaps_next" }
+    }
+    let out_starts: Vec<i64> = []
+    let out_ends: Vec<i64> = []
+    let k: u64 = 0
+    while k < starts.len() {
+        if k == i {
+            out_starts.push(new_start)
+            out_ends.push(new_end)
+        } else {
+            out_starts.push(starts.get_cloned(k) ?? 0)
+            out_ends.push(ends.get_cloned(k) ?? 0)
+        }
+        k += 1
+    }
+    (out_starts, out_ends)
+}
+
+/// Validated cue times with position ``index`` shifted, or a refusal.
+pub fn nudge(
+    starts: Vec<i64>, ends: Vec<i64>, index: i64, delta: i64
+) -> (Vec<i64>, Vec<i64>) fails { EditRefusal } {
+    if index < 0 || index >= starts.len().to_i64() {
+        fail EditRefusal { kind: "index_out_of_range" }
+    }
+    let i = index.to_u64()
+    let start = starts.get_cloned(i) ?? 0
+    let end = ends.get_cloned(i) ?? 0
+    let (ns, ne) = set_times(starts, ends, index, start + delta, end + delta)?
+    (ns, ne)
+}
