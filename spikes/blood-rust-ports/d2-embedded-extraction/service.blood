@@ -4,10 +4,11 @@ namespace d2extract.service
 // probe run, output resolution and the extraction run, with the same
 // typed errors in the same order. ffmpeg stays an external process
 // (std.sys.Process), exactly like the Python subprocess calls.
-// Two Python checks ride on os.path.isfile / os.path.getsize there;
-// here the probe outcome decides media-ness (a missing or non-media
-// file yields no "Input #0" banner) and the output is read back for
-// its size — same observable results on real files.
+// The input validation mirrors os.path.isfile (stat, resolving a
+// symlink once) because the not-found message is user-visible
+// surface and must match the oracle word for word; the Python
+// os.path.getsize on the output is a read-back here — same
+// observable results on real files.
 
 pub struct ProbeOutcome {
     pub ok: bool
@@ -106,6 +107,22 @@ pub fn normalize_path(path: str) -> str {
     joined
 }
 
+/// os.path.isfile: a regular file, following symlinks (stat is
+/// lstat-shaped here, so a symlink is resolved once and re-statted;
+/// a dangling link or a link to a directory is not a file).
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat(path) catch { e => return false }
+    if st.kind == std.sys.FileKind.File {
+        return true
+    }
+    if st.kind != std.sys.FileKind.Symlink {
+        return false
+    }
+    let resolved = std.sys.Fs.resolve(path) catch { e => return false }
+    let target = std.sys.Fs.stat(resolved) catch { e => return false }
+    target.kind == std.sys.FileKind.File
+}
+
 priv fn is_video_extension(path: str) -> bool {
     let (_, ext_raw) = split_ext(path)
     let ext = ascii_lower(ext_raw)
@@ -144,9 +161,12 @@ pub fn run_ffmpeg(argv: Vec<str>, timeout_ns: u64) -> RunOutcome needs { std.sys
     RunOutcome { spawned: true, timed_out: false, code: status_code(output), stderr: output.stderr.clone() }
 }
 
-pub fn probe_tracks(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str) -> ProbeOutcome needs { std.sys.Process } {
+pub fn probe_tracks(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str) -> ProbeOutcome needs { std.sys.Fs, std.sys.Process } {
     if media_path.is_empty() {
         return probe_error_msg("invalid_file", "media file not found: (empty)")
+    }
+    if !is_file(media_path) {
+        return probe_error_msg("invalid_file", "media file not found: ${media_path}")
     }
     if !is_video_extension(media_path) {
         let (_, ext) = split_ext(media_path)

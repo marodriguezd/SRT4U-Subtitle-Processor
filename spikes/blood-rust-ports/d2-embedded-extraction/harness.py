@@ -509,6 +509,31 @@ def battery_real(tmp: Path) -> int:
         if got_line != oracle_line:
             FAILURES.append(f"probe {name}: got {got_line!r} want {oracle_line!r}")
         n += 1
+    # Input refusals compared on the full error line, via extract on
+    # both sides. The probe-mode block above only sees the error
+    # type (the spike CLI's probe mode prints no message), but the
+    # message is GUI surface and part of parity: the fresh critic
+    # caught the missing-file branch diverging here (the oracle's
+    # isfile check and its "media file not found" wording were not
+    # ported). The bogus and loose-srt cases widen two of the
+    # type-only probe cases to full lines.
+    Path(tmp / "bogus.mkv").write_text("not a media file\n", encoding="utf-8")
+    (tmp / "dir.mkv").mkdir()
+    (tmp / "plaindir").mkdir()
+    for name, target in (
+        ("missing file", str(tmp / "ghost.mkv")),
+        ("missing bad extension", str(tmp / "ghost.xyz")),
+        ("directory with extension", str(tmp / "dir.mkv")),
+        ("directory plain", str(tmp / "plaindir")),
+        ("bogus media", str(tmp / "bogus.mkv")),
+        ("loose srt", str(tmp / "es.srt")),
+    ):
+        line, _ = oracle_extract(FFMPEG_SYS, target, None, None, None)
+        got = run_port("extract", FFMPEG_SYS, target, "-1", "-", "-")
+        got_line = got.strip().split("\n")[-1]
+        if got_line != line:
+            FAILURES.append(f"refusal {name}: got {got_line!r} want {line!r}")
+        n += 1
     # The golden priming case, with the shipped static FFmpeg.
     if Path(FFMPEG_STATIC).exists():
         probe = EmbeddedSubtitleService(

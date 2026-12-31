@@ -93,16 +93,41 @@ ambos lados, checksums de salida idénticos donde aplica.
   extracción 600 s); el stderr de la sonda se captura del payload del
   error `Nonzero`, que es como el binario reporta el exit 1 habitual
   de `ffmpeg -i`.
-- **Paridad: 51/51 casos byte a byte** — 14 fixtures de sonda, 16
+- **Paridad: 57/57 casos byte a byte** — 14 fixtures de sonda, 16
   casos de argv (sonda stubbeada con la técnica de los propios tests
-  del producto) y 21 extracciones reales sobre contenedores generados,
-  con el FFmpeg 9.1 del sistema **y con el estático 7.0.2 que la app
-  distribuye**. El caso dorado obligado está dentro y en verde: el
+  del producto) y 27 casos reales sobre contenedores generados:
+  extracciones con el FFmpeg 9.1 del sistema **y con el estático
+  7.0.2 que la app distribuye**, más seis rechazos de entrada
+  comparados por la línea de error completa. El caso dorado obligado está dentro y en verde: el
   contenedor con priming AAC cuyo start es **−0,023 s** solo bajo
   7.0.2, con su contrafactual de cordura — sin `-output_ts_offset`,
   ese mismo binario deja la primera cue a **1023 ms** (el bug de
   +23 ms que la CI cazó en la pieza de producto); con la corrección,
   ambos lados extraen bytes idénticos con las cues en su sitio.
+- **Ronda del crítico fresco (31 dic): la paridad quedó ROJA en un
+  punto y está corregida.** El crítico re-ejecutó la batería entera
+  en verde (51/51, con el dorado del priming reproducido por su
+  mano), pero cazó fuera de ella una divergencia HIGH: la validación
+  de entrada del port no replicaba el chequeo de existencia del
+  oráculo — `os.path.isfile` antes que la extensión —, así que ante
+  un fichero ausente o un directorio el mensaje tipado difería
+  («FFmpeg could not read the file as media» donde el oráculo dice
+  «media file not found:» seguido de la ruta). El `error_type` coincidía y
+  ambos lados rechazaban, pero el mensaje es superficie de GUI y la
+  afirmación «se reproducen al carácter» quedaba falsada en esa
+  rama; la batería no lo veía porque sus rechazos de sonda
+  comparaban solo el tipo de error. Arreglo aplicado: `probe_tracks`
+  replica el orden del oráculo — existencia de fichero regular
+  (stat con una resolución de symlink, como `isfile`) antes que la
+  extensión, con el mensaje exacto — y la batería crece con seis
+  casos de rechazo comparados por la línea de error completa vía
+  `extract`: fichero ausente, ausente con extensión no soportada,
+  directorio con y sin extensión, y la ampliación a línea completa
+  de los casos «bogus» y «srt suelto», que antes solo comparaban el
+  tipo. Con la batería ampliada, la afirmación «al carácter» queda
+  sostenida también en las ramas de rechazo de entrada: **57/57 en
+  verde**. Re-verificación de esta rama por el mismo crítico:
+  pendiente.
 - **Rendimiento:** el parser de la sonda sobre un stderr sintético de
   300 streams (mediana de 25): Blood **0,353 ms** vs Python
   **0,647 ms** → **1,8×**. La pared de extracción completa sobre el
