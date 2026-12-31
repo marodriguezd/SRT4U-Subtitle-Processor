@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 RETIME_TIMEOUT_SECONDS = 600
 MERGE_SPLIT_TIMEOUT_SECONDS = 600
+REPAIR_TIMEOUT_SECONDS = 600
 # Studio edits run on the interactive GUI path, so their cap is far
 # below the batch tools': a hung binary must never freeze the editor.
 EDIT_TIMEOUT_SECONDS = 30
@@ -172,6 +173,9 @@ def run_merge_files(
     if match is None:
         logger.warning("tools merge output unparsable; falling back to Python")
         return None
+    if not Path(match["out"]).is_file():
+        logger.warning("tools merge reported a missing output; falling back to Python")
+        return None
     return MergeOutcome(
         output_path=match["out"],
         output_format=match["format"],
@@ -209,6 +213,9 @@ def run_split_file(
     if match is None:
         logger.warning("tools split output unparsable; falling back to Python")
         return None
+    if not Path(match["p1"]).is_file() or not Path(match["p2"]).is_file():
+        logger.warning("tools split reported a missing output; falling back to Python")
+        return None
     return SplitOutcome(
         part1_path=match["p1"],
         part2_path=match["p2"],
@@ -221,7 +228,9 @@ def run_split_file(
     )
 
 
-def _run_tools_bytes(args: list[str], payload: bytes) -> Optional[bytes]:
+def _run_tools_bytes(
+    args: list[str], payload: bytes, timeout: int = EDIT_TIMEOUT_SECONDS
+) -> Optional[bytes]:
     """Run the tools binary with a byte payload; its stdout or None."""
     tools = find_tools()
     if tools is None:
@@ -231,7 +240,7 @@ def _run_tools_bytes(args: list[str], payload: bytes) -> Optional[bytes]:
             [str(tools), *args],
             input=payload,
             capture_output=True,
-            timeout=EDIT_TIMEOUT_SECONDS,
+            timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -486,3 +495,159 @@ def run_replace_at_text(
         logger.warning("tools replace output unparsable; falling back to Python")
         return None
     return texts[0]
+
+
+_REPAIR_DETAIL_KEYS = {
+    "remove_cue": ("index",),
+    "fix_interval": ("old_start", "old_end", "new_start", "new_end"),
+    "trim_end": ("old_end", "new_end", "overlaps_with"),
+    "renumber": ("count",),
+}
+
+RepairOutcome = tuple[
+    list[tuple[int, int, int, str]],
+    list[tuple[str, int, str, dict[str, int]]],
+    list[tuple[str, int, str]],
+]
+
+
+def _parse_repair_detail(kind: str, tokens: list[str]) -> Optional[dict[str, int]]:
+    """Parse one repair action's detail pairs; None when the shape is off."""
+    keys = _REPAIR_DETAIL_KEYS.get(kind)
+    if keys is None or len(tokens) != len(keys):
+        return None
+    detail: dict[str, int] = {}
+    for token, expected in zip(tokens, keys, strict=True):
+        key, sep, value = token.partition("=")
+        if not sep or key != expected:
+            return None
+        try:
+            detail[key] = int(value)
+        except ValueError:
+            return None
+    return detail
+
+
+def _read_repair_cues(
+    data: bytes, cursor: int, count: int
+) -> Optional[tuple[list[tuple[int, int, int, str]], int]]:
+    """Read ``count`` cue records (a times line plus a framed text)."""
+    cues: list[tuple[int, int, int, str]] = []
+    for _ in range(count):
+        newline = data.find(b"\n", cursor)
+        if newline == -1:
+            return None
+        try:
+            index, start, end = (int(part) for part in data[cursor:newline].split())
+        except ValueError:
+            return None
+        cursor = newline + 1
+        newline = data.find(b"\n", cursor)
+        if newline == -1:
+            return None
+        try:
+            size = int(data[cursor:newline])
+        except ValueError:
+            return None
+        start_at = newline + 1
+        end_at = start_at + size
+        if size < 0 or end_at > len(data):
+            return None
+        try:
+            text = data[start_at:end_at].decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        cues.append((index, start, end, text))
+        cursor = end_at
+    return cues, cursor
+
+
+def run_repair(
+    cues: list[tuple[int, int, int, str]],
+    *,
+    min_duration_ms: int,
+    only_rules: Optional[set[str]],
+    target: Optional[tuple[str, int]],
+) -> Optional[RepairOutcome]:
+    """Repair cues with the tools binary; None means Python computes.
+
+    A typed refusal from the port (an ``ERROR`` line) also lands
+    here as None: the Python service raises the identical error
+    itself, so the refusal surface stays single-sourced.
+    """
+    if not cues:
+        return None
+    if target is not None:
+        args = ["repair", "one", str(min_duration_ms), target[0], str(target[1])]
+    elif only_rules is not None:
+        rules = ",".join(sorted(only_rules)) or "-"
+        args = ["repair", "some", str(min_duration_ms), rules]
+    else:
+        args = ["repair", "all", str(min_duration_ms)]
+    parts = [f"{len(cues)}\n".encode("ascii")]
+    for index, start, end, text in cues:
+        parts.append(f"{index} {start} {end}\n".encode("ascii"))
+        parts.append(_frame_texts([text]))
+    stdout = _run_tools_bytes(args, b"".join(parts), timeout=REPAIR_TIMEOUT_SECONDS)
+    if stdout is None:
+        return None
+    if stdout.startswith(b"ERROR"):
+        return None
+    if not stdout.startswith(b"OK\n"):
+        logger.warning("tools repair output unparsable; falling back to Python")
+        return None
+    cursor = 3
+    newline = stdout.find(b"\n", cursor)
+    if newline == -1:
+        logger.warning("tools repair output unparsable; falling back to Python")
+        return None
+    try:
+        count = int(stdout[cursor:newline])
+    except ValueError:
+        logger.warning("tools repair output unparsable; falling back to Python")
+        return None
+    if count < 0 or count > len(cues):
+        logger.warning("tools repair cue count mismatch; falling back to Python")
+        return None
+    read = _read_repair_cues(stdout, newline + 1, count)
+    if read is None:
+        logger.warning("tools repair output unparsable; falling back to Python")
+        return None
+    new_cues, cursor = read
+    actions: list[tuple[str, int, str, dict[str, int]]] = []
+    skips: list[tuple[str, int, str]] = []
+    rest = stdout[cursor:]
+    if rest:
+        try:
+            lines = rest.decode("ascii").splitlines()
+        except UnicodeDecodeError:
+            logger.warning("tools repair output unparsable; falling back to Python")
+            return None
+        for line in lines:
+            tokens = line.split()
+            if len(tokens) >= 4 and tokens[0] == "A":
+                try:
+                    position = int(tokens[2])
+                except ValueError:
+                    return None
+                detail = _parse_repair_detail(tokens[3], tokens[4:])
+                if detail is None:
+                    return None
+                if tokens[3] == "renumber":
+                    if position != -1:
+                        return None
+                elif not 0 <= position < len(cues):
+                    return None
+                actions.append((tokens[1], position, tokens[3], detail))
+            elif len(tokens) == 4 and tokens[0] == "S":
+                try:
+                    position = int(tokens[2])
+                except ValueError:
+                    return None
+                if not 0 <= position < len(cues):
+                    return None
+                skips.append((tokens[1], position, tokens[3]))
+            else:
+                logger.warning("tools repair output unparsable; falling back to Python")
+                return None
+    return new_cues, actions, skips

@@ -100,6 +100,32 @@ python -m application.cli qa subtitles.srt --strict --json > qa.json
 python -m application.cli qa subtitles.srt --csv --output findings.csv
 ```
 
+## Reparación automática
+
+Desde el informe de QA se pueden aplicar los arreglos cuya solución correcta es única; todo lo demás se reporta sin tocar, con su motivo. La reparación nunca modifica el archivo original: escribe `<nombre>_repaired.<formato>` junto a él, con los escritores del propio producto, y vuelve a analizar el archivo reparado, de modo que el informe posterior muestra lo que queda y por qué queda.
+
+Arreglos seguros, y por qué son únicos:
+
+| Hallazgo | Arreglo | Por qué es el único |
+|---|---|---|
+| `invalid_index`, `duplicate_index`, huecos de numeración | Renumerar `1..N` por posición | El índice es metadato posicional: su valor correcto lo determina la posición. |
+| `empty_subtitle` | Eliminar el cue | Sin texto visible no hay contenido que preservar; cualquier alternativa inventaría texto. |
+| `invalid_timecode` (cue) | Corregir solo la coordenada rota: inicio a `0` si es negativo; si el fin no supera al inicio, fin = inicio + duración mínima de las reglas | Restaura el valor válido más cercano que las propias reglas definen. Si el arreglo solaparía un cue vecino, no se aplica (`would_overlap_previous` / `would_overlap_next`). |
+| `overlap` | El cue que empieza antes cede: su fin pasa a ser el inicio del siguiente | El instante pertenece al cue que empieza en él. Dos cues que empiezan a la vez no tienen dueño único y no se tocan (`simultaneous_start`). |
+
+Sin arreglo único (se reportan con motivo): `non_monotonic_order` (reordenar es una decisión editorial), `duration_too_short` / `duration_too_long` / `cps_exceeded` (umbrales de estilo sobre tiempos válidos del autor), `too_many_lines` / `line_too_long` (la maquetación es editorial), `empty_line` (la línea vacía se detecta sobre el texto visible y, con marcado, la línea cruda a borrar no está identificada unívocamente), `duplicate_subtitle` (la repetición puede ser intencionada), `malformed_formatting_tag` / `formatting_tag_mismatch` (el marcado pretendido no se puede derivar), `invalid_format` de estructura fuente y `empty_file`. Los bloques que el propio parser descarta al leer (tiempos invertidos, cues sin texto) no entran al modelo: el resultado de archivo los lista como bloques descartados con el motivo del parser, y el archivo reparado no los contiene; el original los conserva.
+
+En la GUI, la tarjeta de QA de la página de finalización lista los hallazgos con un botón «Reparar» por hallazgo seguro (o el motivo, si no lo es) y el botón «Reparar todo lo seguro». En la CLI:
+
+```bash
+python -m application.cli qa input.srt --repair
+python -m application.cli qa input.srt --repair --json
+python -m application.cli qa input.srt --repair-rule overlap
+python -m application.cli qa input.srt --repair-finding overlap 4
+```
+
+`--repair` aplica todo lo seguro; `--repair-rule` (repetible) restringe a las reglas nombradas; `--repair-finding REGLA ÍNDICE` aplica un solo hallazgo. El informe JSON añade la sección `repair` (archivo escrito, arreglos aplicados y hallazgos no reparados con su motivo) y `qa_after` con el informe sobre el archivo reparado; el informe humano añade las líneas `REPAIRED` / `NOT REPAIRED` y el resumen posterior. El código de salida y el registro en el historial siguen al informe posterior a la reparación. El formato CSV sigue conteniendo el informe original. La lógica vive en el motor compañero (`srt4u-tools repair`) con la implementación Python como referencia y respaldo, bajo la misma disciplina de paridad que el resto de utilidades migradas.
+
 ## Arquitectura y alcance
 
 `SubtitleQA` coordina unidades de regla sobre cues ya parseados y puede validar también el contenido original para recuperar errores de estructura que el parser existente omita. `SubtitleService.qa_file()` y `qa_subtitles()` exponen QA de forma independiente a la presentación y Analytics; `analyze_file()` sigue ofreciendo ambos informes sin duplicar el parsing. El solapamiento se detecta con barrido ordenado y heap, evitando producir todos los pares si hay solapamientos densos. Así, QA ya se puede insertar como etapa `process → clean → translate → qa → output` sin implementar aquí el sistema de pipelines. No se introduce FastAPI, persistencia, benchmarking ni IA.

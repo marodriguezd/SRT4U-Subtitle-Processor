@@ -1,0 +1,324 @@
+"""Battery for the QA repair oracle (audit piece D5).
+
+The Blood tools binary is forced off here: these tests pin the pure
+Python reference implementation that the port must match byte for byte.
+"""
+
+import pytest
+
+from application.services.qa_repair_service import (
+    QARepairError,
+    QARepairService,
+)
+from application.services.subtitle_service import SubtitleItem
+
+
+@pytest.fixture(autouse=True)
+def _oracle_only(monkeypatch):
+    monkeypatch.setenv("SRT4U_TOOLS", "/nonexistent/srt4u-tools")
+
+
+def _items(*specs):
+    return [
+        SubtitleItem(index=index, start_ms=start, end_ms=end, text=text)
+        for index, start, end, text in specs
+    ]
+
+
+def _skipped(result, rule):
+    return [skip for skip in result.skipped if skip.rule == rule]
+
+
+def test_overlap_trims_the_earlier_cue():
+    service = QARepairService()
+    result = service.repair_items(
+        _items((1, 1000, 3000, "First."), (2, 2500, 4000, "Second."))
+    )
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [
+        (1000, 2500),
+        (2500, 4000),
+    ]
+    assert len(result.actions) == 1
+    action = result.actions[0]
+    assert (action.rule, action.kind) == ("overlap", "trim_end")
+    assert action.detail == {"old_end": 3000, "new_end": 2500, "overlaps_with": 2}
+    assert not _skipped(result, "overlap")
+    assert service.last_tools_used is False
+
+
+def test_overlap_chain_trims_each_earlier_cue():
+    result = QARepairService().repair_items(
+        _items(
+            (1, 0, 5000, "One."),
+            (2, 2000, 6000, "Two."),
+            (3, 4000, 9000, "Three."),
+        )
+    )
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [
+        (0, 2000),
+        (2000, 4000),
+        (4000, 9000),
+    ]
+    assert [a.kind for a in result.actions] == ["trim_end", "trim_end"]
+
+
+def test_simultaneous_start_is_reported_not_repaired():
+    result = QARepairService().repair_items(
+        _items((1, 1000, 3000, "Long."), (2, 1000, 2000, "Short."))
+    )
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [
+        (1000, 3000),
+        (1000, 2000),
+    ]
+    assert result.actions == []
+    reasons = {skip.reason for skip in _skipped(result, "overlap")}
+    assert reasons == {"simultaneous_start"}
+
+
+def test_empty_cue_is_removed_and_the_rest_renumbered():
+    result = QARepairService().repair_items(
+        _items(
+            (1, 1000, 2000, "Hello."),
+            (2, 2500, 3500, "<i></i>"),
+            (3, 4000, 5000, "World."),
+        )
+    )
+    assert [item.index for item in result.items] == [1, 2]
+    assert [item.text for item in result.items] == ["Hello.", "World."]
+    assert [a.kind for a in result.actions] == ["remove_cue", "renumber"]
+
+
+def test_nbsp_only_cue_counts_as_empty():
+    result = QARepairService().repair_items(
+        _items((1, 1000, 2000, "\u00a0"), (2, 2500, 3500, "Text."))
+    )
+    assert [item.text for item in result.items] == ["Text."]
+
+
+def test_zero_duration_cue_is_extended_to_the_minimum():
+    result = QARepairService().repair_items(_items((1, 1000, 1000, "Stuck.")))
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(1000, 2000)]
+    action = result.actions[0]
+    assert action.kind == "fix_interval"
+    assert action.detail == {
+        "old_start": 1000,
+        "old_end": 1000,
+        "new_start": 1000,
+        "new_end": 2000,
+    }
+
+
+def test_negative_start_is_clamped_to_zero():
+    result = QARepairService().repair_items(_items((1, -500, -100, "Early.")))
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(0, 1000)]
+
+
+def test_interval_fix_refused_when_it_would_overlap_next():
+    result = QARepairService().repair_items(
+        _items((1, 1000, 1000, "Stuck."), (2, 1500, 2500, "Next."))
+    )
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [
+        (1000, 1000),
+        (1500, 2500),
+    ]
+    assert result.actions == []
+    skips = _skipped(result, "invalid_timecode")
+    assert [skip.reason for skip in skips] == ["would_overlap_next"]
+
+
+def test_interval_fix_refused_when_it_would_overlap_previous():
+    result = QARepairService().repair_items(
+        _items((1, 500, 2000, "Previous."), (2, 1500, 1500, "Stuck."))
+    )
+    assert result.actions == []
+    skips = _skipped(result, "invalid_timecode")
+    assert [skip.reason for skip in skips] == ["would_overlap_previous"]
+
+
+def test_duplicate_and_gapped_indices_are_renumbered():
+    result = QARepairService().repair_items(
+        _items(
+            (1, 1000, 2000, "One."),
+            (1, 2500, 3500, "Two."),
+            (4, 4000, 5000, "Three."),
+        )
+    )
+    assert [item.index for item in result.items] == [1, 2, 3]
+    assert [a.kind for a in result.actions] == ["renumber"]
+    assert result.actions[0].detail == {"count": 3}
+
+
+def test_well_formed_indices_are_left_alone():
+    result = QARepairService().repair_items(
+        _items((1, 1000, 2000, "One."), (2, 2500, 3500, "Two."))
+    )
+    assert result.actions == []
+    assert result.skipped == []
+
+
+def test_report_only_findings_carry_their_reasons():
+    result = QARepairService().repair_items(
+        _items(
+            (1, 1000, 20000, "Line one.\nLine two.\nLine three."),
+            (2, 21000, 23000, "Line one.\nLine two.\nLine three."),
+        )
+    )
+    assert result.actions == []
+    reasons = {(skip.rule, skip.reason) for skip in result.skipped}
+    assert ("too_many_lines", "layout_is_editorial") in reasons
+    assert ("duration_too_long", "advisory_threshold") in reasons
+    assert ("duplicate_subtitle", "repetition_may_be_intentional") in reasons
+
+
+def test_non_monotonic_order_is_never_reordered():
+    result = QARepairService().repair_items(
+        _items((1, 5000, 6000, "Later first."), (2, 1000, 2000, "Earlier second."))
+    )
+    assert [item.index for item in result.items] == [1, 2]
+    assert result.actions == []
+    skips = _skipped(result, "non_monotonic_order")
+    assert [skip.reason for skip in skips] == ["reordering_is_a_choice"]
+
+
+def test_only_rules_restricts_the_passes():
+    result = QARepairService().repair_items(
+        _items((5, 1000, 3000, ""), (9, 2500, 4000, "Second.")),
+        only_rules={"overlap"},
+    )
+    # The empty cue stays (its rule was not selected) and indices stay.
+    assert [item.index for item in result.items] == [5, 9]
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [
+        (1000, 2500),
+        (2500, 4000),
+    ]
+
+
+def test_input_items_are_never_mutated():
+    items = _items((1, 1000, 3000, "First."), (2, 2500, 4000, "Second."))
+    QARepairService().repair_items(items)
+    assert [(i.start_ms, i.end_ms) for i in items] == [(1000, 3000), (2500, 4000)]
+
+
+def test_repair_one_overlap_fixes_only_that_pair():
+    items = _items(
+        (1, 1000, 3000, "A one."),
+        (2, 2500, 4000, "A two."),
+        (3, 5000, 8000, "B one."),
+        (4, 7000, 9000, "B two."),
+    )
+    result = QARepairService().repair_one(items, "overlap", 4)
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [
+        (1000, 3000),
+        (2500, 4000),
+        (5000, 7000),
+        (7000, 9000),
+    ]
+    assert len(result.actions) == 1
+
+
+def test_repair_one_report_only_returns_the_reason():
+    items = _items((1, 1000, 3000, "One.\nTwo.\nThree."))
+    result = QARepairService().repair_one(items, "too_many_lines", 1)
+    assert result.actions == []
+    assert [(s.rule, s.reason) for s in result.skipped] == [
+        ("too_many_lines", "layout_is_editorial")
+    ]
+
+
+def test_repair_one_missing_cue_raises():
+    with pytest.raises(QARepairError) as excinfo:
+        QARepairService().repair_one(_items((1, 1000, 2000, "One.")), "overlap", 9)
+    assert excinfo.value.error_type == "finding_not_found"
+
+
+def test_repair_one_unknown_rule_raises():
+    with pytest.raises(QARepairError) as excinfo:
+        QARepairService().repair_one(_items((1, 1000, 2000, "One.")), "bogus", 1)
+    assert excinfo.value.error_type == "unknown_rule"
+
+
+def test_only_rules_with_an_unknown_rule_raises():
+    with pytest.raises(QARepairError) as excinfo:
+        QARepairService().repair_items(
+            _items((1, 1000, 2000, "One.")), only_rules={"bogus"}
+        )
+    assert excinfo.value.error_type == "unknown_rule"
+
+
+def test_result_dict_shape():
+    result = QARepairService().repair_items(
+        _items((1, 1000, 3000, "First."), (2, 2500, 4000, "Second."))
+    )
+    payload = result.to_dict()
+    assert payload["actions"][0]["kind"] == "trim_end"
+    assert payload["report_after"]["passed"] is True
+    assert set(payload) == {"actions", "skipped", "report_after", "duration_ms"}
+
+
+SRT_WITH_ISSUES = """1
+00:00:01,000 --> 00:00:03,000
+First line here.
+
+2
+00:00:02,500 --> 00:00:04,000
+Second line here.
+
+3
+00:00:05,000 --> 00:00:06,000
+
+4
+00:00:07,000 --> 00:00:08,000
+Fourth line here.
+"""
+
+
+def test_repair_file_writes_beside_the_original(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(SRT_WITH_ISSUES, encoding="utf-8")
+    before = source.read_bytes()
+    result = QARepairService().repair_file(str(source))
+    assert result.output_path == str(tmp_path / "movie_repaired.srt")
+    assert source.read_bytes() == before
+    assert result.report_before.error_count + result.report_before.warning_count > 0
+    assert result.report_after.error_count == 0
+    assert [a.kind for a in result.actions] == ["trim_end"]
+    # The textless block never became a cue: the parser dropped it.
+    assert [block["kind"] for block in result.dropped_blocks] == ["empty_cue"]
+    repaired = (tmp_path / "movie_repaired.srt").read_text(encoding="utf-8")
+    assert "00:00:02,500" in repaired
+
+
+def test_repair_file_refuses_to_replace_its_input(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(SRT_WITH_ISSUES, encoding="utf-8")
+    with pytest.raises(QARepairError) as excinfo:
+        QARepairService().repair_file(str(source), output_path=str(source))
+    assert excinfo.value.error_type == "invalid_output"
+
+
+def test_repair_file_missing_input_raises(tmp_path):
+    with pytest.raises(QARepairError) as excinfo:
+        QARepairService().repair_file(str(tmp_path / "absent.srt"))
+    assert excinfo.value.error_type == "invalid_file"
+
+
+def test_repair_file_reports_blocks_the_parser_dropped(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(
+        "1\n00:00:03,000 --> 00:00:01,000\nBackwards cue.\n\n"
+        "2\n00:00:05,000 --> 00:00:06,500\nKept cue.\n",
+        encoding="utf-8",
+    )
+    result = QARepairService().repair_file(str(source))
+    assert [block["kind"] for block in result.dropped_blocks] == ["reversed_timing"]
+    assert [item.text for item in result.items] == ["Kept cue."]
+
+
+def test_repair_file_fixes_a_zero_duration_cue(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(
+        "1\n00:00:01,000 --> 00:00:01,000\nZero length.\n",
+        encoding="utf-8",
+    )
+    result = QARepairService().repair_file(str(source))
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(1000, 2000)]

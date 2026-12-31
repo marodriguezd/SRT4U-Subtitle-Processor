@@ -57,6 +57,24 @@ srt4u history --stats
 and `pipeline` also accept `--no-history`. See
 [docs/database.md](database.md).
 
+## QA repair
+
+`qa` can also repair what its report finds, when the fix has a single
+correct answer (overlaps, empty cues, impossible durations, broken
+numbering). The input is never modified: the repaired copy lands next
+to it as `<name>_repaired.<format>`, and the report, the exit code and
+the history entry follow the re-analysis of the repaired file.
+
+```bash
+srt4u qa input.srt --repair
+srt4u qa input.srt --repair-rule overlap
+srt4u qa input.srt --repair-finding overlap 4
+```
+
+Findings without a unique fix are reported with their reason instead.
+The full map of what is repaired and what is only reported lives in
+[docs/qa.md](qa.md).
+
 ## JSON pipeline preset
 
 Presets are deliberately small JSON documents rather than a general workflow

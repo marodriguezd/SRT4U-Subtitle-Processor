@@ -7,6 +7,7 @@ namespace tools
 // Usage: srt4u-tools retime <mode> ... | merge <out|-> <in> ...
 // | split at|at-ms|count|none|both|parsetime ...
 // | edit times|nudge|findall|findnext|replace-all|replace-at ...
+// | repair all|some|one ...
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
@@ -71,6 +72,16 @@ priv fn run() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
             i += 1
         }
         let code = d4edit.dispatch(rest) catch { e => { let _ = dbg(e); 1 } }
+        return code
+    }
+    if tool == "repair" {
+        let rest: Vec<str> = []
+        let i: u64 = 1
+        while i < args.len() {
+            rest.push(args.get_cloned(i) ?? "")
+            i += 1
+        }
+        let code = d5repair.dispatch(rest) catch { e => { let _ = dbg(e); 1 } }
         return code
     }
     out("srt4u-tools: unknown subcommand '${tool}'\n")

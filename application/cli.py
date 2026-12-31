@@ -176,6 +176,25 @@ def _build_parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="exit with code 1 on errors or warnings",
             )
+            analysis.add_argument(
+                "--repair",
+                action="store_true",
+                help="write a repaired copy next to the input and report on it",
+            )
+            analysis.add_argument(
+                "--repair-rule",
+                action="append",
+                default=None,
+                metavar="RULE",
+                help="repair only this QA rule (repeatable; implies --repair)",
+            )
+            analysis.add_argument(
+                "--repair-finding",
+                nargs=2,
+                default=None,
+                metavar=("RULE", "INDEX"),
+                help="repair one finding by rule and cue index (implies --repair)",
+            )
         analysis.add_argument("-o", "--output", help="save report to a file")
         analysis.add_argument("--format", choices=("json", "csv"), help="export format")
         analysis.add_argument(
@@ -950,6 +969,31 @@ def _human_report(command: str, payload: Dict[str, Any], strict: bool = False) -
             f"cue {finding['subtitle_index']}: {finding['message']}"
             for finding in payload["findings"]
         )
+        if "repair" in payload:
+            repair = payload["repair"]
+            lines.append(
+                f"Repair: wrote {repair['output_path']}; "
+                f"{len(repair['actions'])} repairs applied."
+            )
+            for action in repair["actions"]:
+                where = (
+                    "all cues"
+                    if action["subtitle_index"] is None
+                    else f"cue {action['subtitle_index']}"
+                )
+                lines.append(f"REPAIRED [{action['rule']}] {where}: {action['kind']}")
+            lines.extend(
+                f"NOT REPAIRED [{skip['rule']}] cue {skip['subtitle_index']}: "
+                f"{skip['reason']}"
+                for skip in repair["skipped"]
+            )
+            after = payload["qa_after"]
+            after_passed = after["strict_passed"] if strict else after["passed"]
+            lines.append(
+                f"QA after repair: {'passed' if after_passed else 'problems found'}; "
+                f"{after['error_count']} errors, {after['warning_count']} warnings, "
+                f"{after['info_count']} informational."
+            )
         return "\n".join(lines) + "\n"
 
     metrics = payload["analytics"]
@@ -968,6 +1012,20 @@ def _human_report(command: str, payload: Dict[str, Any], strict: bool = False) -
         f"QA: {quality['errors']} errors, {quality['warnings']} warnings | "
         f"cleaning: {processing['lines_removed']} lines removed | "
         f"time: {processing['processing_time_seconds']:.3f}s\n"
+    )
+
+
+def _cli_repair(args: argparse.Namespace, source: Path) -> Any:
+    """Run the QA repair for the ``qa`` command's repair flags."""
+    from .services.qa_repair_service import QARepairService
+
+    only_rules = set(args.repair_rule) if getattr(args, "repair_rule", None) else None
+    only_finding = None
+    if getattr(args, "repair_finding", None):
+        rule, index_text = args.repair_finding
+        only_finding = (rule, int(index_text))
+    return QARepairService().repair_file(
+        str(source), only_rules=only_rules, only_finding=only_finding
     )
 
 
@@ -1000,6 +1058,36 @@ def _run_analysis(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
             args.command, cast(SubtitleAnalytics, analytics), qa_report
         )
     )
+    repair_result = None
+    wants_repair = args.command == "qa" and (
+        getattr(args, "repair", False)
+        or getattr(args, "repair_rule", None)
+        or getattr(args, "repair_finding", None)
+    )
+    if wants_repair:
+        from .services.merge_split_service import SubtitleFileTooLargeError
+        from .services.qa_repair_service import QARepairError
+
+        try:
+            repair_result = _cli_repair(args, source)
+        except SubtitleFileTooLargeError as exc:
+            print(
+                f"ERROR: the file is too large ({exc.size_bytes} bytes; "
+                f"limit {exc.limit_bytes})",
+                file=sys.stderr,
+            )
+            return 2
+        except QARepairError as exc:
+            print(f"ERROR: repair refused ({exc.error_type})", file=sys.stderr)
+            return 2
+        except ValueError:
+            print(
+                "ERROR: --repair-finding needs a rule and a numeric cue index",
+                file=sys.stderr,
+            )
+            return 2
+        payload["repair"] = repair_result.to_dict()
+        payload["qa_after"] = repair_result.report_after.to_dict()
     export_format = args.format
     if args.csv:
         if export_format == "json":
@@ -1043,6 +1131,9 @@ def _run_analysis(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     else:
         sys.stdout.write(rendered)
     qa_section = payload if args.command == "qa" else payload.get("qa", {})
+    if repair_result is not None:
+        # The recorded run describes the repaired file's report.
+        qa_section = payload["qa_after"]
     record_safely(
         args.command,
         getattr(args, "db", None),
@@ -1052,7 +1143,10 @@ def _run_analysis(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         qa_warnings=qa_section.get("warning_count", 0),
     )
     if args.command == "qa":
-        passed = qa_report.strict_passed if args.strict else qa_report.passed
+        final_report = qa_report
+        if repair_result is not None:
+            final_report = repair_result.report_after
+        passed = final_report.strict_passed if args.strict else final_report.passed
         return 0 if passed else 1
     return 0
 

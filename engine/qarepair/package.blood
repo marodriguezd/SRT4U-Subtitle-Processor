@@ -1,0 +1,6 @@
+Package {
+    name: "d5repair"
+    version: "0.1.0"
+    entry: "d5repair.main"
+    deps: []
+}

@@ -1,0 +1,125 @@
+namespace d5repair
+
+priv fn cue(index: i64, start: i64, end: i64, text: str) -> d5repair.repair.Cue {
+    d5repair.repair.Cue { index: index, start: start, end: end, text: text.clone() }
+}
+
+priv fn times(outcome: d5repair.repair.Outcome) -> str {
+    let parts: Vec<str> = []
+    for c in outcome.cues {
+        parts.push("${c.index}:${c.start}-${c.end}")
+    }
+    std.text.join(parts, ",")
+}
+
+priv fn kinds(outcome: d5repair.repair.Outcome) -> str {
+    let parts: Vec<str> = []
+    for a in outcome.actions {
+        parts.push(a.kind.clone())
+    }
+    std.text.join(parts, ",")
+}
+
+test "empty text detection follows the Python QA stripping" {
+    assert d5repair.repair.is_empty_text("")
+    assert d5repair.repair.is_empty_text("  \n\t ")
+    assert d5repair.repair.is_empty_text("<i></i>")
+    assert d5repair.repair.is_empty_text("<br>")
+    assert d5repair.repair.is_empty_text("<B class=\"x\"> </B>")
+    assert d5repair.repair.is_empty_text("{\\an8}{\\pos(1,2)}")
+    assert d5repair.repair.is_empty_text(" ")
+    assert d5repair.repair.is_empty_text("　")
+    assert !d5repair.repair.is_empty_text("x")
+    assert !d5repair.repair.is_empty_text("<unknown>")
+    assert !d5repair.repair.is_empty_text("<i>x</i>")
+    assert !d5repair.repair.is_empty_text("{\\an8}word")
+    assert !d5repair.repair.is_empty_text("< font >")
+}
+
+test "overlap trims the earlier cue at the next start" {
+    let cues: Vec<d5repair.repair.Cue> = [cue(1, 1000, 3000, "First."), cue(2, 2500, 4000, "Second.")]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome.clone()) == "1:1000-2500,2:2500-4000"
+    assert kinds(outcome.clone()) == "trim_end"
+    let action = outcome.actions.get_cloned(0) ??
+        d5repair.repair.Action { rule: "", position: 0, kind: "", detail: "" }
+    assert action.detail == "old_end=3000 new_end=2500 overlaps_with=2"
+}
+
+test "simultaneous starts are skipped, never trimmed" {
+    let cues: Vec<d5repair.repair.Cue> = [cue(1, 1000, 3000, "Long."), cue(2, 1000, 2000, "Short.")]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome.clone()) == "1:1000-3000,2:1000-2000"
+    assert outcome.actions.len() == 0
+    assert outcome.skips.len() == 1
+    let skip = outcome.skips.get_cloned(0) ??
+        d5repair.repair.Skip { rule: "", position: 0, reason: "" }
+    assert skip.reason == "simultaneous_start"
+}
+
+test "empty cues are removed and the rest renumbered" {
+    let cues: Vec<d5repair.repair.Cue> = [
+        cue(1, 1000, 2000, "Hello."),
+        cue(2, 2500, 3500, "<i></i>"),
+        cue(3, 4000, 5000, "World."),
+    ]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome.clone()) == "1:1000-2000,2:4000-5000"
+    assert kinds(outcome) == "remove_cue,renumber"
+}
+
+test "impossible intervals are corrected to the nearest legal value" {
+    let cues: Vec<d5repair.repair.Cue> = [cue(1, 1000, 1000, "Stuck.")]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome) == "1:1000-2000"
+    let cues2: Vec<d5repair.repair.Cue> = [cue(1, -500, -100, "Early.")]
+    let outcome2 = d5repair.repair.plan_all(cues2, 1000, false, [])
+    assert times(outcome2) == "1:0-1000"
+}
+
+test "two broken intervals guard against each other and both stay" {
+    let cues: Vec<d5repair.repair.Cue> = [cue(1, 1000, 1000, "Stuck."), cue(2, -500, -100, "Early.")]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome.clone()) == "1:1000-1000,2:-500--100"
+    assert outcome.actions.len() == 0
+    assert outcome.skips.len() == 2
+}
+
+test "an interval fix that would overlap a neighbour is refused" {
+    let cues: Vec<d5repair.repair.Cue> = [cue(1, 1000, 1000, "Stuck."), cue(2, 1500, 2500, "Next.")]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome.clone()) == "1:1000-1000,2:1500-2500"
+    assert outcome.actions.len() == 0
+    assert outcome.skips.len() == 1
+}
+
+test "duplicate and gapped indices are renumbered by position" {
+    let cues: Vec<d5repair.repair.Cue> = [
+        cue(1, 1000, 2000, "One."),
+        cue(1, 2500, 3500, "Two."),
+        cue(4, 4000, 5000, "Three."),
+    ]
+    let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
+    assert times(outcome.clone()) == "1:1000-2000,2:2500-3500,3:4000-5000"
+    assert kinds(outcome) == "renumber"
+}
+
+test "plan_one trims only the targeted pair" {
+    let cues: Vec<d5repair.repair.Cue> = [
+        cue(1, 1000, 3000, "A one."),
+        cue(2, 2500, 4000, "A two."),
+        cue(3, 5000, 8000, "B one."),
+        cue(4, 7000, 9000, "B two."),
+    ]
+    let outcome = d5repair.repair.plan_one(cues, 1000, "overlap", 3)
+    assert times(outcome.clone()) == "1:1000-3000,2:2500-4000,3:5000-7000,4:7000-9000"
+    assert outcome.actions.len() == 1
+}
+
+test "restricted mode applies only the named rules" {
+    let cues: Vec<d5repair.repair.Cue> = [cue(5, 1000, 3000, ""), cue(9, 2500, 4000, "Second.")]
+    let only: Vec<str> = ["overlap"]
+    let outcome = d5repair.repair.plan_all(cues, 1000, true, only)
+    assert times(outcome.clone()) == "5:1000-2500,9:2500-4000"
+    assert kinds(outcome) == "trim_end"
+}

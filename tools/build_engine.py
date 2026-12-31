@@ -58,6 +58,7 @@ def main() -> int:
     run([blood, "pkg", "lock"], ENGINE / "retime")
     run([blood, "pkg", "lock"], ENGINE / "mergesplit")
     run([blood, "pkg", "lock"], ENGINE / "studioedit")
+    run([blood, "pkg", "lock"], ENGINE / "qarepair")
     run([blood, "pkg", "lock"], ENGINE / "tools")
     run([blood, "test"], ENGINE)
     suffix = ".exe" if os.name == "nt" else ""
