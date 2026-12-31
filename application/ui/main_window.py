@@ -47,6 +47,13 @@ from ..services.media_pipeline import (
     PipelineResult,
     record_pipeline_result,
 )
+from ..services.merge_split_service import (
+    MergeResult,
+    MergeSplitError,
+    MergeSplitService,
+    SplitResult,
+    parse_split_time,
+)
 from ..services.subtitle_service import (
     ProcessingResult,
     SubtitleCancelledError,
@@ -376,6 +383,43 @@ class EmbeddedExtractWorker(QThread):
             self.failed.emit(exc)
 
 
+class MergeSplitWorker(QThread):
+    """Merge or split off the UI thread (same shape as A1 workers)."""
+
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
+
+    def __init__(
+        self,
+        service: MergeSplitService,
+        operation: str,
+        input_paths: List[str],
+        at_ms: Optional[int] = None,
+        cue_count: Optional[int] = None,
+    ) -> None:
+        super().__init__()
+        self.service = service
+        self.operation = operation
+        self.input_paths = input_paths
+        self.at_ms = at_ms
+        self.cue_count = cue_count
+
+    def run(self) -> None:
+        try:
+            if self.operation == "merge":
+                result: Union[MergeResult, SplitResult] = self.service.merge(
+                    self.input_paths
+                )
+            else:
+                result = self.service.split(
+                    self.input_paths[0], at_ms=self.at_ms, cue_count=self.cue_count
+                )
+            self.completed.emit(result)
+        except Exception as exc:
+            logger.exception("Merge/split failed")
+            self.failed.emit(exc)
+
+
 class TranscribeWorker(QThread):
     """Whisper transcription off the UI thread with graceful cancellation."""
 
@@ -599,6 +643,8 @@ class MainWindow(QMainWindow):
         self.extract_media_path: Optional[str] = None
         self.extract_probe: Optional[EmbeddedProbe] = None
         self.embedded_service = EmbeddedSubtitleService()
+        self.mergesplit_service = MergeSplitService()
+        self.mergesplit_second_path: Optional[str] = None
         self.pipeline_video_output: Optional[str] = None
         self.pipeline_cancelled = False
         self.last_result: Optional[ProcessingResult] = None
@@ -1927,6 +1973,135 @@ class MainWindow(QMainWindow):
         )
         extract_cta_row.addWidget(self.lbl_extract_output_note)
         layout.addLayout(extract_cta_row)
+
+        mergesplit_card = LameFrame(card_spec)
+        m_outer = QVBoxLayout(mergesplit_card)
+        m_outer.setContentsMargins(18, 16, 18, 16)
+        m_outer.setSpacing(12)
+        self.lbl_mergesplit_kicker = _make_kicker(t("mergesplit.kicker"))
+        m_outer.addWidget(self.lbl_mergesplit_kicker)
+
+        op_row = QHBoxLayout()
+        op_row.setSpacing(10)
+        self.lbl_mergesplit_op = QLabel(t("mergesplit.op_label"))
+        self.lbl_mergesplit_op.setStyleSheet(field_style)
+        op_row.addWidget(self.lbl_mergesplit_op)
+        self.cb_mergesplit_op = LameComboBox()
+        for op_key, op_code in (
+            ("mergesplit.op_merge", "merge"),
+            ("mergesplit.op_split", "split"),
+        ):
+            self.cb_mergesplit_op.addItem(t(op_key), op_code)
+        self.cb_mergesplit_op.setFixedWidth(340)
+        op_row.addWidget(self.cb_mergesplit_op)
+        op_row.addStretch()
+        m_outer.addLayout(op_row)
+
+        self.mergesplit_rows: Dict[str, QWidget] = {}
+        merge_row = QWidget()
+        merge_layout = QHBoxLayout(merge_row)
+        merge_layout.setContentsMargins(0, 0, 0, 0)
+        merge_layout.setSpacing(10)
+        self.lbl_mergesplit_second = QLabel(t("mergesplit.second_label"))
+        self.lbl_mergesplit_second.setStyleSheet(field_style)
+        merge_layout.addWidget(self.lbl_mergesplit_second)
+        self.lbl_mergesplit_second_name = QLabel(t("mergesplit.no_second_file"))
+        self.lbl_mergesplit_second_name.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        )
+        merge_layout.addWidget(self.lbl_mergesplit_second_name)
+        self.btn_choose_mergesplit = LameButton(t("mergesplit.btn_choose"))
+        self.btn_choose_mergesplit.set_role("neutral")
+        self.btn_choose_mergesplit.setProperty("class", "btn-sm")
+        self.btn_choose_mergesplit.setFixedHeight(34)
+        self.btn_choose_mergesplit.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_choose_mergesplit.clicked.connect(self._choose_mergesplit_second)
+        merge_layout.addWidget(self.btn_choose_mergesplit)
+        merge_layout.addStretch()
+        self.mergesplit_rows["merge"] = merge_row
+        m_outer.addWidget(merge_row)
+
+        split_box = QWidget()
+        split_layout = QVBoxLayout(split_box)
+        split_layout.setContentsMargins(0, 0, 0, 0)
+        split_layout.setSpacing(12)
+        split_mode_row = QHBoxLayout()
+        split_mode_row.setSpacing(10)
+        self.lbl_mergesplit_split_mode = QLabel(t("mergesplit.split_mode_label"))
+        self.lbl_mergesplit_split_mode.setStyleSheet(field_style)
+        split_mode_row.addWidget(self.lbl_mergesplit_split_mode)
+        self.cb_mergesplit_split_mode = LameComboBox()
+        for by_key, by_code in (
+            ("mergesplit.by_time", "time"),
+            ("mergesplit.by_count", "count"),
+        ):
+            self.cb_mergesplit_split_mode.addItem(t(by_key), by_code)
+        self.cb_mergesplit_split_mode.setFixedWidth(340)
+        split_mode_row.addWidget(self.cb_mergesplit_split_mode)
+        split_mode_row.addStretch()
+        split_layout.addLayout(split_mode_row)
+        self.mergesplit_split_rows: Dict[str, QWidget] = {}
+        for by_code, label_key, example in (
+            ("time", "mergesplit.time_label", "00:01:30.000"),
+            ("count", "mergesplit.count_label", "120"),
+        ):
+            by_row = QWidget()
+            by_layout = QHBoxLayout(by_row)
+            by_layout.setContentsMargins(0, 0, 0, 0)
+            by_layout.setSpacing(10)
+            by_label = QLabel(t(label_key))
+            by_label.setStyleSheet(field_style)
+            by_layout.addWidget(by_label)
+            by_field = QLineEdit()
+            by_field.setPlaceholderText(example)
+            by_field.setFixedWidth(160)
+            by_layout.addWidget(by_field)
+            by_layout.addStretch()
+            if by_code == "time":
+                self.field_mergesplit_time = by_field
+            else:
+                self.field_mergesplit_count = by_field
+            self.mergesplit_split_rows[by_code] = by_row
+            split_layout.addWidget(by_row)
+        self.mergesplit_rows["split"] = split_box
+        m_outer.addWidget(split_box)
+        layout.addWidget(mergesplit_card)
+
+        mergesplit_cta_row = QHBoxLayout()
+        mergesplit_cta_row.setSpacing(12)
+        self.btn_run_mergesplit = LameButton(t("mergesplit.btn_merge"))
+        self.btn_run_mergesplit.set_role("affirmative")
+        self.btn_run_mergesplit.setProperty("class", "btn-lg")
+        self.btn_run_mergesplit.setFixedHeight(44)
+        self.btn_run_mergesplit.setIcon(
+            Icons.get_icon(
+                "convert",
+                normal_color="#C4EEB2",
+                active_color="#C4EEB2",
+                size=15,
+            )
+        )
+        self.btn_run_mergesplit.setIconSize(QSize(15, 15))
+        self.btn_run_mergesplit.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_run_mergesplit.setEnabled(False)
+        self.btn_run_mergesplit.clicked.connect(self._run_mergesplit)
+        mergesplit_cta_row.addWidget(self.btn_run_mergesplit)
+        mergesplit_cta_row.addStretch()
+        self.lbl_mergesplit_output_note = QLabel("")
+        self.lbl_mergesplit_output_note.setStyleSheet(
+            "font-family: 'JetBrains Mono', 'Consolas', monospace;"
+            f" font-size: 11.5px; color: {Styles.TEXT_MUTED};"
+        )
+        mergesplit_cta_row.addWidget(self.lbl_mergesplit_output_note)
+        layout.addLayout(mergesplit_cta_row)
+        self.cb_mergesplit_op.currentIndexChanged.connect(
+            lambda _i: self._sync_mergesplit_mode()
+        )
+        self.cb_mergesplit_split_mode.currentIndexChanged.connect(
+            lambda _i: self._sync_mergesplit_split_mode()
+        )
+        self._sync_mergesplit_mode()
+        self._sync_mergesplit_split_mode()
 
         layout.addStretch()
         page_layout.addWidget(container)
@@ -3643,6 +3818,7 @@ class MainWindow(QMainWindow):
                 zone.show_file(subtitle_path, video_path or None)
         self.btn_fast_clean.setEnabled(True)
         self.btn_run_retime.setEnabled(True)
+        self.btn_run_mergesplit.setEnabled(True)
         self.lbl_clean_cta_hint.hide()
         self.btn_run_convert.setEnabled(True)
         self._refresh_convert_chrome()
@@ -4158,6 +4334,7 @@ class MainWindow(QMainWindow):
             SubtitleLoadWorker,
             EmbeddedExtractWorker,
             EmbeddedProbeWorker,
+            MergeSplitWorker,
         ] = FormatConversionWorker(
             service=self.subtitle_service,
             file_path=self.current_subtitle_path,
@@ -4327,6 +4504,134 @@ class MainWindow(QMainWindow):
             if exc.error_type == "no_text_tracks":
                 return t("extract.no_text_desc")
         return t("extract.error_desc")
+
+    def _sync_mergesplit_mode(self) -> None:
+        mode = str(self.cb_mergesplit_op.currentData() or "merge")
+        for code, row in self.mergesplit_rows.items():
+            row.setVisible(code == mode)
+        self.btn_run_mergesplit.setText(
+            t("mergesplit.btn_merge" if mode == "merge" else "mergesplit.btn_split")
+        )
+
+    def _sync_mergesplit_split_mode(self) -> None:
+        mode = str(self.cb_mergesplit_split_mode.currentData() or "time")
+        for code, row in self.mergesplit_split_rows.items():
+            row.setVisible(code == mode)
+
+    def _choose_mergesplit_second(self) -> None:
+        name_filter = f"{t('preview.sub_filter')};;{t('dialog.all_files')}"
+        path = ask_open_file(self, t("mergesplit.choose_title"), name_filter)
+        if path:
+            self._set_mergesplit_second(path)
+
+    def _set_mergesplit_second(self, path: str) -> None:
+        self.mergesplit_second_path = path
+        self.lbl_mergesplit_second_name.setText(os.path.basename(path))
+
+    def _run_mergesplit(self) -> None:
+        if self._heavy_worker_running():
+            return
+        if not self.current_subtitle_path or not os.path.exists(
+            self.current_subtitle_path
+        ):
+            ThemedMessageBox.warning(
+                self, t("alert.file_req_title"), t("mergesplit.file_req_desc")
+            )
+            return
+        operation = str(self.cb_mergesplit_op.currentData() or "merge")
+        at_ms: Optional[int] = None
+        cue_count: Optional[int] = None
+        if operation == "merge":
+            if not self.mergesplit_second_path:
+                ThemedMessageBox.warning(
+                    self,
+                    t("mergesplit.invalid_title"),
+                    t("mergesplit.second_req_desc"),
+                )
+                return
+            input_paths = [self.current_subtitle_path, self.mergesplit_second_path]
+        else:
+            input_paths = [self.current_subtitle_path]
+            by = str(self.cb_mergesplit_split_mode.currentData() or "time")
+            try:
+                if by == "time":
+                    at_ms = parse_split_time(self.field_mergesplit_time.text())
+                else:
+                    cue_count = int(self.field_mergesplit_count.text().strip())
+            except ValueError:
+                ThemedMessageBox.warning(
+                    self,
+                    t("mergesplit.invalid_title"),
+                    t("mergesplit.invalid_desc"),
+                )
+                return
+        self._io_worker = MergeSplitWorker(
+            self.mergesplit_service,
+            operation,
+            input_paths,
+            at_ms=at_ms,
+            cue_count=cue_count,
+        )
+        self._io_worker.completed.connect(self._on_mergesplit_completed)
+        self._io_worker.failed.connect(self._on_mergesplit_failed)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._io_worker.start()
+
+    def _on_mergesplit_completed(self, result: object) -> None:
+        QApplication.restoreOverrideCursor()
+        if isinstance(result, MergeResult):
+            self.saved_output_path = result.output_path
+            self.lbl_mergesplit_output_note.setText(
+                t(
+                    "mergesplit.output_note",
+                    name=os.path.basename(result.output_path),
+                )
+            )
+            ThemedMessageBox.information(
+                self,
+                t("mergesplit.success_title"),
+                t("mergesplit.merged_desc", path=result.output_path),
+            )
+            return
+        split_result = cast(SplitResult, result)
+        self.saved_output_path = split_result.part1_path
+        self.lbl_mergesplit_output_note.setText(
+            t(
+                "mergesplit.split_output_note",
+                name1=os.path.basename(split_result.part1_path),
+                name2=os.path.basename(split_result.part2_path),
+            )
+        )
+        ThemedMessageBox.information(
+            self,
+            t("mergesplit.success_title"),
+            t(
+                "mergesplit.split_desc",
+                part1=split_result.part1_path,
+                part2=split_result.part2_path,
+            ),
+        )
+
+    def _on_mergesplit_failed(self, exc: Exception) -> None:
+        QApplication.restoreOverrideCursor()
+        ThemedMessageBox.critical(
+            self,
+            t("mergesplit.error_title"),
+            self._mergesplit_error_text(exc),
+        )
+
+    @staticmethod
+    def _mergesplit_error_text(exc: Exception) -> str:
+        if isinstance(exc, MergeSplitError):
+            if exc.error_type == "mixed_formats":
+                return t("mergesplit.mixed_desc")
+            if exc.error_type == "unsupported_format":
+                return t("mergesplit.unsupported_desc")
+            if exc.error_type == "no_cues_found":
+                return t("mergesplit.no_cues_desc")
+            if exc.error_type == "invalid_split_count":
+                return t("mergesplit.invalid_desc")
+        return t("mergesplit.error_desc")
 
     def _show_file_too_large(self, exc: SubtitleFileTooLargeError) -> None:
         ThemedMessageBox.critical(

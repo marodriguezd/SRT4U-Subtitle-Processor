@@ -251,6 +251,8 @@ def _build_parser() -> argparse.ArgumentParser:
             "transcription",
             "pipeline",
             "extraction",
+            "merge",
+            "split",
         ),
         help="filter by operation type",
     )
@@ -366,6 +368,72 @@ def _build_parser() -> argparse.ArgumentParser:
         "--stats-json",
         action="store_true",
         help="emit the extraction result as JSON",
+    )
+
+    merge = subparsers.add_parser(
+        "merge",
+        help="merge subtitle files end to end (each starts where the previous ends)",
+    )
+    merge.add_argument(
+        "inputs", nargs="+", help="subtitle files (.srt/.vtt), in merge order"
+    )
+    merge.add_argument(
+        "-o",
+        "--output",
+        help="output subtitle file (default: first input's name + _merged)",
+    )
+    merge.add_argument(
+        "--db",
+        default=None,
+        help="path to history database (default: user history database)",
+    )
+    merge.add_argument(
+        "--no-history",
+        action="store_true",
+        help="do not record this run in local history",
+    )
+    merge.add_argument(
+        "--stats-json",
+        action="store_true",
+        help="emit the merge result as JSON",
+    )
+
+    split = subparsers.add_parser(
+        "split", help="split a subtitle file in two, by time or by cue count"
+    )
+    split.add_argument("input", help="subtitle file (.srt/.vtt)")
+    cut = split.add_mutually_exclusive_group(required=True)
+    cut.add_argument(
+        "--at",
+        dest="at",
+        default=None,
+        help="cut time: HH:MM:SS.mmm (shared grammar) or plain seconds",
+    )
+    cut.add_argument(
+        "--count",
+        type=int,
+        default=None,
+        help="number of cues that stay in the first part",
+    )
+    split.add_argument(
+        "--output-dir",
+        default=None,
+        help="directory for the two parts (default: next to the input)",
+    )
+    split.add_argument(
+        "--db",
+        default=None,
+        help="path to history database (default: user history database)",
+    )
+    split.add_argument(
+        "--no-history",
+        action="store_true",
+        help="do not record this run in local history",
+    )
+    split.add_argument(
+        "--stats-json",
+        action="store_true",
+        help="emit the split result as JSON",
     )
 
     pipeline = subparsers.add_parser(
@@ -1411,6 +1479,111 @@ def _run_extract(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
     return 0
 
 
+def _run_merge(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    from .services.merge_split_service import MergeSplitError, MergeSplitService
+
+    inputs = [str(Path(raw).expanduser()) for raw in args.inputs]
+    try:
+        result = MergeSplitService().merge(inputs, output_path=args.output)
+    except MergeSplitError as exc:
+        print(
+            f"ERROR: could not merge ({exc.error_type}): {exc}",
+            file=sys.stderr,
+        )
+        if not args.no_history:
+            record_safely(
+                "merge",
+                args.db,
+                file_path=inputs[0] if inputs else "",
+                success=0,
+                error_type=exc.error_type,
+            )
+        return 2
+    print(f"OK {' + '.join(inputs)} -> {result.output_path} ({result.cue_count} cues)")
+    if args.stats_json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, sort_keys=True))
+    if not args.no_history:
+        record_safely(
+            "merge",
+            args.db,
+            file_path=inputs[0],
+            file_format=result.output_format,
+            number_of_cues=result.cue_count,
+            duration_ms=result.duration_ms,
+            success=1,
+        )
+    return 0
+
+
+def _run_split(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    from .services.merge_split_service import (
+        MergeSplitError,
+        MergeSplitService,
+        parse_split_time,
+    )
+
+    source = str(Path(args.input).expanduser())
+    at_ms: Optional[int] = None
+    if args.at is not None:
+        try:
+            at_ms = parse_split_time(args.at)
+        except ValueError:
+            print(
+                f"ERROR: invalid split time: {args.at!r} "
+                "(use HH:MM:SS.mmm or plain seconds)",
+                file=sys.stderr,
+            )
+            return 2
+    part1_path = part2_path = None
+    if args.output_dir is not None:
+        source_path = Path(source)
+        part1_path = str(
+            Path(args.output_dir) / f"{source_path.stem}_part1{source_path.suffix}"
+        )
+        part2_path = str(
+            Path(args.output_dir) / f"{source_path.stem}_part2{source_path.suffix}"
+        )
+    try:
+        result = MergeSplitService().split(
+            source,
+            at_ms=at_ms,
+            cue_count=args.count,
+            part1_path=part1_path,
+            part2_path=part2_path,
+        )
+    except MergeSplitError as exc:
+        print(
+            f"ERROR: could not split ({exc.error_type}): {exc}",
+            file=sys.stderr,
+        )
+        if not args.no_history:
+            record_safely(
+                "split",
+                args.db,
+                file_path=source,
+                success=0,
+                error_type=exc.error_type,
+            )
+        return 2
+    print(
+        f"OK {source} -> {result.part1_path} + {result.part2_path} "
+        f"({result.part1_cues} + {result.part2_cues} cues)"
+    )
+    if args.stats_json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, sort_keys=True))
+    if not args.no_history:
+        record_safely(
+            "split",
+            args.db,
+            file_path=source,
+            file_format=result.output_format,
+            number_of_cues=result.part1_cues + result.part2_cues,
+            duration_ms=result.duration_ms,
+            success=1,
+        )
+    return 0
+
+
 def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     from .services.media_pipeline import (
         MediaPipeline,
@@ -1540,6 +1713,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _run_transcribe(args, parser)
     if args.command == "extract":
         return _run_extract(args, parser)
+    if args.command == "merge":
+        return _run_merge(args, parser)
+    if args.command == "split":
+        return _run_split(args, parser)
     if args.command == "pipeline":
         return _run_pipeline(args, parser)
     if args.command == "serve":

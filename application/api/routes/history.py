@@ -42,7 +42,7 @@ def list_history(
     ),
     operation: Optional[str] = Query(
         default=None,
-        description="process, analyze, qa, benchmark, transcription, pipeline, or extraction",
+        description="process, analyze, qa, benchmark, transcription, pipeline, extraction, merge, or split",
     ),
     limit: int = Query(default=20, ge=1, le=1000, description="Maximum rows to return"),
     errors_only: bool = Query(default=False, description="Only failed runs"),
@@ -58,6 +58,8 @@ def list_history(
         "transcription",
         "pipeline",
         "extraction",
+        "merge",
+        "split",
     }:
         raise HTTPException(status_code=422, detail="invalid operation")
     try:
