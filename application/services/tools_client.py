@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 RETIME_TIMEOUT_SECONDS = 600
 MERGE_SPLIT_TIMEOUT_SECONDS = 600
+# Studio edits run on the interactive GUI path, so their cap is far
+# below the batch tools': a hung binary must never freeze the editor.
+EDIT_TIMEOUT_SECONDS = 30
 
 _MERGE_OK = re.compile(
     r"^OK format=(?P<format>\S+) cues=(?P<cues>\d+) issues=(?P<issues>\d+) "
@@ -216,3 +219,270 @@ def run_split_file(
         parse_issue_count=int(match["issues"]),
         parse_issue_kinds=_kinds(match["kinds"]),
     )
+
+
+def _run_tools_bytes(args: list[str], payload: bytes) -> Optional[bytes]:
+    """Run the tools binary with a byte payload; its stdout or None."""
+    tools = find_tools()
+    if tools is None:
+        return None
+    try:
+        completed = subprocess.run(
+            [str(tools), *args],
+            input=payload,
+            capture_output=True,
+            timeout=EDIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("tools binary unavailable (%s); falling back to Python", exc)
+        return None
+    if completed.returncode != 0:
+        logger.warning(
+            "tools run failed (exit %s); falling back to Python",
+            completed.returncode,
+        )
+        return None
+    return completed.stdout
+
+
+def _edit_times_outcome(
+    stdout: Optional[bytes], pairs: list[tuple[int, int]], index: int
+) -> Optional[tuple[int, int]]:
+    """The validated pair at ``index`` from an edit-times run, or None.
+
+    A typed refusal from the port (an ``ERROR`` line) also lands
+    here as None: the Python service raises the identical error
+    itself, so the refusal surface stays single-sourced.
+    """
+    if stdout is None:
+        return None
+    try:
+        lines = stdout.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        logger.warning("tools edit output unparsable; falling back to Python")
+        return None
+    if not lines or lines[0] != "OK" or len(lines) != len(pairs) + 1:
+        if lines and lines[0].startswith("ERROR"):
+            return None
+        logger.warning("tools edit output unparsable; falling back to Python")
+        return None
+    try:
+        parsed = []
+        for line in lines[1:]:
+            start_text, end_text = line.split()
+            parsed.append((int(start_text), int(end_text)))
+    except ValueError:
+        logger.warning("tools edit output unparsable; falling back to Python")
+        return None
+    if index < 0 or index >= len(parsed):
+        return None
+    return parsed[index]
+
+
+def run_edit_times(
+    pairs: list[tuple[int, int]], index: int, start_ms: int, end_ms: int
+) -> Optional[tuple[int, int]]:
+    """Set one cue's times with the tools binary; None means Python does it."""
+    if not pairs:
+        return None
+    stdin = "".join(f"{start} {end}\n" for start, end in pairs).encode("ascii")
+    stdout = _run_tools_bytes(
+        ["edit", "times", str(index), str(start_ms), str(end_ms)], stdin
+    )
+    return _edit_times_outcome(stdout, pairs, index)
+
+
+def run_edit_nudge(
+    pairs: list[tuple[int, int]], index: int, delta_ms: int
+) -> Optional[tuple[int, int]]:
+    """Nudge one cue with the tools binary; None means Python does it."""
+    if not pairs:
+        return None
+    stdin = "".join(f"{start} {end}\n" for start, end in pairs).encode("ascii")
+    stdout = _run_tools_bytes(["edit", "nudge", str(index), str(delta_ms)], stdin)
+    return _edit_times_outcome(stdout, pairs, index)
+
+
+def _frame_texts(texts: list[str]) -> bytes:
+    """Frame cue texts: a byte-count line, then the exact UTF-8 bytes."""
+    parts = []
+    for text in texts:
+        data = text.encode("utf-8")
+        parts.append(f"{len(data)}\n".encode("ascii"))
+        parts.append(data)
+    return b"".join(parts)
+
+
+def _unframe_texts(data: bytes, count: int) -> Optional[list[str]]:
+    """Read ``count`` framed texts back; None when the frame is broken."""
+    texts: list[str] = []
+    cursor = 0
+    for _ in range(count):
+        newline = data.find(b"\n", cursor)
+        if newline == -1:
+            return None
+        try:
+            size = int(data[cursor:newline])
+        except ValueError:
+            return None
+        start = newline + 1
+        end = start + size
+        if size < 0 or end > len(data):
+            return None
+        try:
+            texts.append(data[start:end].decode("utf-8"))
+        except UnicodeDecodeError:
+            return None
+        cursor = end
+    return texts
+
+
+def _case_word(case_sensitive: bool) -> str:
+    return "cs" if case_sensitive else "ci"
+
+
+def _parse_match_lines(lines: list[str]) -> Optional[list[tuple[int, int, int]]]:
+    """Parse ``M`` match lines; None when any line does not parse."""
+    matches: list[tuple[int, int, int]] = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 4 or parts[0] != "M":
+            return None
+        try:
+            matches.append((int(parts[1]), int(parts[2]), int(parts[3])))
+        except ValueError:
+            return None
+    return matches
+
+
+def run_find_matches(
+    texts: list[str], query: str, case_sensitive: bool
+) -> Optional[list[tuple[int, int, int]]]:
+    """All literal matches from the tools binary; None means Python."""
+    if "\n" in query:
+        # The wire protocol frames the query as one header line.
+        return None
+    payload = query.encode("utf-8") + b"\n"
+    payload += f"{len(texts)}\n".encode("ascii") + _frame_texts(texts)
+    stdout = _run_tools_bytes(["edit", "findall", _case_word(case_sensitive)], payload)
+    if stdout is None:
+        return None
+    try:
+        lines = stdout.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        logger.warning("tools find output unparsable; falling back to Python")
+        return None
+    if not lines or not lines[-1].startswith("END "):
+        logger.warning("tools find output unparsable; falling back to Python")
+        return None
+    try:
+        declared = int(lines[-1][4:])
+    except ValueError:
+        logger.warning("tools find output unparsable; falling back to Python")
+        return None
+    matches = _parse_match_lines(lines[:-1])
+    if matches is None or len(matches) != declared:
+        logger.warning("tools find output unparsable; falling back to Python")
+        return None
+    return matches
+
+
+def run_find_next(
+    texts: list[str],
+    query: str,
+    case_sensitive: bool,
+    after_cue: int,
+    after_offset: int,
+) -> Optional[list[tuple[int, int, int]]]:
+    """The next match from the tools binary: a list of zero or one.
+
+    None means the caller falls back to Python; an empty list is
+    the binary's own answer that there is no match anywhere.
+    """
+    if "\n" in query:
+        return None
+    payload = query.encode("utf-8") + b"\n"
+    payload += f"{len(texts)}\n".encode("ascii") + _frame_texts(texts)
+    stdout = _run_tools_bytes(
+        [
+            "edit",
+            "findnext",
+            _case_word(case_sensitive),
+            str(after_cue),
+            str(after_offset),
+        ],
+        payload,
+    )
+    if stdout is None:
+        return None
+    if stdout.strip() == b"NOMATCH":
+        return []
+    try:
+        lines = stdout.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        logger.warning("tools find output unparsable; falling back to Python")
+        return None
+    matches = _parse_match_lines(lines)
+    if matches is None or len(matches) != 1:
+        logger.warning("tools find output unparsable; falling back to Python")
+        return None
+    return matches
+
+
+def run_replace_all_texts(
+    texts: list[str], query: str, replacement: str, case_sensitive: bool
+) -> Optional[tuple[list[str], int]]:
+    """Replace every match with the tools binary; None means Python."""
+    if "\n" in query or "\n" in replacement:
+        return None
+    payload = query.encode("utf-8") + b"\n" + replacement.encode("utf-8") + b"\n"
+    payload += f"{len(texts)}\n".encode("ascii") + _frame_texts(texts)
+    stdout = _run_tools_bytes(
+        ["edit", "replace-all", _case_word(case_sensitive)], payload
+    )
+    if stdout is None:
+        return None
+    newline = stdout.find(b"\n")
+    if newline == -1:
+        logger.warning("tools replace output unparsable; falling back to Python")
+        return None
+    head = stdout[:newline].split()
+    if len(head) != 2 or head[0] != b"OK":
+        if head and head[0] == b"ERROR":
+            return None
+        logger.warning("tools replace output unparsable; falling back to Python")
+        return None
+    try:
+        total = int(head[1])
+    except ValueError:
+        logger.warning("tools replace output unparsable; falling back to Python")
+        return None
+    new_texts = _unframe_texts(stdout[newline + 1 :], len(texts))
+    if new_texts is None:
+        logger.warning("tools replace output unparsable; falling back to Python")
+        return None
+    return new_texts, total
+
+
+def run_replace_at_text(
+    text: str, offset: int, length: int, replacement: str
+) -> Optional[str]:
+    """Replace one span of one cue text; None means Python does it."""
+    if "\n" in replacement:
+        return None
+    payload = replacement.encode("utf-8") + b"\n"
+    payload += b"1\n" + _frame_texts([text])
+    stdout = _run_tools_bytes(["edit", "replace-at", str(offset), str(length)], payload)
+    if stdout is None:
+        return None
+    if stdout.startswith(b"ERROR"):
+        return None
+    if not stdout.startswith(b"OK\n"):
+        logger.warning("tools replace output unparsable; falling back to Python")
+        return None
+    texts = _unframe_texts(stdout[3:], 1)
+    if texts is None:
+        logger.warning("tools replace output unparsable; falling back to Python")
+        return None
+    return texts[0]

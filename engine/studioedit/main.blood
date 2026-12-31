@@ -1,0 +1,261 @@
+namespace d4edit
+
+// The D4 Studio edit implementation: mirrors
+// application/services/studio_edit_service.py. It runs as the
+// "edit" subcommand of the companion tools binary (engine/tools)
+// and stays buildable standalone as d4edit, the form the parity
+// battery is verified against.
+//   edit times <index> <start> <end>   stdin: "start end" lines
+//   edit nudge <index> <delta>         -> "OK" + pair lines | "ERROR <kind>"
+//   edit findall <cs|ci>               stdin: query, count, framed texts
+//   edit findnext <cs|ci> <cue> <off>  -> "M <cue> <off> <len>" | "NOMATCH"
+//   edit replace-all <cs|ci>           stdin: query, replacement, count, framed
+//   edit replace-at <off> <len>        stdin: replacement, count=1, framed
+// A framed text is a byte-count line followed by its exact UTF-8
+// bytes; framed output answers use the same framing.
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        dispatch(std.os.args()) catch { e => { let _ = dbg(e); 1 } }
+    }
+}
+
+priv fn out(s: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { e => { let _ = dbg(e); () } }
+}
+
+priv fn parse_i64(s: str) -> Option<i64> {
+    let v = std.num.parse_i64(s) catch { e => return .None }
+    .Some(v)
+}
+
+priv fn parse_u64(s: str) -> Option<u64> {
+    let v = std.num.parse_u64(s) catch { e => return .None }
+    .Some(v)
+}
+
+/// One line of ``data`` from ``pos``: the bytes before the newline
+/// and the position just past it (end of data when none remains).
+priv fn read_line(data: Vec<u8>, pos: u64) -> (Vec<u8>, u64) {
+    let line: Vec<u8> = []
+    let i = pos
+    while i < data.len() {
+        let b = data.get_cloned(i) ?? 0
+        if b == 10 {
+            return (line, i + 1)
+        }
+        line.push(b)
+        i += 1
+    }
+    (line, i)
+}
+
+priv fn line_str(line: Vec<u8>) -> Option<str> {
+    let s = line.to_str() catch { e => return .None }
+    .Some(s)
+}
+
+/// The framed texts of a payload: ``count`` (byte-count, bytes)
+/// blocks starting at ``pos``; .None on any framing defect.
+priv fn read_framed(data: Vec<u8>, pos: u64, count: u64) -> Option<Vec<str>> {
+    let texts: Vec<str> = []
+    let p = pos
+    let k: u64 = 0
+    while k < count {
+        let (line, after) = read_line(data.clone(), p)
+        let .Some(size_text) = line_str(line) else { return .None }
+        let .Some(size) = parse_u64(size_text.trim()) else { return .None }
+        if after + size > data.len() {
+            return .None
+        }
+        let bytes: Vec<u8> = []
+        let j: u64 = 0
+        while j < size {
+            bytes.push(data.get_cloned(after + j) ?? 0)
+            j += 1
+        }
+        let .Some(text) = line_str(bytes) else { return .None }
+        texts.push(text)
+        p = after + size
+        k += 1
+    }
+    .Some(texts)
+}
+
+/// Header lines plus framed texts: ``headers`` plain lines first
+/// (a query, a replacement, in the mode's order), then the count
+/// line, then the frames.
+priv fn read_payload(
+    data: Vec<u8>, headers: u64
+) -> Option<(Vec<str>, Vec<str>)> {
+    let lines: Vec<str> = []
+    let p = 0
+    let k: u64 = 0
+    while k < headers {
+        let (line, after) = read_line(data.clone(), p)
+        let .Some(text) = line_str(line) else { return .None }
+        lines.push(text)
+        p = after
+        k += 1
+    }
+    let (count_line, p2) = read_line(data.clone(), p)
+    let .Some(count_text) = line_str(count_line) else { return .None }
+    let .Some(count) = parse_u64(count_text.trim()) else { return .None }
+    let .Some(texts) = read_framed(data.clone(), p2, count) else { return .None }
+    .Some((lines, texts))
+}
+
+priv fn framed_out(texts: Vec<str>) -> str {
+    let result = ""
+    for text in texts {
+        result.push("${text.len()}\n")
+        result.push(text)
+    }
+    result
+}
+
+priv fn print_pairs(starts: Vec<i64>, ends: Vec<i64>) -> () needs { std.sys.Stdio } {
+    let result = "OK\n"
+    let k: u64 = 0
+    while k < starts.len() {
+        let s = starts.get_cloned(k) ?? 0
+        let e = ends.get_cloned(k) ?? 0
+        result.push("${s} ${e}\n")
+        k += 1
+    }
+    out(result)
+}
+
+priv fn run_times(
+    args: Vec<str>, is_nudge: bool
+) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if args.len() < 3 {
+        return 2
+    }
+    let .Some(index) = parse_i64(args.get_cloned(1) ?? "") else { return 2 }
+    let .Some(second) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+    let third: i64 = 0
+    if !is_nudge {
+        if args.len() < 4 {
+            return 2
+        }
+        let .Some(value) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+        third = value
+    }
+    let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    let starts: Vec<i64> = []
+    let ends: Vec<i64> = []
+    for raw in input.split("\n") {
+        let line = raw.trim()
+        if line.is_empty() {
+            continue
+        }
+        let parts = line.split(" ")
+        if parts.len() != 2 {
+            return 2
+        }
+        let .Some(start) = parse_i64(parts.get_cloned(0) ?? "") else { return 2 }
+        let .Some(end) = parse_i64(parts.get_cloned(1) ?? "") else { return 2 }
+        starts.push(start)
+        ends.push(end)
+    }
+    if is_nudge {
+        let (ns, ne) = d4edit.edit.nudge(starts, ends, index, second) catch {
+            d4edit.edit.EditRefusal { kind } => { out("ERROR ${kind}\n"); return 0 }
+        }
+        print_pairs(ns, ne)
+    } else {
+        let (ns, ne) = d4edit.edit.set_times(starts, ends, index, second, third) catch {
+            d4edit.edit.EditRefusal { kind } => { out("ERROR ${kind}\n"); return 0 }
+        }
+        print_pairs(ns, ne)
+    }
+    0
+}
+
+/// The mode dispatch, shared by the standalone main above and by
+/// the tools binary's "edit" subcommand: args are the mode words
+/// that follow the program (or subcommand) name.
+pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if args.len() == 0 {
+        out("usage: d4edit times|nudge|findall|findnext|replace-all|replace-at ...\n")
+        return 2
+    }
+    let mode = args.get_cloned(0) ?? ""
+    if mode == "times" {
+        return run_times(args, false)?
+    }
+    if mode == "nudge" {
+        return run_times(args, true)?
+    }
+    if mode == "findall" || mode == "findnext" || mode == "replace-all" {
+        if args.len() < 2 {
+            return 2
+        }
+        let word = args.get_cloned(1) ?? ""
+        if word != "cs" && word != "ci" {
+            return 2
+        }
+        let case_sensitive = word == "cs"
+        let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+        let data = raw.into_vec()
+        let header_count: u64 = if mode == "replace-all" { 2 } else { 1 }
+        let .Some((headers, texts)) = read_payload(data, header_count) else { return 2 }
+        let query = headers.get_cloned(0) ?? ""
+        let replacement = headers.get_cloned(1) ?? ""
+        if mode == "findall" {
+            let matches = d4edit.edit.find_all(texts, query, case_sensitive)
+            let result = ""
+            for m in matches.clone() {
+                result.push("M ${m.cue} ${m.offset} ${m.length}\n")
+            }
+            result.push("END ${matches.len()}\n")
+            out(result)
+            return 0
+        }
+        if mode == "findnext" {
+            if args.len() < 4 {
+                return 2
+            }
+            let .Some(after_cue) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+            let .Some(after_off) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+            let found = d4edit.edit.find_next(texts, query, case_sensitive, after_cue, after_off)
+            let .Some(m) = found else { out("NOMATCH\n"); return 0 }
+            out("M ${m.cue} ${m.offset} ${m.length}\n")
+            return 0
+        }
+        let (new_texts, total) = d4edit.edit.replace_all(texts, query, replacement, case_sensitive) catch {
+            d4edit.edit.EditRefusal { kind } => { out("ERROR ${kind}\n"); return 0 }
+        }
+        out("OK ${total}\n")
+        out(framed_out(new_texts))
+        return 0
+    }
+    if mode == "replace-at" {
+        if args.len() < 3 {
+            return 2
+        }
+        let .Some(offset) = parse_i64(args.get_cloned(1) ?? "") else { return 2 }
+        let .Some(length) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+        if offset < 0 || length < 0 {
+            out("ERROR match_out_of_range\n")
+            return 0
+        }
+        let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+        let data = raw.into_vec()
+        let .Some((headers, texts)) = read_payload(data, 1) else { return 2 }
+        let replacement = headers.get_cloned(0) ?? ""
+        if texts.len() != 1 {
+            return 2
+        }
+        let text = texts.get_cloned(0) ?? ""
+        let replaced = d4edit.edit.replace_at(text, offset.to_u64(), length.to_u64(), replacement) catch {
+            d4edit.edit.EditRefusal { kind } => { out("ERROR ${kind}\n"); return 0 }
+        }
+        out("OK\n")
+        out(framed_out([replaced]))
+        return 0
+    }
+    out("unknown mode\n")
+    2
+}

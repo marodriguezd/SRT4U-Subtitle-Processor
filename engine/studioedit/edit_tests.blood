@@ -1,0 +1,149 @@
+namespace d4edit
+
+priv fn times_verdict(
+    starts: Vec<i64>, ends: Vec<i64>, index: i64, new_start: i64, new_end: i64
+) -> str {
+    let (ns, ne) = d4edit.edit.set_times(starts, ends, index, new_start, new_end) catch {
+        d4edit.edit.EditRefusal { kind } => return kind
+    }
+    "ok ${ns.get_cloned(index.to_u64()) ?? 0} ${ne.get_cloned(index.to_u64()) ?? 0}"
+}
+
+priv fn nudge_verdict(starts: Vec<i64>, ends: Vec<i64>, index: i64, delta: i64) -> str {
+    let (ns, ne) = d4edit.edit.nudge(starts, ends, index, delta) catch {
+        d4edit.edit.EditRefusal { kind } => return kind
+    }
+    "ok ${ns.get_cloned(index.to_u64()) ?? 0} ${ne.get_cloned(index.to_u64()) ?? 0}"
+}
+
+priv fn replace_all_verdict(
+    texts: Vec<str>, query: str, replacement: str, case_sensitive: bool
+) -> str {
+    let (_out, total) = d4edit.edit.replace_all(texts, query, replacement, case_sensitive) catch {
+        d4edit.edit.EditRefusal { kind } => return kind
+    }
+    "ok ${total}"
+}
+
+priv fn replace_at_verdict(text: str, offset: u64, length: u64, replacement: str) -> str {
+    let out = d4edit.edit.replace_at(text, offset, length, replacement) catch {
+        d4edit.edit.EditRefusal { kind } => return kind
+    }
+    out
+}
+
+test "set_times validation order and edges" {
+    let starts: Vec<i64> = [1000, 2500, 4500]
+    let ends: Vec<i64> = [2000, 4000, 6000]
+    assert times_verdict(starts.clone(), ends.clone(), 1, 2600, 3900) == "ok 2600 3900"
+    assert times_verdict(starts.clone(), ends.clone(), 1, 2000, 4500) == "ok 2000 4500"
+    assert times_verdict(starts.clone(), ends.clone(), 0, 1500, 1500) == "end_not_after_start"
+    assert times_verdict(starts.clone(), ends.clone(), 0, 1800, 1200) == "end_not_after_start"
+    assert times_verdict(starts.clone(), ends.clone(), 0, -100, 900) == "negative_time"
+    assert times_verdict(starts.clone(), ends.clone(), 1, 1999, 3900) == "overlaps_previous"
+    assert times_verdict(starts.clone(), ends.clone(), 1, 2600, 4501) == "overlaps_next"
+    assert times_verdict(starts.clone(), ends.clone(), 3, 0, 1) == "index_out_of_range"
+    assert times_verdict(starts.clone(), ends.clone(), -1, 0, 1) == "index_out_of_range"
+}
+
+test "nudge moves both ends and refuses like set_times" {
+    let starts: Vec<i64> = [1000, 2500, 4500]
+    let ends: Vec<i64> = [2000, 4000, 6000]
+    assert nudge_verdict(starts.clone(), ends.clone(), 1, 100) == "ok 2600 4100"
+    assert nudge_verdict(starts.clone(), ends.clone(), 1, -100) == "ok 2400 3900"
+    assert nudge_verdict(starts.clone(), ends.clone(), 1, 501) == "overlaps_next"
+    assert nudge_verdict(starts.clone(), ends.clone(), 1, -501) == "overlaps_previous"
+    assert nudge_verdict(starts.clone(), ends.clone(), 0, -1001) == "negative_time"
+    assert nudge_verdict(starts.clone(), ends.clone(), 1, 500) == "ok 3000 4500"
+}
+
+test "find_all reports code-point spans across cues" {
+    let texts: Vec<str> = ["Hello world.", "Second cue here.", "Hello again, world."]
+    let matches = d4edit.edit.find_all(texts.clone(), "Hello", true)
+    assert matches.len() == 2
+    let first = matches.get_cloned(0) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert first.cue == 0 && first.offset == 0 && first.length == 5
+    let second = matches.get_cloned(1) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert second.cue == 2 && second.offset == 0 && second.length == 5
+    assert d4edit.edit.find_all(texts.clone(), "hello", true).is_empty()
+    assert d4edit.edit.find_all(texts.clone(), "hello", false).len() == 2
+    assert d4edit.edit.find_all(texts.clone(), "", true).is_empty()
+    assert d4edit.edit.find_all(texts.clone(), "absent", true).is_empty()
+}
+
+test "find_all folds latin-1 and counts code points, not bytes" {
+    let texts: Vec<str> = ["Élève À la carte", "élève"]
+    let matches = d4edit.edit.find_all(texts.clone(), "ÉLÈVE", false)
+    assert matches.len() == 2
+    let first = matches.get_cloned(0) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert first.cue == 0 && first.offset == 0 && first.length == 5
+    let second = matches.get_cloned(1) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert second.cue == 1 && second.offset == 0 && second.length == 5
+    let accents = d4edit.edit.find_all(["Élève À la carte"], "à", false)
+    assert accents.len() == 1
+    let only = accents.get_cloned(0) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert only.offset == 6 && only.length == 1
+    let times = d4edit.edit.find_all(["2×3 and 2x3"], "×", false)
+    assert times.len() == 1
+    let sign = times.get_cloned(0) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert sign.offset == 1 && sign.length == 1
+}
+
+test "find_all matches are non-overlapping" {
+    let matches = d4edit.edit.find_all(["aaaa"], "aa", true)
+    assert matches.len() == 2
+    let second = matches.get_cloned(1) ?? d4edit.edit.Match { cue: 9, offset: 9, length: 9 }
+    assert second.offset == 2 && second.length == 2
+    assert d4edit.edit.find_all(["aaa"], "aa", true).len() == 1
+}
+
+priv fn next_verdict(
+    texts: Vec<str>, query: str, case_sensitive: bool, after_cue: i64, after_offset: i64
+) -> str {
+    let .Some(m) = d4edit.edit.find_next(texts, query, case_sensitive, after_cue, after_offset) else {
+        return "none"
+    }
+    "${m.cue} ${m.offset} ${m.length}"
+}
+
+test "find_next advances and wraps" {
+    let texts: Vec<str> = ["Hello world.", "Second cue here.", "Hello again, world."]
+    assert next_verdict(texts.clone(), "Hello", true, 0, 0) == "0 0 5"
+    assert next_verdict(texts.clone(), "Hello", true, 0, 5) == "2 0 5"
+    assert next_verdict(texts.clone(), "Hello", true, 2, 5) == "0 0 5"
+    assert next_verdict(texts.clone(), "absent", true, 0, 0) == "none"
+    assert next_verdict(texts.clone(), "Hello", true, 9, 0) == "0 0 5"
+}
+
+test "replace_all splices every match and counts" {
+    let texts: Vec<str> = ["Hello world.", "Second cue here.", "Hello again, world."]
+    let (out, total) = d4edit.edit.replace_all(texts, "world", "there", true)?
+    assert total == 2
+    assert (out.get_cloned(0) ?? "") == "Hello there."
+    assert (out.get_cloned(1) ?? "") == "Second cue here."
+    assert (out.get_cloned(2) ?? "") == "Hello again, there."
+    let (mixed, mixed_total) = d4edit.edit.replace_all(["Hello HELLO hello"], "hello", "bye", false)?
+    assert mixed_total == 3
+    assert (mixed.get_cloned(0) ?? "") == "bye bye bye"
+    let (same, zero) = d4edit.edit.replace_all(["abc"], "absent", "x", true)?
+    assert zero == 0 && (same.get_cloned(0) ?? "") == "abc"
+    assert replace_all_verdict(["abc"], "", "x", true) == "empty_query"
+}
+
+test "replace_at splices one span in code points" {
+    assert replace_at_verdict("Hello world.", 6, 5, "there") == "Hello there."
+    assert replace_at_verdict("Élève", 0, 5, "abc") == "abc"
+    assert replace_at_verdict("Élève", 5, 0, "!") == "Élève!"
+    assert replace_at_verdict("abc", 40, 5, "x") == "match_out_of_range"
+    assert replace_at_verdict("abc", 2, 5, "x") == "match_out_of_range"
+}
+
+test "replace_at splices spans after and inside multibyte characters" {
+    assert replace_at_verdict("Élève", 0, 1, "X") == "Xlève"
+    assert replace_at_verdict("Élève", 1, 1, "X") == "ÉXève"
+    assert replace_at_verdict("Élève", 2, 1, "X") == "ÉlXve"
+    assert replace_at_verdict("Élève", 1, 3, "X") == "ÉXe"
+    assert replace_at_verdict("Canción bonita", 6, 3, "X") == "CancióXonita"
+    assert replace_at_verdict("😀abc", 1, 3, "X") == "😀X"
+    assert replace_at_verdict("日本語", 1, 1, "X") == "日X語"
+}

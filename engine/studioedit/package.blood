@@ -1,0 +1,6 @@
+Package {
+    name: "d4edit"
+    version: "0.1.0"
+    entry: "d4edit.main"
+    deps: []
+}
