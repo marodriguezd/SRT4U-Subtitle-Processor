@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "factors": 55,
+    "fps": 13,
+    "cues": 346,
+    "files": 14
+  },
+  "failures": [],
+  "boundary": [
+    "factor '1e100': python OK 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1, port ERROR",
+    "factor '1e20': python OK 100000000000000000000 1, port ERROR",
+    "factor '999999999999999999999999999999': python OK 999999999999999999999999999999 1, port ERROR",
+    "factor '0.00000000000000000001': python OK 1 100000000000000000000, port ERROR"
+  ],
+  "bench": {
+    "core_cues": 200000,
+    "core_blood_median_ms": 234.704,
+    "core_python_median_ms": 504.604,
+    "core_checksum_equal": true,
+    "wall_cues": 20000,
+    "wall_blood_median_s": 0.081,
+    "wall_python_median_s": 0.87
+  }
+}

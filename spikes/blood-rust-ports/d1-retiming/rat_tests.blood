@@ -1,0 +1,66 @@
+namespace d1retime
+
+test "factor golden cases" {
+    let a = d1retime.rat.parse_scale_factor("1.0427083")?
+    assert a.num == 10427083 && a.den == 10000000
+    let b = d1retime.rat.parse_scale_factor("2")?
+    assert b.num == 2 && b.den == 1
+    let c = d1retime.rat.parse_scale_factor("23.976")?
+    assert c.num == 2997 && c.den == 125
+    let d = d1retime.rat.parse_scale_factor("1_0.5_5")?
+    assert d.num == 211 && d.den == 20
+    let e = d1retime.rat.parse_scale_factor("3/2")?
+    assert e.num == 3 && e.den == 2
+    let f = d1retime.rat.parse_scale_factor("1e3")?
+    assert f.num == 1000 && f.den == 1
+    let g = d1retime.rat.parse_scale_factor("0.5e-2")?
+    assert g.num == 1 && g.den == 200
+}
+
+priv fn factor_verdict(text: str) -> i64 {
+    let r = d1retime.rat.parse_scale_factor(text) catch { d1retime.rat.BadFactor { .. } => return -1 }
+    if r.num > 0 && r.den >= 1 { 1 } else { 0 }
+}
+
+test "factor rejects" {
+    let bad = ["0", "-1.5", "abc", "", "0x10", "1..5", "--2", "2/", "/2", "2/0", "1/2/3", "2,5", "7_", "1__0", ".", "1e", "1.5/2", "3/-2", "-0", "0.0"]
+    for text in bad {
+        assert factor_verdict(text) == -1
+    }
+}
+
+test "fps factors are the exact decimal ratios" {
+    let f = d1retime.rat.fps_conversion_factor("23.976", "25")?
+    assert f.num == 3125 && f.den == 2997
+    let g = d1retime.rat.fps_conversion_factor("25", "23.976")?
+    assert g.num == 2997 && g.den == 3125
+}
+
+test "retimed_ms half-up and clamps" {
+    let half = d1retime.rat.parse_scale_factor("0.5")?
+    assert d1retime.rat.retimed_ms(1001, 0, .Some(half))? == 501
+    assert d1retime.rat.retimed_ms(2501, 0, .Some(half))? == 1251
+    assert d1retime.rat.retimed_ms(300, -500, .None)? == 0
+    assert d1retime.rat.retimed_ms(-1001, 0, .Some(half))? == 0
+    let two = d1retime.rat.parse_scale_factor("2")?
+    assert d1retime.rat.retimed_ms(1000, 100, .Some(two))? == 2100
+}
+
+test "retime_pair keeps a collapsed positive duration at 1 ms" {
+    let tenth = d1retime.rat.parse_scale_factor("0.1")?
+    let (s, e) = d1retime.rat.retime_pair(1000, 1001, 0, .Some(tenth))?
+    assert s == 100 && e == 101
+    let (s2, e2) = d1retime.rat.retime_pair(100, 400, -500, .None)?
+    assert s2 == 0 && e2 == 1
+    let (s3, e3) = d1retime.rat.retime_pair(500, 500, -100, .None)?
+    assert s3 == 400 && e3 == 400
+}
+
+test "wide arithmetic stays exact past 64 bits" {
+    // 2*ms*num is ~1.2e23 here, far past u64; the (hi, lo) path must
+    // stay exact. Expected values computed by the Python oracle.
+    let big = d1retime.rat.parse_scale_factor("123456.789012345678")?
+    assert big.num == 61728394506172839 && big.den == 500000000000
+    let v = d1retime.rat.retimed_ms(1000000, 0, .Some(big))?
+    assert v == 123456789012
+}
