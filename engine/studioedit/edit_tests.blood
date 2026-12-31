@@ -137,3 +137,13 @@ test "replace_at splices one span in code points" {
     assert replace_at_verdict("abc", 40, 5, "x") == "match_out_of_range"
     assert replace_at_verdict("abc", 2, 5, "x") == "match_out_of_range"
 }
+
+test "replace_at splices spans after and inside multibyte characters" {
+    assert replace_at_verdict("Élève", 0, 1, "X") == "Xlève"
+    assert replace_at_verdict("Élève", 1, 1, "X") == "ÉXève"
+    assert replace_at_verdict("Élève", 2, 1, "X") == "ÉlXve"
+    assert replace_at_verdict("Élève", 1, 3, "X") == "ÉXe"
+    assert replace_at_verdict("Canción bonita", 6, 3, "X") == "CancióXonita"
+    assert replace_at_verdict("😀abc", 1, 3, "X") == "😀X"
+    assert replace_at_verdict("日本語", 1, 1, "X") == "日X語"
+}

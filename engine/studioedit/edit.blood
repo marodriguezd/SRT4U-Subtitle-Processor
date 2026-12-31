@@ -48,6 +48,20 @@ priv fn codepoints_before(s: str, upto: u64) -> u64 {
     count
 }
 
+/// Width in bytes of the UTF-8 sequence a lead byte opens.
+priv fn utf8_width(lead: u64) -> u64 {
+    if lead < 0x80 {
+        return 1
+    }
+    if lead >= 0xC0 && lead <= 0xDF {
+        return 2
+    }
+    if lead >= 0xE0 && lead <= 0xEF {
+        return 3
+    }
+    4
+}
+
 /// Byte position where code point ``cp`` starts (end of text if last).
 priv fn byte_offset_of_cp(s: str, cp: u64) -> u64 {
     let count: u64 = 0
@@ -56,10 +70,8 @@ priv fn byte_offset_of_cp(s: str, cp: u64) -> u64 {
         if count == cp {
             return i
         }
-        if is_lead(byte_at(s, i)) {
-            count += 1
-        }
-        i += 1
+        i += utf8_width(byte_at(s, i))
+        count += 1
     }
     s.len()
 }

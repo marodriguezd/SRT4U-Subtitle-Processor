@@ -351,6 +351,26 @@ def test_replace_all_parity(tools_binary: Path) -> None:
             assert _unframe(rest, len(texts)) == expected_texts
 
 
+def _check_replace_at(
+    binary: Path, text: str, offset: int, length: int, replacement: str
+) -> None:
+    items = _text_items([text])
+    probe = CueMatch(cue_index=0, offset=offset, length=length)
+    try:
+        expected: str | None = replace_match(items, probe, replacement)
+        expected_line = "OK"
+    except StudioEditError as exc:
+        expected = None
+        expected_line = f"ERROR {exc.error_type}"
+    payload = replacement.encode("utf-8") + b"\n1\n" + _frame([text])
+    rc, out = _run(binary, ["edit", "replace-at", str(offset), str(length)], payload)
+    assert rc == 0
+    first, _, rest = out.partition(b"\n")
+    assert first.decode("utf-8") == expected_line, (text, offset, length)
+    if expected is not None:
+        assert _unframe(rest, 1) == [expected], (text, offset, length)
+
+
 def test_replace_at_parity(tools_binary: Path) -> None:
     cases = [
         ("Hello world.", 6, 5, "there"),
@@ -360,25 +380,27 @@ def test_replace_at_parity(tools_binary: Path) -> None:
         ("abc", 2, 5, "x"),
         ("abc", 3, 0, "d"),
         ("", 0, 0, "x"),
+        ("Élève", 0, 1, "X"),
+        ("Élève", 1, 1, "X"),
+        ("Élève", 2, 1, "X"),
+        ("Élève", 1, 3, "X"),
+        ("Canción bonita", 6, 3, "X"),
+        ("😀abc", 1, 3, "X"),
+        ("日本語", 1, 1, "X"),
     ]
     for text, offset, length, replacement in cases:
-        items = _text_items([text])
-        probe = CueMatch(cue_index=0, offset=offset, length=length)
-        try:
-            expected: str | None = replace_match(items, probe, replacement)
-            expected_line = "OK"
-        except StudioEditError as exc:
-            expected = None
-            expected_line = f"ERROR {exc.error_type}"
-        payload = replacement.encode("utf-8") + b"\n1\n" + _frame([text])
-        rc, out = _run(
-            tools_binary, ["edit", "replace-at", str(offset), str(length)], payload
-        )
-        assert rc == 0
-        first, _, rest = out.partition(b"\n")
-        assert first.decode("utf-8") == expected_line, (text, offset, length)
-        if expected is not None:
-            assert _unframe(rest, 1) == [expected]
+        _check_replace_at(tools_binary, text, offset, length, replacement)
+
+
+def test_replace_at_parity_random(tools_binary: Path) -> None:
+    rng = random.Random(777)
+    alphabet = "abéÉó😀日 "
+    for _ in range(60):
+        text = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 16)))
+        offset = rng.randint(0, len(text) + 2)
+        length = rng.randint(0, len(text) + 2)
+        replacement = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 4)))
+        _check_replace_at(tools_binary, text, offset, length, replacement)
 
 
 def test_service_delegates_to_binary_when_present(
