@@ -17,6 +17,8 @@ import pytest
 from _waits import _pump_until
 
 from application.services.embedded_subtitle_service import (
+    COPYABLE_CODECS,
+    OUTPUT_FORMATS,
     EmbeddedProbe,
     EmbeddedSubtitleError,
     EmbeddedSubtitleService,
@@ -297,6 +299,27 @@ def test_parse_stderr_reads_codecs_ffmpeg_decodes_from_text():
     assert probe.unsupported_tracks == []
 
 
+TEXT_CODEC_STDERR = """\
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'legacy.mov':
+  Duration: 00:00:04.00, start: 0.000000, bitrate: 35 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), 31 kb/s
+  Stream #0:1[0x2](spa): Subtitle: text (text / 0x74786574) (default)
+"""
+
+
+def test_parse_stderr_text_codec_converts_to_srt_never_txt():
+    probe = parse_probe_stderr(TEXT_CODEC_STDERR)
+    assert len(probe.tracks) == 1
+    track = probe.tracks[0]
+    assert track.codec == "text"
+    assert track.kind == "text"
+    # FFmpeg has no text muxer: the declared native outcome is an SRT
+    # conversion, and no surface may offer txt as an output format.
+    assert track.native_format == "srt"
+    assert "text" not in COPYABLE_CODECS
+    assert "txt" not in OUTPUT_FORMATS
+
+
 def test_parse_stderr_without_subtitle_streams_is_empty():
     probe = parse_probe_stderr(NO_SUBS_STDERR)
     assert probe.tracks == []
@@ -505,14 +528,14 @@ def test_extract_explicit_unsupported_track_never_blames_ocr(monkeypatch, tmp_pa
     assert "OCR" not in message
 
 
-def _capture_extraction_cmd(monkeypatch, tmp_path, container_start):
+def _capture_extraction_cmd(monkeypatch, tmp_path, container_start, codec="subrip"):
     """Run extract() against a stubbed subprocess and capture the argv."""
     from types import SimpleNamespace
 
     import application.services.embedded_subtitle_service as embedded_module
 
     service = EmbeddedSubtitleService(ffmpeg_path="ffmpeg")
-    track = EmbeddedTrack(stream_index=2, codec="subrip", is_default=True)
+    track = EmbeddedTrack(stream_index=2, codec=codec, is_default=True)
     fake_probe = EmbeddedProbe(tracks=[track], container_start_seconds=container_start)
     monkeypatch.setattr(service, "probe_tracks", lambda _path: fake_probe)
     captured = {}
@@ -550,6 +573,15 @@ def test_extraction_adds_no_offset_for_non_negative_starts(
     assert "-output_ts_offset" not in cmd
 
 
+def test_extraction_converts_a_text_codec_track_to_srt(monkeypatch, tmp_path):
+    cmd, result = _capture_extraction_cmd(monkeypatch, tmp_path, 0.0, codec="text")
+    assert result.output_format == "srt"
+    assert result.lossless is False
+    assert result.output_path.endswith("_extracted.srt")
+    codec_flag = cmd.index("-c:s")
+    assert cmd[codec_flag + 1] == "subrip"
+
+
 def test_probe_rejects_missing_and_non_media_files(tmp_path):
     service = EmbeddedSubtitleService(ffmpeg_path=FFMPEG or "ffmpeg")
     with pytest.raises(EmbeddedSubtitleError) as excinfo:
@@ -580,6 +612,13 @@ def test_extract_never_overwrites_the_input(multi_track_mkv, tmp_path):
 def test_extract_rejects_an_unknown_output_format(multi_track_mkv):
     with pytest.raises(EmbeddedSubtitleError) as excinfo:
         EmbeddedSubtitleService().extract(str(multi_track_mkv), output_format="docx")
+    assert excinfo.value.error_type == "invalid_format"
+
+
+@requires_ffmpeg
+def test_extract_rejects_the_retired_txt_output_format(multi_track_mkv):
+    with pytest.raises(EmbeddedSubtitleError) as excinfo:
+        EmbeddedSubtitleService().extract(str(multi_track_mkv), output_format="txt")
     assert excinfo.value.error_type == "invalid_format"
 
 
@@ -652,6 +691,17 @@ def test_cli_extracts_the_chosen_track_and_format(multi_track_mkv, tmp_path, cap
     assert "Second line." in items[1].text
 
 
+def test_cli_rejects_txt_as_an_invalid_format_choice(multi_track_mkv, capsys):
+    import application.cli as cli
+
+    # argparse refuses the retired choice (exit 2) before any extraction
+    # is attempted; it must not surface as an extraction failure.
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["extract", str(multi_track_mkv), "--format", "txt"])
+    assert excinfo.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+
+
 @requires_ffmpeg
 def test_cli_rejects_an_out_of_range_track(multi_track_mkv, capsys):
     import application.cli as cli
@@ -720,6 +770,14 @@ def gui_boxes(monkeypatch):
             lambda *args, _name=name, **kwargs: shown[_name].append(args[1:]),
         )
     return shown
+
+
+def test_gui_extract_format_combo_offers_no_txt(window):
+    values = [
+        window.cb_extract_format.itemData(index)
+        for index in range(window.cb_extract_format.count())
+    ]
+    assert values == ["", "srt", "vtt", "ass"]
 
 
 @requires_ffmpeg

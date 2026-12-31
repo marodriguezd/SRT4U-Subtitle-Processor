@@ -349,7 +349,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--format",
         dest="target_format",
         default=None,
-        choices=("srt", "vtt", "ass", "txt"),
+        choices=("srt", "vtt", "ass"),
         help="output format (default: the track's native format)",
     )
     extract.add_argument(

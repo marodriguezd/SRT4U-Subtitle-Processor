@@ -1884,7 +1884,6 @@ class MainWindow(QMainWindow):
             ("convert.fmt_srt", "srt"),
             ("convert.fmt_vtt", "vtt"),
             ("convert.fmt_ass", "ass"),
-            ("convert.fmt_txt", "txt"),
         ):
             self.cb_extract_format.addItem(t(fmt_key), fmt_code)
         self.cb_extract_format.setFixedWidth(340)
@@ -5570,7 +5569,6 @@ class MainWindow(QMainWindow):
                     "convert.fmt_srt",
                     "convert.fmt_vtt",
                     "convert.fmt_ass",
-                    "convert.fmt_txt",
                 ),
                 start=1,
             ):

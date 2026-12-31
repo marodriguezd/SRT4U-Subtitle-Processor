@@ -33,7 +33,9 @@ TEXT_TRACK_FORMATS = {
     "ass": ("ass", "ass"),
     "ssa": ("ass", "ass"),
     "webvtt": ("vtt", "webvtt"),
-    "text": ("txt", "text"),
+    # FFmpeg has no text muxer, so the ``text`` codec converts to SRT
+    # (declared conversion, like mov_text) instead of a native .txt.
+    "text": ("srt", "subrip"),
     "mov_text": ("srt", "subrip"),
     "tx3g": ("srt", "subrip"),
     "hdmv_text_subtitle": ("srt", "subrip"),
@@ -53,14 +55,13 @@ TEXT_TRACK_FORMATS = {
 IMAGE_CODECS = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 
 # Codecs whose packets a product container accepts verbatim (stream copy).
-COPYABLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "text"}
+COPYABLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt"}
 
 # Product formats a track can be forced into: format -> (extension, encoder).
 OUTPUT_FORMATS = {
     "srt": ("srt", "subrip"),
     "vtt": ("vtt", "webvtt"),
     "ass": ("ass", "ass"),
-    "txt": ("txt", "text"),
 }
 
 _PROBE_TIMEOUT_S = 15
