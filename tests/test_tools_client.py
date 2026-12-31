@@ -156,7 +156,12 @@ def _assert_python_fallback(monkeypatch: pytest.MonkeyPatch, fake: Path) -> None
 def test_service_falls_back_when_tools_exits_nonzero(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    _assert_python_fallback(monkeypatch, _fake_tools(tmp_path, "exit 3"))
+    # The stub prints the correct retime output before exiting 3, so
+    # only the client's return-code guard can produce the fallback.
+    _assert_python_fallback(
+        monkeypatch,
+        _fake_tools(tmp_path, "printf '1500 3000\\n3500 4500\\n'; exit 3"),
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")

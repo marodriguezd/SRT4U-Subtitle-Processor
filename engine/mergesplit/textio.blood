@@ -1,0 +1,255 @@
+namespace d3merge.textio
+
+// Port of read_subtitle_file (subtitle_service.py): BOM sniffing,
+// strict UTF-8, cp1252 fallback, UTF-8-with-replacement last resort.
+// Blood 0.0.25 has no from_codepoint, so decoded text is assembled as
+// UTF-8 bytes and converted once at the end (valid by construction).
+
+priv fn byte_at(raw: Vec<u8>, i: u64) -> u64 {
+    (raw.get_cloned(i) ?? 0).to_u64()
+}
+
+priv fn is_cont(raw: Vec<u8>, i: u64) -> bool {
+    if i >= raw.len() {
+        return false
+    }
+    let b = byte_at(raw, i)
+    b >= 0x80 && b <= 0xBF
+}
+
+priv fn in_range(raw: Vec<u8>, i: u64, lo: u64, hi: u64) -> bool {
+    if i >= raw.len() {
+        return false
+    }
+    let b = byte_at(raw, i)
+    b >= lo && b <= hi
+}
+
+/// (valid prefix length, complete?) for the sequence starting at i,
+/// following Python's maximal-subpart replacement rules.
+priv fn seq_check(raw: Vec<u8>, i: u64) -> (u64, bool) {
+    let b0 = byte_at(raw, i)
+    if b0 < 0x80 {
+        return (1, true)
+    }
+    if b0 >= 0xC2 && b0 <= 0xDF {
+        if is_cont(raw, i + 1) {
+            return (2, true)
+        }
+        return (1, false)
+    }
+    if b0 == 0xE0 {
+        if !in_range(raw, i + 1, 0xA0, 0xBF) {
+            return (1, false)
+        }
+        if !is_cont(raw, i + 2) {
+            return (2, false)
+        }
+        return (3, true)
+    }
+    if (b0 >= 0xE1 && b0 <= 0xEC) || b0 == 0xEE || b0 == 0xEF {
+        if !is_cont(raw, i + 1) {
+            return (1, false)
+        }
+        if !is_cont(raw, i + 2) {
+            return (2, false)
+        }
+        return (3, true)
+    }
+    if b0 == 0xED {
+        if !in_range(raw, i + 1, 0x80, 0x9F) {
+            return (1, false)
+        }
+        if !is_cont(raw, i + 2) {
+            return (2, false)
+        }
+        return (3, true)
+    }
+    if b0 == 0xF0 {
+        if !in_range(raw, i + 1, 0x90, 0xBF) {
+            return (1, false)
+        }
+        if !is_cont(raw, i + 2) {
+            return (2, false)
+        }
+        if !is_cont(raw, i + 3) {
+            return (3, false)
+        }
+        return (4, true)
+    }
+    if b0 >= 0xF1 && b0 <= 0xF3 {
+        if !is_cont(raw, i + 1) {
+            return (1, false)
+        }
+        if !is_cont(raw, i + 2) {
+            return (2, false)
+        }
+        if !is_cont(raw, i + 3) {
+            return (3, false)
+        }
+        return (4, true)
+    }
+    if b0 == 0xF4 {
+        if !in_range(raw, i + 1, 0x80, 0x8F) {
+            return (1, false)
+        }
+        if !is_cont(raw, i + 2) {
+            return (2, false)
+        }
+        if !is_cont(raw, i + 3) {
+            return (3, false)
+        }
+        return (4, true)
+    }
+    (1, false)
+}
+
+priv fn strict_utf8_ok(raw: Vec<u8>) -> bool {
+    let i: u64 = 0
+    while i < raw.len() {
+        let (len, complete) = seq_check(raw, i)
+        if !complete {
+            return false
+        }
+        i += len
+    }
+    true
+}
+
+priv fn push_utf8(mut out: Vec<u8>, cp: u64) -> () {
+    if cp < 0x80 {
+        out.push(cp.to_u8())
+    } else if cp < 0x800 {
+        out.push((0xC0 + (cp >> 6)).to_u8())
+        out.push((0x80 + (cp & 0x3F)).to_u8())
+    } else if cp < 0x10000 {
+        out.push((0xE0 + (cp >> 12)).to_u8())
+        out.push((0x80 + ((cp >> 6) & 0x3F)).to_u8())
+        out.push((0x80 + (cp & 0x3F)).to_u8())
+    } else {
+        out.push((0xF0 + (cp >> 18)).to_u8())
+        out.push((0x80 + ((cp >> 12) & 0x3F)).to_u8())
+        out.push((0x80 + ((cp >> 6) & 0x3F)).to_u8())
+        out.push((0x80 + (cp & 0x3F)).to_u8())
+    }
+}
+
+priv fn lossy_utf8(raw: Vec<u8>, from: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i = from
+    while i < raw.len() {
+        let (len, complete) = seq_check(raw, i)
+        if complete {
+            let k: u64 = 0
+            while k < len {
+                out.push(raw.get_cloned(i + k) ?? 0)
+                k += 1
+            }
+            i += len
+        } else {
+            push_utf8(mut out, 0xFFFD)
+            i += len
+        }
+    }
+    out
+}
+
+priv fn has_undefined_cp1252(raw: Vec<u8>) -> bool {
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = byte_at(raw, i)
+        if b == 0x81 || b == 0x8D || b == 0x8F || b == 0x90 || b == 0x9D {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn cp1252_decode(raw: Vec<u8>) -> Vec<u8> {
+    // The 0x80..0x9F band of cp1252; the five undefined entries are
+    // never reached (their presence diverts the file to lossy UTF-8,
+    // exactly like Python falling through to errors="replace").
+    let table: Vec<u64> = [0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178]
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = byte_at(raw, i)
+        let cp = if b >= 0x80 && b <= 0x9F { table.get_cloned(b - 0x80) ?? b } else { b }
+        push_utf8(mut out, cp)
+        i += 1
+    }
+    out
+}
+
+priv fn utf16_decode(raw: Vec<u8>, from: u64, little: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i = from
+    while i + 1 < raw.len() {
+        let unit = if little {
+            byte_at(raw, i) + (byte_at(raw, i + 1) << 8)
+        } else {
+            (byte_at(raw, i) << 8) + byte_at(raw, i + 1)
+        }
+        if unit >= 0xD800 && unit <= 0xDBFF {
+            if i + 3 < raw.len() {
+                let next = if little {
+                    byte_at(raw, i + 2) + (byte_at(raw, i + 3) << 8)
+                } else {
+                    (byte_at(raw, i + 2) << 8) + byte_at(raw, i + 3)
+                }
+                if next >= 0xDC00 && next <= 0xDFFF {
+                    push_utf8(mut out, 0x10000 + ((unit - 0xD800) << 10) + (next - 0xDC00))
+                    i += 4
+                    continue
+                }
+            }
+            push_utf8(mut out, 0xFFFD)
+            i += 2
+            continue
+        }
+        if unit >= 0xDC00 && unit <= 0xDFFF {
+            push_utf8(mut out, 0xFFFD)
+            i += 2
+            continue
+        }
+        push_utf8(mut out, unit)
+        i += 2
+    }
+    if i < raw.len() {
+        push_utf8(mut out, 0xFFFD)
+    }
+    out
+}
+
+priv fn to_text(bytes: Vec<u8>) -> str {
+    bytes.to_str() catch { e => "" }
+}
+
+/// Decode raw file bytes exactly like Python's read_subtitle_file.
+pub fn decode_subtitle_bytes(raw: Vec<u8>) -> str {
+    if raw.len() >= 3 && byte_at(raw, 0) == 0xEF && byte_at(raw, 1) == 0xBB && byte_at(raw, 2) == 0xBF {
+        return to_text(lossy_utf8(raw, 3))
+    }
+    if raw.len() >= 2 && byte_at(raw, 0) == 0xFF && byte_at(raw, 1) == 0xFE {
+        return to_text(utf16_decode(raw, 2, true))
+    }
+    if raw.len() >= 2 && byte_at(raw, 0) == 0xFE && byte_at(raw, 1) == 0xFF {
+        return to_text(utf16_decode(raw, 2, false))
+    }
+    if strict_utf8_ok(raw) {
+        return to_text(raw)
+    }
+    if has_undefined_cp1252(raw) {
+        return to_text(lossy_utf8(raw, 0))
+    }
+    to_text(cp1252_decode(raw))
+}
+
+/// Read and decode one subtitle file; .None when it cannot be read.
+/// Returns (content, byte size).
+pub fn read_subtitle(path: str) -> Option<(str, u64)> needs { std.sys.Fs } {
+    let raw = std.sys.Fs.read(path) catch { e => return .None }
+    let size = raw.len()
+    .Some((decode_subtitle_bytes(raw), size))
+}

@@ -3,6 +3,7 @@ Package {
     version: "0.1.0"
     entry: "tools.main"
     deps: [
-        Dep { name: "d1retime", source: .Path { path: "../retime" } }
+        Dep { name: "d1retime", source: .Path { path: "../retime" } },
+        Dep { name: "d3merge", source: .Path { path: "../mergesplit" } }
     ]
 }

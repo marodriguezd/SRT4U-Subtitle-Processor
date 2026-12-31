@@ -16,6 +16,10 @@ operations read "last cue" and "straddling" by position, so an
 unordered file is a typed refusal (``cues_out_of_order``), never
 silently sorted. Blocks the parser drops (a cue whose end precedes its
 start, for example) are counted on the result, never lost silently.
+
+Both operations delegate to the companion tools binary when one is
+present (``tools_client``); the Python below is the reference and
+the fallback, with byte-for-byte parity between the two.
 """
 
 import os
@@ -34,6 +38,7 @@ from .subtitle_service import (
     parse_timestamp_to_ms,
     read_subtitle_file,
 )
+from .tools_client import run_merge_files, run_split_file
 
 #: Formats this piece serves; anything else is a typed refusal.
 SUPPORTED_FORMATS = ("srt", "vtt")
@@ -147,12 +152,26 @@ class MergeSplitService:
 
     def __init__(self, subtitle_service: Optional[SubtitleService] = None) -> None:
         self._subtitles = subtitle_service or SubtitleService()
+        self.last_tools_used: bool = False
 
     def merge(
         self, input_paths: List[str], output_path: Optional[str] = None
     ) -> MergeResult:
         """Append each file where the previous one ends, into one file."""
         started = time.perf_counter()
+        self.last_tools_used = False
+        outcome = run_merge_files(input_paths, output_path)
+        if outcome is not None:
+            self.last_tools_used = True
+            return MergeResult(
+                input_paths=list(input_paths),
+                output_path=outcome.output_path,
+                output_format=outcome.output_format,
+                cue_count=outcome.cue_count,
+                parse_issue_count=outcome.parse_issue_count,
+                parse_issue_kinds=outcome.parse_issue_kinds,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
         if len(input_paths) < 2:
             raise MergeSplitError(
                 "too_few_inputs", "merging needs at least two input files"
@@ -205,6 +224,7 @@ class MergeSplitService:
         is empty), the exact offset a merge would reapply.
         """
         started = time.perf_counter()
+        self.last_tools_used = False
         if (at_ms is None) == (cue_count is None):
             raise MergeSplitError(
                 "invalid_split_point", "give exactly one cut: a time or a cue count"
@@ -212,6 +232,27 @@ class MergeSplitService:
         if at_ms is not None and at_ms < 0:
             raise MergeSplitError(
                 "invalid_split_point", "the split time cannot be negative"
+            )
+        outcome = run_split_file(
+            input_path,
+            at_ms=at_ms,
+            cue_count=cue_count,
+            part1_path=part1_path,
+            part2_path=part2_path,
+        )
+        if outcome is not None:
+            self.last_tools_used = True
+            return SplitResult(
+                input_path=input_path,
+                part1_path=outcome.part1_path,
+                part2_path=outcome.part2_path,
+                output_format=outcome.output_format,
+                part1_cues=outcome.part1_cues,
+                part2_cues=outcome.part2_cues,
+                cut_offset_ms=outcome.cut_offset_ms,
+                parse_issue_count=outcome.parse_issue_count,
+                parse_issue_kinds=outcome.parse_issue_kinds,
+                duration_ms=int((time.perf_counter() - started) * 1000),
             )
         items, output_format, issues = self._load(input_path)
         index = self._split_index(items, at_ms, cue_count)
