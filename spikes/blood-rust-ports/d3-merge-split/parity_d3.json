@@ -1,8 +1,9 @@
 {
-  "oracle_root": "origin/main feb5a24 (PR #138 merged; tree identical to branch head 648694c for the D3 files)",
+  "oracle_root": "/home/hatch/workspace/SRT4U-3b-retire",
   "counts": {
     "merge": 27,
     "split": 31,
+    "paths": 10,
     "parsetime": 30,
     "random": 150
   },

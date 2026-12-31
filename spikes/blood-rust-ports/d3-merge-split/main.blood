@@ -3,7 +3,7 @@ namespace d3merge
 // Standalone D3 merge/split port (spike): mirrors
 // application/services/merge_split_service.py.
 //   d3merge parsetime <text>                -> "OK <ms>" | "ERROR"
-//   d3merge merge <out|-> <in1> <in2> ...   -> result line | "ERROR <kind>"
+//   d3merge merge <out|-> <in1> <in2> ...   -> result line | "ERROR <kind> <message>"
 //   d3merge split-at <in> <time> <p1|-> <p2|->
 //   d3merge split-at-ms <in> <int> <p1|-> <p2|->
 //   d3merge split-count <in> <int> <p1|-> <p2|->
@@ -36,7 +36,11 @@ priv fn kinds_csv(kinds: Vec<str>) -> str {
 
 priv fn print_merge(r: d3merge.service.MergeOutcome) -> () needs { std.sys.Stdio } {
     if !r.ok {
-        out("ERROR ${r.error_kind}\n")
+        if r.error_message.is_empty() {
+            out("ERROR ${r.error_kind}\n")
+        } else {
+            out("ERROR ${r.error_kind} ${r.error_message}\n")
+        }
         return
     }
     out("OK format=${r.output_format} cues=${r.cue_count} issues=${r.issue_count} kinds=${kinds_csv(r.kinds.clone())} out=${r.output_path}\n")
@@ -44,7 +48,11 @@ priv fn print_merge(r: d3merge.service.MergeOutcome) -> () needs { std.sys.Stdio
 
 priv fn print_split(r: d3merge.service.SplitOutcome) -> () needs { std.sys.Stdio } {
     if !r.ok {
-        out("ERROR ${r.error_kind}\n")
+        if r.error_message.is_empty() {
+            out("ERROR ${r.error_kind}\n")
+        } else {
+            out("ERROR ${r.error_kind} ${r.error_message}\n")
+        }
         return
     }
     out("OK format=${r.output_format} part1=${r.part1_cues} part2=${r.part2_cues} cut_offset=${r.cut_offset_ms} issues=${r.issue_count} kinds=${kinds_csv(r.kinds.clone())} p1=${r.part1_path} p2=${r.part2_path}\n")

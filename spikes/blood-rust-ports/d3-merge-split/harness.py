@@ -89,7 +89,7 @@ def oracle_merge(inputs: list[str], output: str | None) -> tuple[str, dict[str, 
     try:
         result = service.merge(inputs, output_path=output)
     except MergeSplitError as exc:
-        return f"ERROR {exc.error_type}", {}
+        return f"ERROR {exc.error_type} {exc}", {}
     line = (
         f"OK format={result.output_format} cues={result.cue_count} "
         f"issues={result.parse_issue_count} kinds={kinds_csv(result.parse_issue_kinds)} "
@@ -115,7 +115,7 @@ def oracle_split(
             part1_path=part1, part2_path=part2,
         )
     except MergeSplitError as exc:
-        return f"ERROR {exc.error_type}", {}
+        return f"ERROR {exc.error_type} {exc}", {}
     line = (
         f"OK format={result.output_format} part1={result.part1_cues} "
         f"part2={result.part2_cues} cut_offset={result.cut_offset_ms} "
@@ -346,6 +346,101 @@ def battery_split(tmp: Path) -> int:
         else:
             compare(f"round trip split at={at}", oracle, line, data)
         cases += 1
+    return cases
+
+
+def battery_paths(tmp: Path) -> int:
+    """Path-identity cases from the fresh-critique round: the oracle
+    compares outputs and inputs through os.path.realpath, so relative/
+    absolute mixes and symlinks that name an input must refuse on both
+    sides — and the guarded input bytes must survive the port's run."""
+    cases = 0
+    real = tmp / "real"
+    real.mkdir()
+    (tmp / "sub").mkdir()
+    a_bytes = SAMPLE_A.encode()
+    b_bytes = SAMPLE_B.encode()
+    (real / "a.srt").write_bytes(a_bytes)
+    (real / "b.srt").write_bytes(b_bytes)
+    (tmp / "a.srt").write_bytes(a_bytes)
+    (tmp / "b.srt").write_bytes(b_bytes)
+    os.symlink(real, tmp / "linkdir")
+    os.symlink(real / "a.srt", tmp / "linkfile.srt")
+    abs_a = str(real / "a.srt")
+    abs_b = str(real / "b.srt")
+    tmp_a = str(tmp / "a.srt")
+    tmp_b = str(tmp / "b.srt")
+
+    def guard(path: str, want: bytes, *, link: bool = False) -> None:
+        if Path(path).read_bytes() != want:
+            FAILURES.append(f"paths: guarded input changed on disk: {path}")
+        if link and not os.path.islink(path):
+            FAILURES.append(f"paths: symlink replaced: {path}")
+
+    def merge_in(name, cwd, inputs, output, guarded=None, *, link=False):
+        nonlocal cases
+        old = os.getcwd()
+        os.chdir(cwd)
+        try:
+            oracle = oracle_merge(inputs, output)
+        finally:
+            os.chdir(old)
+        line = run_port("merge", output if output else "-", *inputs, cwd=cwd)
+        data = port_outputs([oracle[0].rsplit("out=", 1)[1]]) if line.startswith("OK") else {}
+        compare(name, oracle, line, data)
+        if guarded is not None:
+            guard(guarded[0], guarded[1], link=link)
+        cases += 1
+
+    def split_in(name, cwd, source, kwargs, port_args, guarded=None):
+        nonlocal cases
+        old = os.getcwd()
+        os.chdir(cwd)
+        try:
+            oracle = oracle_split(source, **kwargs)
+        finally:
+            os.chdir(old)
+        args = [a.replace("{src}", source) for a in port_args]
+        line = run_port(*args, cwd=cwd)
+        data = {}
+        if line.startswith("OK"):
+            parts = line.rsplit("p1=", 1)[1].split(" p2=")
+            data = port_outputs([parts[0], parts[1]])
+        compare(name, oracle, line, data)
+        if guarded is not None:
+            guard(*guarded)
+        cases += 1
+
+    merge_in("paths merge rel output names abs input", real,
+             [abs_a, abs_b], "a.srt", guarded=(abs_a, a_bytes))
+    merge_in("paths merge symlink output", tmp,
+             [abs_a, abs_b], str(tmp / "linkfile.srt"),
+             guarded=(str(tmp / "linkfile.srt"), a_bytes), link=True)
+    merge_in("paths merge output through linkdir", tmp,
+             [abs_a, abs_b], str(tmp / "linkdir" / "out.srt"))
+    merge_in("paths merge dotdot output", tmp,
+             [tmp_a, tmp_b], "sub/../a.srt", guarded=(tmp_a, a_bytes))
+    merge_in("paths merge dot-slash output", tmp,
+             [tmp_a, tmp_b], "./a.srt", guarded=(tmp_a, a_bytes))
+    merge_in("paths merge double-slash output", tmp,
+             [tmp_a, tmp_b], f"{tmp}//a.srt", guarded=(tmp_a, a_bytes))
+
+    split_in("paths split part1 rel names input", real, abs_a,
+             {"cue_count": 1, "part1": "a.srt"},
+             ["split-count", "{src}", "1", "a.srt", "-"],
+             guarded=(abs_a, a_bytes))
+    split_in("paths split part1 rel equals part2 abs", real, abs_a,
+             {"cue_count": 1, "part1": "out.srt", "part2": str(real / "out.srt")},
+             ["split-count", "{src}", "1", "out.srt", str(real / "out.srt")])
+    split_in("paths split part2 symlink to input", tmp, abs_a,
+             {"cue_count": 1, "part2": str(tmp / "linkfile.srt")},
+             ["split-count", "{src}", "1", "-", str(tmp / "linkfile.srt")],
+             guarded=(abs_a, a_bytes))
+    split_in("paths split parts through linkdir", tmp, abs_a,
+             {"cue_count": 1, "part1": str(tmp / "linkdir" / "p1.srt"),
+              "part2": str(tmp / "linkdir" / "p2.srt")},
+             ["split-count", "{src}", "1", str(tmp / "linkdir" / "p1.srt"),
+              str(tmp / "linkdir" / "p2.srt")])
     return cases
 
 
@@ -584,6 +679,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         counts["split"] = battery_split(tmp)
+    with tempfile.TemporaryDirectory() as td:
+        counts["paths"] = battery_paths(Path(td))
     counts["parsetime"] = battery_parsetime()
     with tempfile.TemporaryDirectory() as td:
         counts["random"] = battery_random(Path(td))
