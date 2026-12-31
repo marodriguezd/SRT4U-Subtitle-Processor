@@ -72,6 +72,8 @@ engine/job/job.exe
 engine/core/pkg/
 engine/retime/d1retime
 engine/retime/d1retime.exe
+engine/tools/tools
+engine/tools/tools.exe
 
 # Rust engine build outputs (built by tools/build_engine_rs.py)
 engine-rs/target/
