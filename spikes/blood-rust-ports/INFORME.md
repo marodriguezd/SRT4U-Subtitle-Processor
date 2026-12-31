@@ -1,0 +1,145 @@
+# Spike de ports D1/D2/D3 a Blood/Rust — informe
+
+**Pregunta del spike:** ¿pueden las tres piezas de la serie de funciones
+de la auditoría (D1 retiming, D2 extracción de incrustados, D3
+unir/partir) vivir en Blood con paridad byte a byte contra su Python, y
+qué rinden? ¿Alguna necesita caer a Rust, y con qué evidencia?
+
+**Respuesta corta:** las tres viven en Blood con paridad completa.
+Ninguna cayó a Rust: ninguna chocó con un límite de expresividad ni de
+rendimiento que Rust tuviera que cubrir. El Python queda intacto como
+implementación vigente y oráculo; este spike no migra nada — la
+decisión vuelve a Miguel con estas cifras.
+
+Todo el código vive en esta carpeta como programas Blood autónomos
+(paquetes `blood`, binarios ignorados por git), cada uno con su
+`harness.py` re-ejecutable con un comando que corre la misma batería
+contra el oráculo Python y contra el port y compara las salidas
+completas. Entorno de medición: esta VM, builds `--release` de Blood
+0.0.25, medianas (9 corridas en núcleo, 7 en pared), mismo corpus en
+ambos lados, checksums de salida idénticos donde aplica.
+
+## D1 — Retiming
+
+- **Lenguaje: Blood.** Aritmética racional exacta reproducida sin
+  bignum: Blood 0.0.25 no tiene `i128`, así que el port lleva una
+  aritmética ancha hecha a mano (par hi/lo de u64, multiplicación por
+  mitades de 32 bits, división restauradora) que cubre la
+  multiplicación numerador×ms y la reducción sin salir del par. La
+  gramática de factores es la de `Fraction` de CPython sondeada caso a
+  caso (signo, exponente, `.5`, `5.`, guiones bajos PEP 515, forma
+  `a/b`), y el redondeo es half-up exacto como el del producto.
+- **Paridad: 428/428 casos en dominio, byte a byte** (factores, pares
+  fps, cues — incluidos los dorados de `tests/test_retiming.py`, una
+  batería diferencial aleatoria con semilla fija y estrés del camino
+  ancho — y ficheros completos vía `process_subtitles`).
+  **4 divergencias de frontera, todas bignum fuera del dominio u64:**
+  `1e100`, `1e20`, un entero de 30 dígitos y un denominador 10²⁰ —
+  Python los acepta por precisión arbitraria; ningún factor real de
+  retiming (tecleado por una persona o un par de fps) vive ahí. Es la
+  única frontera del port y está declarada en su paquete.
+- **Rendimiento** (transformación sobre 200.000 cues, mediana de 9):
+  Blood **234,7 ms** vs Python **504,6 ms** → **2,15×**. Pared
+  fichero→fichero con 20.000 cues (mediana de 7, arranque incluido):
+  **0,081 s vs 0,870 s → 10,7×** — la pared incluye el coste fijo de
+  arranque e imports de Python (~0,8 s); la cifra comparable de la
+  transformación es la del núcleo.
+- **Recomendación: migrar a Blood.** Es el caso más limpio de los
+  tres: aritmética pura, paridad exacta en todo el dominio real y el
+  doble de rápido en el núcleo. Rust solo aportaría bignum, que el
+  dominio no ejerce.
+
+## D3 — Unir/partir
+
+- **Lenguaje: Blood.** Port del servicio completo: parseo SRT/VTT con
+  los cuatro kinds de issue del producto, la cadena de decodificación
+  de ficheros (BOMs UTF-8/UTF-16LE/BE, UTF-8 estricto, fallback cp1252
+  con su tabla real y desvío a lossy ante bytes indefinidos, reemplazo
+  UTF-8 por subparte máxima), límite de 25 MiB, validación de orden con
+  el error tipado `cues_out_of_order`, y merge/split con el orden de
+  chequeos exacto del Python. Los errores tipados viajan en structs
+  resultado en vez de excepciones. Frontera declarada: la comparación
+  «salida ≠ entrada» usa normalización textual de la ruta en vez de
+  `realpath` (no resuelve symlinks); todo lo demás es idéntico.
+- **Paridad: 238/238 casos byte a byte** (merge 27 + split 31 +
+  `parse_split_time` 30 + aleatorios sembrados 150), incluida la
+  propiedad **unir(partir(x)) == x** en ambas vías, las codificaciones
+  extremas y la re-base con solape que clampea a 0. Portado contra el
+  head final de la rama de D3 (`648694c`) y **re-verificado tras la
+  fusión de la PR #138 contra un checkout de `origin/main`
+  (`feb5a24`): 238/238 de nuevo** — el registro
+  `parity_d3.json` lo deja constado.
+- **Rendimiento** (medianas de 9 en núcleo, 7 en pared): merge sobre
+  60.000 cues (transformación + formato, entradas pre-parseadas):
+  Blood **34,1 ms** vs Python **233,6 ms** → **6,9×**. Split sobre
+  40.000 cues: **23,4 ms vs 137,2 ms → 5,9×**. Pared con el servicio
+  completo (IO + parseo + transformación + escritura): **0,179 s vs
+  0,969 s → 5,4×**.
+- **Recomendación: migrar a Blood.** Es la mayor ganancia estructural
+  del spike y la pieza cuya superficie arriesgada (codificaciones,
+  formatos, bordes tipados) aguantó la paridad entera.
+
+## D2 — Extracción de incrustados
+
+- **Lenguaje: Blood, con ffmpeg como dependencia externa declarada**
+  (igual que en el producto). Lo portado es el servicio entero: la
+  sonda y su parser del stderr de `ffmpeg -i` (máquina de estados de
+  metadatos sobre las tres expresiones regulares del producto), la
+  clasificación de pistas texto/imagen/no soportada, la construcción
+  exacta del argv, los mensajes de error tipados — que son superficie
+  visible en la GUI y se reproducen al carácter — y la corrección del
+  offset de arranque negativo. Los procesos se lanzan con
+  `std.sys.Process` con los timeouts del producto (sonda 15 s,
+  extracción 600 s); el stderr de la sonda se captura del payload del
+  error `Nonzero`, que es como el binario reporta el exit 1 habitual
+  de `ffmpeg -i`.
+- **Paridad: 51/51 casos byte a byte** — 14 fixtures de sonda, 16
+  casos de argv (sonda stubbeada con la técnica de los propios tests
+  del producto) y 21 extracciones reales sobre contenedores generados,
+  con el FFmpeg 9.1 del sistema **y con el estático 7.0.2 que la app
+  distribuye**. El caso dorado obligado está dentro y en verde: el
+  contenedor con priming AAC cuyo start es **−0,023 s** solo bajo
+  7.0.2, con su contrafactual de cordura — sin `-output_ts_offset`,
+  ese mismo binario deja la primera cue a **1023 ms** (el bug de
+  +23 ms que la CI cazó en la pieza de producto); con la corrección,
+  ambos lados extraen bytes idénticos con las cues en su sitio.
+- **Rendimiento:** el parser de la sonda sobre un stderr sintético de
+  300 streams (mediana de 25): Blood **0,353 ms** vs Python
+  **0,647 ms** → **1,8×**. La pared de extracción completa sobre el
+  contenedor multi-pista (mediana de 7): **133 ms Python vs 144 ms
+  Blood — empate**: el coste es el ffmpeg que ambos lados lanzan, y
+  el parser es menos de un milisegundo de la operación.
+- **Recomendación: migrable a Blood, pero por consolidación, no por
+  velocidad.** La paridad demuestra que la lógica — incluida la
+  corrección del priming — vive igual de bien en Blood; la ganancia
+  sería tener el motor en un solo lenguaje, no tiempo. Es la
+  prioridad más baja de las tres y la única donde «quedarse en
+  Python» no cuesta rendimiento.
+
+## Hallazgos sobre Blood 0.0.25 que deja el spike
+
+- Sin `i128`/`u128`: la aritmética ancha se escribe a mano una vez
+  (D1) y queda reutilizable; es el único sitio donde el ecosistema de
+  Rust (bignum) habría ahorrado trabajo, y solo para una frontera que
+  el dominio no ejerce.
+- El paquete `regex` oficial y el lanzamiento de procesos con captura
+  de stderr y timeout funcionan y bastaron para la pieza de
+  orquestación (D2) sin salir del lenguaje.
+- Detalles de lenguaje que costaron una iteración cada uno y quedan
+  registrados en los paquetes: no hay `Vec.set` (actualizar =
+  reconstruir), los patrones de structs con campos `priv` están
+  sellados a su namespace (los `catch` cruzados se rechazan; se
+  exponen envoltorios `*_opt`), y `Process.run` falla con exactamente
+  {`Nonzero`, `IoError`}, sin brazo comodín posible.
+- Nada de esto bloqueó una pieza: los tres ports son programas
+  completos, testeados también dentro de Blood (6 + 6 + 3 tests
+  propios en verde) además de contra el oráculo.
+
+## Qué no hace este spike
+
+No toca el producto: la rama solo añade `spikes/blood-rust-ports/`, el
+Python sigue siendo la implementación vigente y el oráculo, y no se
+abre PR (la CI no tiene nada que verificar: ningún fichero del árbol
+del producto cambia). Si Miguel decide migrar alguna pieza, el port de
+este spike es el punto de partida y su harness, la puerta de paridad
+de la migración.
