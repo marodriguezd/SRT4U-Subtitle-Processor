@@ -130,3 +130,44 @@ def test_out_of_domain_result_falls_back_to_python(
         (2**63, 2**63)
     ]
     assert service.last_tools_used is False
+
+
+def _fake_tools(tmp_path: Path, body: str) -> Path:
+    fake = tmp_path / "srt4u-tools"
+    fake.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    fake.chmod(0o755)
+    return fake
+
+
+def _assert_python_fallback(monkeypatch: pytest.MonkeyPatch, fake: Path) -> None:
+    monkeypatch.setenv("SRT4U_TOOLS", str(fake))
+    pairs = [(1000, 2500), (3000, 4000)]
+    assert tools_client.run_retime_cues(pairs, 500, None) is None
+    service = SubtitleService()
+    items = [_item(start, end) for start, end in pairs]
+    assert _times(service.retime_subtitles(items, shift_ms=500)) == [
+        (1500, 3000),
+        (3500, 4500),
+    ]
+    assert service.last_tools_used is False
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_service_falls_back_when_tools_exits_nonzero(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    _assert_python_fallback(monkeypatch, _fake_tools(tmp_path, "exit 3"))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_service_falls_back_when_tools_output_is_corrupt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    _assert_python_fallback(monkeypatch, _fake_tools(tmp_path, "echo 'banana split'"))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_service_falls_back_when_tools_cue_count_differs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    _assert_python_fallback(monkeypatch, _fake_tools(tmp_path, "echo '1500 3000'"))
