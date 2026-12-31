@@ -1,9 +1,10 @@
 """Permanent parity certification for the Blood retiming port.
 
-The port in ``engine/retime`` must stay byte-for-byte identical to
-the Python oracle in ``subtitle_service``: this battery is the spike
-harness of 2026-12-31 promoted to a living test, so a future change
-on either side that breaks parity fails the suite, not a memory.
+The port in ``engine/retime``, driven through the companion tools
+binary's ``retime`` subcommand, must stay byte-for-byte identical
+to the Python oracle in ``subtitle_service``: this battery is the
+spike harness of 2026-12-31 promoted to a living test, so a future
+change on either side that breaks parity fails the suite.
 """
 
 import random
@@ -22,9 +23,9 @@ from application.services.subtitle_service import (
     parse_scale_factor,
 )
 
-RETIME_DIR = Path(__file__).resolve().parents[1] / "engine" / "retime"
-_BINARY_NAME = "d1retime.exe" if sys.platform.startswith("win") else "d1retime"
-BINARY = RETIME_DIR / _BINARY_NAME
+TOOLS_DIR = Path(__file__).resolve().parents[1] / "engine" / "tools"
+_BINARY_NAME = "tools.exe" if sys.platform.startswith("win") else "tools"
+BINARY = TOOLS_DIR / _BINARY_NAME
 
 
 def _find_blood() -> str | None:
@@ -41,10 +42,10 @@ def retime_binary() -> Path:
     if not BINARY.is_file():
         blood = _find_blood()
         if blood is None:
-            pytest.skip("retiming binary not built and no Blood toolchain found")
+            pytest.skip("tools binary not built and no Blood toolchain found")
         subprocess.run(
             [blood, "build", "--release"],
-            cwd=RETIME_DIR,
+            cwd=TOOLS_DIR,
             check=True,
             capture_output=True,
             timeout=600,
@@ -56,7 +57,7 @@ def retime_binary() -> Path:
 
 def _run_port(binary: Path, *args: str, stdin: str = "") -> str:
     proc = subprocess.run(
-        [str(binary), *args],
+        [str(binary), "retime", *args],
         input=stdin,
         capture_output=True,
         text=True,
@@ -319,6 +320,7 @@ def _port_file(
     proc = subprocess.run(
         [
             str(binary),
+            "retime",
             "apply",
             str(src),
             str(out),
