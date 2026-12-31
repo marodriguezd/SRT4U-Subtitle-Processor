@@ -5,6 +5,11 @@ and resolves, via ``VideoBurnerService.get_ffmpeg_path``); extraction maps
 one subtitle stream out with FFmpeg, stream-copied when the target format
 is the track's native one. Image-based tracks (PGS, VobSub, DVB) are
 detected and named but never extracted: they would need OCR.
+
+A container whose earliest timestamp is negative (audio priming, e.g. an
+AAC track starting at -23 ms) makes some FFmpeg versions shift every
+extracted cue by that amount; the service cancels the shift so cues keep
+their authored timestamps on any FFmpeg version.
 """
 
 import os
@@ -66,6 +71,7 @@ _STREAM_RE = re.compile(
     r"(?:\(([^)]+)\))?:\s*(\w+):\s*([^\s(,]+)(.*)$"
 )
 _TITLE_RE = re.compile(r"^\s+title\s+:\s+(.+?)\s*$")
+_START_RE = re.compile(r"Duration: [^,\n]*, start: (-?\d+(?:\.\d+)?)")
 
 
 class EmbeddedSubtitleError(Exception):
@@ -120,6 +126,8 @@ class EmbeddedProbe:
     """All subtitle streams of one container, in container order."""
 
     tracks: List[EmbeddedTrack] = field(default_factory=list)
+    # The container start FFmpeg reports; negative means audio priming.
+    container_start_seconds: float = 0.0
 
     @property
     def text_tracks(self) -> List[EmbeddedTrack]:
@@ -179,6 +187,8 @@ class ExtractionResult:
 
 def parse_probe_stderr(stderr_text: str) -> EmbeddedProbe:
     """Parse the subtitle streams out of ``ffmpeg -i`` stderr text."""
+    start_match = _START_RE.search(stderr_text)
+    container_start = float(start_match.group(1)) if start_match else 0.0
     tracks: List[EmbeddedTrack] = []
     current: Optional[EmbeddedTrack] = None
     in_metadata = False
@@ -208,7 +218,7 @@ def parse_probe_stderr(stderr_text: str) -> EmbeddedProbe:
             title_match = _TITLE_RE.match(line)
             if title_match:
                 current.title = title_match.group(1)
-    return EmbeddedProbe(tracks=tracks)
+    return EmbeddedProbe(tracks=tracks, container_start_seconds=container_start)
 
 
 class EmbeddedSubtitleService:
@@ -297,7 +307,7 @@ class EmbeddedSubtitleService:
             raise EmbeddedSubtitleError(
                 "invalid_output", "the output cannot overwrite the input file"
             )
-        self._run_extraction(media_path, chosen, destination, encoder, lossless)
+        self._run_extraction(media_path, chosen, destination, encoder, lossless, probe)
         return ExtractionResult(
             input_path=media_path,
             output_path=destination,
@@ -385,6 +395,7 @@ class EmbeddedSubtitleService:
         destination: str,
         encoder: str,
         lossless: bool,
+        probe: EmbeddedProbe,
     ) -> None:
         codec_arg = "copy" if lossless else encoder
         cmd = [
@@ -399,8 +410,15 @@ class EmbeddedSubtitleService:
             f"0:{track.stream_index}",
             "-c:s",
             codec_arg,
-            destination,
         ]
+        if probe.container_start_seconds < 0:
+            # A negative start is audio priming, not timeline: FFmpeg
+            # would shift every cue by it, so cancel the shift here.
+            cmd += [
+                "-output_ts_offset",
+                f"{probe.container_start_seconds:.6f}",
+            ]
+        cmd.append(destination)
         try:
             res = subprocess.run(
                 cmd,

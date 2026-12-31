@@ -302,6 +302,24 @@ def test_parse_stderr_without_subtitle_streams_is_empty():
     assert probe.tracks == []
 
 
+NEGATIVE_START_STDERR = """\
+Input #0, matroska,webm, from 'primed.mkv':
+  Duration: 00:00:04.02, start: -0.023000, bitrate: 106 kb/s
+  Stream #0:0: Video: h264 (High), yuv420p(tv, progressive), 320x240, 10 fps
+  Stream #0:1(spa): Subtitle: subrip (srt) (default)
+"""
+
+
+def test_parse_stderr_reads_a_negative_container_start():
+    probe = parse_probe_stderr(NEGATIVE_START_STDERR)
+    assert probe.container_start_seconds == pytest.approx(-0.023)
+
+
+def test_parse_stderr_container_start_defaults_to_zero():
+    assert parse_probe_stderr(MKV_STDERR).container_start_seconds == 0.0
+    assert parse_probe_stderr("").container_start_seconds == 0.0
+
+
 def test_describe_names_codec_language_title_and_default():
     track = EmbeddedTrack(
         stream_index=2,
@@ -353,6 +371,7 @@ def test_extract_ass_track_keeps_the_ass_document(multi_track_mkv, tmp_path):
     content = Path(result.output_path).read_text(encoding="utf-8")
     assert "[Events]" in content
     assert "Hello world." in content
+    assert "Dialogue: 0,0:00:01.00,0:00:02.50" in content
 
 
 @requires_ffmpeg
@@ -371,6 +390,10 @@ def test_extract_forced_format_converts_and_declares_it(multi_track_mkv, tmp_pat
     assert len(items) == 2
     assert "Hello world." in items[0].text
     assert "Second line." in items[1].text
+    assert [(item.start_ms, item.end_ms) for item in items] == [
+        (1000, 2500),
+        (3000, 4000),
+    ]
 
 
 @requires_ffmpeg
@@ -480,6 +503,51 @@ def test_extract_explicit_unsupported_track_never_blames_ocr(monkeypatch, tmp_pa
     message = str(excinfo.value)
     assert "arib_caption" in message
     assert "OCR" not in message
+
+
+def _capture_extraction_cmd(monkeypatch, tmp_path, container_start):
+    """Run extract() against a stubbed subprocess and capture the argv."""
+    from types import SimpleNamespace
+
+    import application.services.embedded_subtitle_service as embedded_module
+
+    service = EmbeddedSubtitleService(ffmpeg_path="ffmpeg")
+    track = EmbeddedTrack(stream_index=2, codec="subrip", is_default=True)
+    fake_probe = EmbeddedProbe(tracks=[track], container_start_seconds=container_start)
+    monkeypatch.setattr(service, "probe_tracks", lambda _path: fake_probe)
+    captured = {}
+
+    def fake_run(cmd, **_kwargs):
+        captured["cmd"] = cmd
+        Path(cmd[-1]).write_text("stub\n", encoding="utf-8")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    stub = SimpleNamespace(
+        run=fake_run,
+        PIPE=subprocess.PIPE,
+        DEVNULL=subprocess.DEVNULL,
+        TimeoutExpired=subprocess.TimeoutExpired,
+    )
+    monkeypatch.setattr(embedded_module, "subprocess", stub)
+    media = tmp_path / "clip.mkv"
+    media.write_bytes(b"placeholder")
+    result = service.extract(str(media))
+    return captured["cmd"], result
+
+
+def test_extraction_cancels_a_negative_container_start(monkeypatch, tmp_path):
+    cmd, result = _capture_extraction_cmd(monkeypatch, tmp_path, -0.023)
+    assert result.lossless is True
+    flag = cmd.index("-output_ts_offset")
+    assert cmd[flag + 1] == "-0.023000"
+
+
+@pytest.mark.parametrize("start", [0.0, 5.0])
+def test_extraction_adds_no_offset_for_non_negative_starts(
+    monkeypatch, tmp_path, start
+):
+    cmd, _result = _capture_extraction_cmd(monkeypatch, tmp_path, start)
+    assert "-output_ts_offset" not in cmd
 
 
 def test_probe_rejects_missing_and_non_media_files(tmp_path):
