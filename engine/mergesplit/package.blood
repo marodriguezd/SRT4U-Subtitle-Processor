@@ -1,0 +1,8 @@
+Package {
+    name: "d3merge"
+    version: "0.1.0"
+    entry: "d3merge.main"
+    deps: [
+        Dep { name: "regex", source: .Blood }
+    ]
+}

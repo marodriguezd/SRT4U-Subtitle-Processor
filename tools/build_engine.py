@@ -56,6 +56,7 @@ def main() -> int:
     blood = find_blood()
     run([blood, "pkg", "lock"], ENGINE / "core")
     run([blood, "pkg", "lock"], ENGINE / "retime")
+    run([blood, "pkg", "lock"], ENGINE / "mergesplit")
     run([blood, "pkg", "lock"], ENGINE / "tools")
     run([blood, "test"], ENGINE)
     suffix = ".exe" if os.name == "nt" else ""

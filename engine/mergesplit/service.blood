@@ -1,0 +1,490 @@
+namespace d3merge.service
+
+// Port of application/services/merge_split_service.py (D3 @ 648694c):
+// same operations, same typed refusals, same order of checks. Results
+// and failures travel in Outcome structs instead of exceptions, so
+// the CLI renders either without unwrapping error values. An empty
+// output path string means "use the default name", like Python's None.
+
+pub struct BadSplitTime {}
+
+pub struct Loaded {
+    pub ok: bool
+    pub error_kind: str
+    pub error_message: str
+    pub items: Vec<d3merge.srtio.Cue>
+    pub format: str
+    pub kinds: Vec<str>
+}
+
+pub struct MergeOutcome {
+    pub ok: bool
+    pub error_kind: str
+    pub error_message: str
+    pub output_path: str
+    pub output_format: str
+    pub cue_count: u64
+    pub issue_count: u64
+    pub kinds: Vec<str>
+}
+
+pub struct SplitOutcome {
+    pub ok: bool
+    pub error_kind: str
+    pub error_message: str
+    pub part1_path: str
+    pub part2_path: str
+    pub output_format: str
+    pub part1_cues: u64
+    pub part2_cues: u64
+    pub cut_offset_ms: i64
+    pub issue_count: u64
+    pub kinds: Vec<str>
+}
+
+priv const MAX_LOCAL_SUBTITLE_BYTES: u64 = 26214400
+
+priv fn load_error(kind: str, message: str) -> Loaded {
+    Loaded { ok: false, error_kind: kind.clone(), error_message: message.clone(), items: [], format: "", kinds: [] }
+}
+
+priv fn merge_error(kind: str, message: str) -> MergeOutcome {
+    MergeOutcome { ok: false, error_kind: kind.clone(), error_message: message.clone(), output_path: "", output_format: "", cue_count: 0, issue_count: 0, kinds: [] }
+}
+
+priv fn split_error(kind: str, message: str) -> SplitOutcome {
+    SplitOutcome { ok: false, error_kind: kind.clone(), error_message: message.clone(), part1_path: "", part2_path: "", output_format: "", part1_cues: 0, part2_cues: 0, cut_offset_ms: 0, issue_count: 0, kinds: [] }
+}
+
+/// Parse a split point: a shared-grammar clock or plain seconds.
+/// Mirrors merge_split_service.parse_split_time; every rejection is
+/// BadSplitTime (the Python ValueError).
+pub fn parse_split_time(text: str) -> i64 fails { BadSplitTime } {
+    let candidate = text.trim()
+    if candidate.is_empty() {
+        fail BadSplitTime {}
+    }
+    if candidate.contains(":") {
+        let .Some(ms) = d3merge.srtio.parse_to_ms_opt(candidate) else { fail BadSplitTime {} }
+        return ms
+    }
+    // Plain seconds: ^\d+(\.\d{1,3})?$ — checked by hand, no regex.
+    let int_part: u64 = 0
+    let int_digits: u64 = 0
+    let frac_part: u64 = 0
+    let frac_digits: u64 = 0
+    let seen_dot = false
+    let i: u64 = 0
+    while i < candidate.len() {
+        let b = candidate.byte(i)
+        if b == '.' {
+            if seen_dot {
+                fail BadSplitTime {}
+            }
+            seen_dot = true
+            i += 1
+            continue
+        }
+        if b < '0' || b > '9' {
+            fail BadSplitTime {}
+        }
+        let d = (b - '0').to_u64()
+        if seen_dot {
+            frac_digits += 1
+            if frac_digits > 3 {
+                fail BadSplitTime {}
+            }
+            frac_part = frac_part * 10 + d
+        } else {
+            int_digits += 1
+            int_part = int_part * 10 + d
+        }
+        i += 1
+    }
+    if int_digits == 0 {
+        fail BadSplitTime {}
+    }
+    if seen_dot && frac_digits == 0 {
+        fail BadSplitTime {}
+    }
+    let frac_ms = if frac_digits == 1 { frac_part * 100 } else if frac_digits == 2 { frac_part * 10 } else { frac_part }
+    (int_part * 1000 + frac_ms).to_i64()
+}
+
+priv fn ascii_lower(s: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn last_index_of(s: str, needle: u8) -> i64 {
+    let found: i64 = -1
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == needle {
+            found = i.to_i64()
+        }
+        i += 1
+    }
+    found
+}
+
+/// os.path.basename on POSIX paths: the part after the last "/".
+priv fn basename(path: str) -> str {
+    let slash = last_index_of(path, '/')
+    if slash < 0 {
+        return path.clone()
+    }
+    path[(slash + 1).to_u64()..path.len()].clone()
+}
+
+/// os.path.isfile: a regular file, following symlinks. Blood's
+/// Fs.stat is lstat-shaped, so a symlink is resolved once and its
+/// target re-statted, like the D2 port's helper.
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat(path) catch { e => return false }
+    if st.kind == std.sys.FileKind.File {
+        return true
+    }
+    if st.kind != std.sys.FileKind.Symlink {
+        return false
+    }
+    let resolved = std.sys.Fs.resolve(path) catch { e => return false }
+    let target = std.sys.Fs.stat(resolved) catch { e => return false }
+    target.kind == std.sys.FileKind.File
+}
+
+/// os.path.splitext: (base, ext-with-dot). A dot that leads the
+/// basename does not start an extension.
+pub fn split_ext(path: str) -> (str, str) {
+    let slash = last_index_of(path, '/')
+    let start = if slash < 0 { 0 } else { (slash + 1).to_u64() }
+    let dot = last_index_of(path, '.')
+    if dot < 0 || dot.to_u64() <= start {
+        return (path.clone(), "")
+    }
+    let d = dot.to_u64()
+    (path[0..d].clone(), path[d..path.len()].clone())
+}
+
+priv fn strip_bom_chars(content: str) -> str {
+    // U+FEFF is EF BB BF in UTF-8; parse_subtitles lstrips it.
+    let bytes = std.bytes.of_str(content)
+    let start: u64 = 0
+    while start + 2 < bytes.len() && (bytes.get_cloned(start) ?? 0) == 0xEF && (bytes.get_cloned(start + 1) ?? 0) == 0xBB && (bytes.get_cloned(start + 2) ?? 0) == 0xBF {
+        start += 3
+    }
+    if start == 0 {
+        return content.clone()
+    }
+    bytes[start..bytes.len()].to_str() catch { e => content.clone() }
+}
+
+/// Mirror of SubtitleService.detect_format.
+pub fn detect_format(content: str, path: str) -> str {
+    let (_, ext_raw) = split_ext(path)
+    let ext = ascii_lower(ext_raw)
+    if ext == ".srt" || ext == ".vtt" || ext == ".ass" || ext == ".ssa" || ext == ".txt" {
+        if ext == ".ass" || ext == ".ssa" {
+            return "ass"
+        }
+        return ext[1..ext.len()].clone()
+    }
+    let stripped = strip_bom_chars(content).trim()
+    if stripped.starts_with("WEBVTT") {
+        return "vtt"
+    }
+    if content.contains("[Script Info]") || content.contains("[Events]") {
+        return "ass"
+    }
+    if content.contains("\n00:") || content.contains("\n1\n00:") || content.contains(" --> ") {
+        return "srt"
+    }
+    "txt"
+}
+
+priv fn sorted_unique(kinds: Vec<str>) -> Vec<str> {
+    let sorted = kinds.clone()
+    sorted.sort()
+    let out: Vec<str> = []
+    for kind in sorted {
+        if out.is_empty() || (out.get_cloned(out.len() - 1) ?? "") != kind {
+            out.push(kind.clone())
+        }
+    }
+    out
+}
+
+priv fn load(timing: d3merge.srtio.Timing, path: str) -> Loaded needs { std.sys.Fs } {
+    if path.is_empty() {
+        return load_error("invalid_file", "subtitle file not found: (empty)")
+    }
+    if !is_file(path) {
+        return load_error("invalid_file", "subtitle file not found: ${path}")
+    }
+    let .Some((content, size)) = d3merge.textio.read_subtitle(path) else { return load_error("invalid_file", "subtitle file could not be read: ${path}") }
+    if size > MAX_LOCAL_SUBTITLE_BYTES {
+        return load_error("file_too_large", "${path} is ${size} bytes, over the ${MAX_LOCAL_SUBTITLE_BYTES}-byte limit")
+    }
+    let detected = detect_format(content, path)
+    if detected != "srt" && detected != "vtt" {
+        return load_error("unsupported_format", "merge and split serve SRT and WebVTT files; ${basename(path)} is ${detected}")
+    }
+    let parse_content = strip_bom_chars(content)
+    let (items, kinds) = if detected == "srt" {
+        timing.parse_srt(parse_content)
+    } else {
+        timing.parse_vtt(parse_content)
+    }
+    let all_kinds = kinds.clone()
+    if items.is_empty() && all_kinds.is_empty() && !parse_content.trim().is_empty() {
+        let structured = detected == "vtt" && parse_content.trim().starts_with("WEBVTT")
+        if !structured {
+            all_kinds.push("no_cues_found")
+        }
+    }
+    if items.is_empty() && !content.trim().is_empty() && !all_kinds.is_empty() {
+        return load_error("no_cues_found", "no subtitle cues could be read from ${basename(path)}")
+    }
+    let previous: i64 = 0
+    let have_previous = false
+    for item in items {
+        if have_previous && item.start_ms < previous {
+            return load_error("cues_out_of_order", "the cues of ${basename(path)} are not ordered by start time")
+        }
+        previous = item.start_ms
+        have_previous = true
+    }
+    Loaded { ok: true, error_kind: "", error_message: "", items, format: detected, kinds: all_kinds }
+}
+
+/// Textual path normalization: collapses ".", ".." and duplicate
+/// slashes. Kept as the fallback for canonical_path; the overwrite
+/// comparisons themselves go through canonical_path.
+pub fn normalize_path(path: str) -> str {
+    let absolute = path.starts_with("/")
+    let parts: Vec<str> = []
+    for component in path.split("/") {
+        if component.is_empty() || component == "." {
+            continue
+        }
+        if component == ".." {
+            if !parts.is_empty() && (parts.get_cloned(parts.len() - 1) ?? "") != ".." {
+                let _ = parts.pop() catch { e => "" }
+            } else if !absolute {
+                parts.push(component.clone())
+            }
+            continue
+        }
+        parts.push(component.clone())
+    }
+    let joined = std.text.join(parts, "/")
+    if absolute {
+        return "/${joined}"
+    }
+    if joined.is_empty() {
+        return "."
+    }
+    joined
+}
+
+/// os.path.realpath + normcase (normcase is the identity on POSIX):
+/// Blood's Fs.resolve absolutizes against the CWD, collapses "."
+/// and ".." and resolves symlinks in every component — file links,
+/// directory links and chains — and resolves the existing prefix
+/// of a path whose tail does not exist yet, like realpath. Verified
+/// empirically against Python's realpath on a link tree, so the
+/// overwrite comparisons below see the same file the oracle sees,
+/// in relative/absolute mixes and through symlinks alike.
+priv fn canonical_path(path: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.resolve(path) catch { e => normalize_path(path) }
+}
+
+priv fn is_overwrite(destination: str, inputs: Vec<str>) -> bool needs { std.sys.Fs } {
+    let target = canonical_path(destination)
+    for path in inputs {
+        if target == canonical_path(path) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn shifted(item: d3merge.srtio.Cue, offset_ms: i64) -> d3merge.srtio.Cue {
+    d3merge.srtio.Cue {
+        index: item.index,
+        start_ms: item.start_ms + offset_ms,
+        end_ms: item.end_ms + offset_ms,
+        text: item.text.clone(),
+        extra: item.extra.clone(),
+    }
+}
+
+priv fn format_items(items: Vec<d3merge.srtio.Cue>, format: str) -> str {
+    if format == "vtt" {
+        return d3merge.srtio.format_vtt(items)
+    }
+    d3merge.srtio.format_srt(items)
+}
+
+pub fn merge_files(timing: d3merge.srtio.Timing, input_paths: Vec<str>, output_path: str) -> MergeOutcome needs { std.sys.Fs } {
+    if input_paths.len() < 2 {
+        return merge_error("too_few_inputs", "merging needs at least two input files")
+    }
+    let loaded: Vec<Loaded> = []
+    for path in input_paths {
+        let one = load(timing, path.clone())
+        if !one.ok {
+            return merge_error(one.error_kind.clone(), one.error_message.clone())
+        }
+        loaded.push(one)
+    }
+    let output_format = loaded[0].format.clone()
+    let formats_seen: Vec<str> = []
+    let li: u64 = 0
+    while li < loaded.len() {
+        formats_seen.push(loaded[li].format.clone())
+        li += 1
+    }
+    let distinct_formats = sorted_unique(formats_seen)
+    if distinct_formats.len() > 1 {
+        let found = std.text.join(distinct_formats, ", ")
+        return merge_error("mixed_formats", "all inputs must share one format (found: ${found})")
+    }
+    let destination = if output_path.is_empty() {
+        let (base, _) = split_ext(input_paths.get_cloned(0) ?? "")
+        "${base}_merged.${output_format}"
+    } else {
+        output_path.clone()
+    }
+    if is_overwrite(destination, input_paths.clone()) {
+        return merge_error("invalid_output", "the output cannot overwrite an input file")
+    }
+    let merged: Vec<d3merge.srtio.Cue> = []
+    let offset_ms: i64 = 0
+    let all_kinds: Vec<str> = []
+    let lj: u64 = 0
+    while lj < loaded.len() {
+        let one = loaded.get_cloned(lj) ?? load_error("", "")
+        for item in one.items {
+            merged.push(shifted(item, offset_ms))
+        }
+        if !one.items.is_empty() {
+            offset_ms += one.items[one.items.len() - 1].end_ms
+        }
+        for kind in one.kinds {
+            all_kinds.push(kind.clone())
+        }
+        lj += 1
+    }
+    let total_issues = all_kinds.len()
+    let content = format_items(merged.clone(), output_format)
+    // A failed write has no typed line in the oracle (its OSError
+    // propagates uncaught), so the kind travels without a message.
+    std.sys.write_text(destination, content) catch { e => return merge_error("invalid_output", "") }
+    MergeOutcome {
+        ok: true,
+        error_kind: "",
+        error_message: "",
+        output_path: destination,
+        output_format,
+        cue_count: merged.len(),
+        issue_count: total_issues,
+        kinds: sorted_unique(all_kinds),
+    }
+}
+
+/// Which cut a split asks for; mirrors the service signature so the
+/// invalid_split_point checks keep the Python order.
+pub struct Cut {
+    pub has_at: bool
+    pub at_ms: i64
+    pub has_count: bool
+    pub count: i64
+}
+
+pub fn split_file(timing: d3merge.srtio.Timing, input_path: str, cut: Cut, part1_path: str, part2_path: str) -> SplitOutcome needs { std.sys.Fs } {
+    if cut.has_at == cut.has_count {
+        return split_error("invalid_split_point", "give exactly one cut: a time or a cue count")
+    }
+    if cut.has_at && cut.at_ms < 0 {
+        return split_error("invalid_split_point", "the split time cannot be negative")
+    }
+    let one = load(timing, input_path)
+    if !one.ok {
+        return split_error(one.error_kind.clone(), one.error_message.clone())
+    }
+    let items = one.items.clone()
+    let total = items.len()
+    let index: u64 = 0
+    if cut.has_count {
+        if cut.count < 1 || cut.count.to_u64() >= total {
+            let max_first = total.to_i64() - 1
+            return split_error("invalid_split_count", "the first part must hold between 1 and ${max_first} cues (asked for ${cut.count} of ${total})")
+        }
+        index = cut.count.to_u64()
+    } else {
+        while index < total && items[index].start_ms < cut.at_ms {
+            index += 1
+        }
+    }
+    let first: Vec<d3merge.srtio.Cue> = []
+    let second: Vec<d3merge.srtio.Cue> = []
+    let i: u64 = 0
+    for item in items {
+        if i < index {
+            first.push(item.clone())
+        } else {
+            second.push(item.clone())
+        }
+        i += 1
+    }
+    let cut_offset_ms = if first.is_empty() {
+        0
+    } else {
+        first[first.len() - 1].end_ms
+    }
+    let second_shifted: Vec<d3merge.srtio.Cue> = []
+    for item in second {
+        second_shifted.push(shifted(item, -cut_offset_ms))
+    }
+    let (base, _) = split_ext(input_path)
+    let destination1 = if part1_path.is_empty() { "${base}_part1.${one.format}" } else { part1_path.clone() }
+    let destination2 = if part2_path.is_empty() { "${base}_part2.${one.format}" } else { part2_path.clone() }
+    if is_overwrite(destination1, [input_path.clone(), destination2.clone()]) {
+        return split_error("invalid_output", "the output cannot overwrite an input file")
+    }
+    if is_overwrite(destination2, [input_path.clone()]) {
+        return split_error("invalid_output", "the output cannot overwrite an input file")
+    }
+    let part1_cues = first.len()
+    let part2_cues = second_shifted.len()
+    let issue_count = one.kinds.len()
+    let kinds_sorted = sorted_unique(one.kinds.clone())
+    let output_format = one.format.clone()
+    // Failed writes keep the kind without a message, as in merge.
+    std.sys.write_text(destination1, format_items(first, output_format)) catch { e => return split_error("invalid_output", "") }
+    std.sys.write_text(destination2, format_items(second_shifted, output_format)) catch { e => return split_error("invalid_output", "") }
+    SplitOutcome {
+        ok: true,
+        error_kind: "",
+        error_message: "",
+        part1_path: destination1,
+        part2_path: destination2,
+        output_format,
+        part1_cues,
+        part2_cues,
+        cut_offset_ms,
+        issue_count,
+        kinds: kinds_sorted,
+    }
+}
