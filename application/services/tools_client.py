@@ -8,8 +8,10 @@ the oracle. Same discipline as the engine client.
 
 import logging
 import os
+import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from typing import Optional
@@ -17,6 +19,46 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 RETIME_TIMEOUT_SECONDS = 600
+MERGE_SPLIT_TIMEOUT_SECONDS = 600
+
+_MERGE_OK = re.compile(
+    r"^OK format=(?P<format>\S+) cues=(?P<cues>\d+) issues=(?P<issues>\d+) "
+    r"kinds=(?P<kinds>\S+) out=(?P<out>.+)$"
+)
+_SPLIT_OK = re.compile(
+    r"^OK format=(?P<format>\S+) part1=(?P<part1>\d+) part2=(?P<part2>\d+) "
+    r"cut_offset=(?P<cut>-?\d+) issues=(?P<issues>\d+) kinds=(?P<kinds>\S+) "
+    r"p1=(?P<p1>.+) p2=(?P<p2>.+)$"
+)
+
+
+@dataclass(frozen=True)
+class MergeOutcome:
+    """One finished tools-binary merge, as reported on its result line."""
+
+    output_path: str
+    output_format: str
+    cue_count: int
+    parse_issue_count: int
+    parse_issue_kinds: list[str]
+
+
+@dataclass(frozen=True)
+class SplitOutcome:
+    """One finished tools-binary split, as reported on its result line."""
+
+    part1_path: str
+    part2_path: str
+    output_format: str
+    part1_cues: int
+    part2_cues: int
+    cut_offset_ms: int
+    parse_issue_count: int
+    parse_issue_kinds: list[str]
+
+
+def _kinds(text: str) -> list[str]:
+    return [] if text == "-" else text.split(",")
 
 
 def find_tools() -> Optional[Path]:
@@ -84,3 +126,93 @@ def run_retime_cues(
         logger.warning("tools retime cue count mismatch; falling back to Python")
         return None
     return retimed
+
+
+def _run_tools(args: list[str]) -> Optional[str]:
+    """Run the tools binary once; its stdout, or None on any failure."""
+    tools = find_tools()
+    if tools is None:
+        return None
+    try:
+        completed = subprocess.run(
+            [str(tools), *args],
+            capture_output=True,
+            text=True,
+            timeout=MERGE_SPLIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("tools binary unavailable (%s); falling back to Python", exc)
+        return None
+    if completed.returncode != 0:
+        logger.warning(
+            "tools run failed (exit %s); falling back to Python",
+            completed.returncode,
+        )
+        return None
+    return completed.stdout
+
+
+def run_merge_files(
+    input_paths: list[str], output_path: Optional[str]
+) -> Optional[MergeOutcome]:
+    """Merge subtitle files with the tools binary; None means Python does it.
+
+    A typed refusal from the port (an ``ERROR`` result line) also
+    lands here as None: the Python service raises the identical
+    error itself, so the refusal surface stays single-sourced.
+    """
+    stdout = _run_tools(["merge", output_path or "-", *input_paths])
+    if stdout is None:
+        return None
+    match = _MERGE_OK.match(stdout.strip())
+    if match is None:
+        logger.warning("tools merge output unparsable; falling back to Python")
+        return None
+    return MergeOutcome(
+        output_path=match["out"],
+        output_format=match["format"],
+        cue_count=int(match["cues"]),
+        parse_issue_count=int(match["issues"]),
+        parse_issue_kinds=_kinds(match["kinds"]),
+    )
+
+
+def run_split_file(
+    input_path: str,
+    *,
+    at_ms: Optional[int],
+    cue_count: Optional[int],
+    part1_path: Optional[str],
+    part2_path: Optional[str],
+) -> Optional[SplitOutcome]:
+    """Split one subtitle file with the tools binary; None means Python.
+
+    Exactly one cut must be given, as in the Python service; the
+    same single-sourced refusal discipline as ``run_merge_files``
+    applies to the port's ``ERROR`` lines.
+    """
+    if (at_ms is None) == (cue_count is None):
+        return None
+    if at_ms is not None:
+        args = ["split", "at-ms", input_path, str(at_ms)]
+    else:
+        args = ["split", "count", input_path, str(cue_count)]
+    args += [part1_path or "-", part2_path or "-"]
+    stdout = _run_tools(args)
+    if stdout is None:
+        return None
+    match = _SPLIT_OK.match(stdout.strip())
+    if match is None:
+        logger.warning("tools split output unparsable; falling back to Python")
+        return None
+    return SplitOutcome(
+        part1_path=match["p1"],
+        part2_path=match["p2"],
+        output_format=match["format"],
+        part1_cues=int(match["part1"]),
+        part2_cues=int(match["part2"]),
+        cut_offset_ms=int(match["cut"]),
+        parse_issue_count=int(match["issues"]),
+        parse_issue_kinds=_kinds(match["kinds"]),
+    )
