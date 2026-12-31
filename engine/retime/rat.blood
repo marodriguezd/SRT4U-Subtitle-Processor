@@ -1,0 +1,395 @@
+namespace d1retime.rat
+
+// Exact rational arithmetic for the D1 retiming port: a mirror of
+// Python's parse_scale_factor / fps_conversion_factor / _retimed_ms
+// from application/services/subtitle_service.py. Blood 0.0.25 has no
+// i128 and no bignum in std, so the wide intermediate (ms * num) is
+// carried as a (hi, lo) u64 pair with hand-rolled mul/div. Domain: a
+// literal whose digit runs and decimal mantissa do not fit u64
+// *before* reduction — the reduced value fitting is not enough
+// (18446744073709551616/2 is refused) — and a result outside the
+// i64 timestamp range, fail instead of wrapping.
+
+/// A factor string Python's grammar rejects, or a non-positive factor.
+pub struct BadFactor {
+    pub text: str
+}
+
+/// A value outside the port's exact domain (see the header note).
+pub struct OutOfDomain {
+    pub what: str
+}
+
+/// A reduced positive rational: num/den with den >= 1, gcd(num, den) = 1.
+@derive(Copy)
+pub struct Rat {
+    pub num: u64
+    pub den: u64
+}
+
+/// A parsed literal before the positivity check: value = sign * num/den.
+priv struct Parsed {
+    priv neg: bool
+    priv num: u64
+    priv den: u64
+}
+
+priv fn gcd(a: u64, b: u64) -> u64 {
+    let x = a
+    let y = b
+    while y != 0 {
+        let t = x % y
+        x = y
+        y = t
+    }
+    x
+}
+
+/// 64x64 -> 128 multiply, returned as (hi, lo).
+priv fn mul_wide(a: u64, b: u64) -> (u64, u64) {
+    let mask: u64 = 4294967295
+    let a_lo = a & mask
+    let a_hi = a >> 32
+    let b_lo = b & mask
+    let b_hi = b >> 32
+    let p0 = a_lo * b_lo
+    let p1 = a_lo * b_hi
+    let p2 = a_hi * b_lo
+    let p3 = a_hi * b_hi
+    let mid = (p0 >> 32) + (p1 & mask) + (p2 & mask)
+    let lo = (mid << 32) | (p0 & mask)
+    let hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32)
+    (hi, lo)
+}
+
+/// (hi, lo) divided by d: (quotient_hi, quotient_lo, remainder).
+priv fn divmod_wide(hi: u64, lo: u64, d: u64) -> (u64, u64, u64) {
+    let one: u64 = 1
+    let qh: u64 = 0
+    let ql: u64 = 0
+    let rh: u64 = 0
+    let rl: u64 = 0
+    let k: i64 = 127
+    while k >= 0 {
+        let bit: u64 = if k >= 64 { (hi >> (k - 64).to_u64()) & 1 } else { (lo >> k.to_u64()) & 1 }
+        let carry = rl >> 63
+        rl = (rl << 1) | bit
+        rh = (rh << 1) | carry
+        if rh > 0 || rl >= d {
+            if rl >= d {
+                rl = rl - d
+            } else {
+                rh = rh - 1
+                rl = rl + (std.u64.MAX - d) + 1
+            }
+            if k >= 64 {
+                qh = qh | (one << (k - 64).to_u64())
+            } else {
+                ql = ql | (one << k.to_u64())
+            }
+        }
+        k -= 1
+    }
+    (qh, ql, rl)
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+/// Validate a PEP 515 digit run (digits, single underscores between
+/// digits). Returns (grammar_ok, value, overflowed_u64).
+priv fn scan_run(s: str) -> (bool, u64, bool) {
+    if s.is_empty() {
+        return (false, 0, false)
+    }
+    let v: u64 = 0
+    let ovf = false
+    let prev_us = true
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == '_' {
+            if prev_us {
+                return (false, 0, false)
+            }
+            prev_us = true
+        } else if is_digit(b) {
+            let d = (b - '0').to_u64()
+            if !ovf {
+                if v > (std.u64.MAX - d) / 10 {
+                    ovf = true
+                } else {
+                    v = v * 10 + d
+                }
+            }
+            prev_us = false
+        } else {
+            return (false, 0, false)
+        }
+        i += 1
+    }
+    if prev_us {
+        return (false, 0, false)
+    }
+    (true, v, ovf)
+}
+
+priv fn digit_count(s: str) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if is_digit(s.byte(i)) {
+            n += 1
+        }
+        i += 1
+    }
+    n
+}
+
+/// 10^n as (fits, value).
+priv fn pow10(n: u64) -> (bool, u64) {
+    let v: u64 = 1
+    let i: u64 = 0
+    while i < n {
+        if v > std.u64.MAX / 10 {
+            return (false, 0)
+        }
+        v = v * 10
+        i += 1
+    }
+    (true, v)
+}
+
+/// Parse a literal with the ASCII subset of Python Fraction's string
+/// grammar (decimal with optional exponent, or an unsigned integer
+/// ratio), reduced. CPython also accepts Unicode digits and spaces;
+/// those are refused here.
+priv fn parse_rational(text: str) -> Parsed fails { BadFactor } {
+    let s = text.trim()
+    if s.is_empty() {
+        fail BadFactor { text: text.clone() }
+    }
+    let neg = false
+    let start: u64 = 0
+    let b0 = s.byte(0)
+    if b0 == '-' {
+        neg = true
+        start = 1
+    } else if b0 == '+' {
+        start = 1
+    }
+    let body = s[start..s.len()]
+    if body.is_empty() {
+        fail BadFactor { text: text.clone() }
+    }
+    let slash: u64 = std.u64.MAX
+    let i: u64 = 0
+    while i < body.len() {
+        if body.byte(i) == '/' {
+            if slash != std.u64.MAX {
+                fail BadFactor { text: text.clone() }
+            }
+            slash = i
+        }
+        i += 1
+    }
+    if slash != std.u64.MAX {
+        let left = body[0..slash].trim()
+        let right = body[slash + 1..body.len()].trim()
+        let (ok_l, n, ovf_l) = scan_run(left.clone())
+        let (ok_r, d, ovf_r) = scan_run(right.clone())
+        if !ok_l || !ok_r || ovf_l || ovf_r || d == 0 {
+            fail BadFactor { text: text.clone() }
+        }
+        let g = gcd(n, d)
+        return Parsed { neg, num: n / g, den: d / g }
+    }
+    let pos: u64 = 0
+    while pos < body.len() && (is_digit(body.byte(pos)) || body.byte(pos) == '_') {
+        pos += 1
+    }
+    let int_run = body[0..pos]
+    let frac_run = ""
+    if pos < body.len() && body.byte(pos) == '.' {
+        pos += 1
+        let fs = pos
+        while pos < body.len() && (is_digit(body.byte(pos)) || body.byte(pos) == '_') {
+            pos += 1
+        }
+        frac_run = body[fs..pos]
+    }
+    if int_run.is_empty() && frac_run.is_empty() {
+        fail BadFactor { text: text.clone() }
+    }
+    let int_val: u64 = 0
+    let int_ovf = false
+    if !int_run.is_empty() {
+        let (ok, v, o) = scan_run(int_run.clone())
+        if !ok {
+            fail BadFactor { text: text.clone() }
+        }
+        int_val = v
+        int_ovf = o
+    }
+    let frac_val: u64 = 0
+    let frac_ovf = false
+    if !frac_run.is_empty() {
+        let (ok, v, o) = scan_run(frac_run.clone())
+        if !ok {
+            fail BadFactor { text: text.clone() }
+        }
+        frac_val = v
+        frac_ovf = o
+    }
+    let exp_neg = false
+    let exp_val: u64 = 0
+    let exp_ovf = false
+    if pos < body.len() && (body.byte(pos) == 'e' || body.byte(pos) == 'E') {
+        pos += 1
+        if pos < body.len() && body.byte(pos) == '-' {
+            exp_neg = true
+            pos += 1
+        } else if pos < body.len() && body.byte(pos) == '+' {
+            pos += 1
+        }
+        let es = pos
+        while pos < body.len() && (is_digit(body.byte(pos)) || body.byte(pos) == '_') {
+            pos += 1
+        }
+        let exp_run = body[es..pos]
+        if exp_run.is_empty() {
+            fail BadFactor { text: text.clone() }
+        }
+        let (ok, v, o) = scan_run(exp_run.clone())
+        if !ok {
+            fail BadFactor { text: text.clone() }
+        }
+        exp_val = v
+        exp_ovf = o
+    }
+    if pos != body.len() {
+        fail BadFactor { text: text.clone() }
+    }
+    if int_ovf || frac_ovf {
+        fail BadFactor { text: text.clone() }
+    }
+    let frac_digits = digit_count(frac_run.clone())
+    let (fits_p, p10v) = pow10(frac_digits)
+    if !fits_p {
+        fail BadFactor { text: text.clone() }
+    }
+    let (mh, ml) = mul_wide(int_val, p10v)
+    if mh != 0 || ml > std.u64.MAX - frac_val {
+        fail BadFactor { text: text.clone() }
+    }
+    let mantissa = ml + frac_val
+    if mantissa == 0 {
+        return Parsed { neg, num: 0, den: 1 }
+    }
+    if exp_ovf || exp_val > 100000 {
+        fail BadFactor { text: text.clone() }
+    }
+    let exp_i: i64 = if exp_neg { -exp_val.to_i64() } else { exp_val.to_i64() }
+    let scale10 = frac_digits.to_i64() - exp_i
+    if scale10 >= 0 {
+        let (fits_d, den) = pow10(scale10.to_u64())
+        if !fits_d {
+            fail BadFactor { text: text.clone() }
+        }
+        let g = gcd(mantissa, den)
+        return Parsed { neg, num: mantissa / g, den: den / g }
+    }
+    let (fits_n, mult) = pow10((-scale10).to_u64())
+    if !fits_n {
+        fail BadFactor { text: text.clone() }
+    }
+    let (nh, nl) = mul_wide(mantissa, mult)
+    if nh != 0 {
+        fail BadFactor { text: text.clone() }
+    }
+    Parsed { neg, num: nl, den: 1 }
+}
+
+/// Mirror of Python's parse_scale_factor: exact, and strictly positive.
+pub fn parse_scale_factor(text: str) -> Rat fails { BadFactor } {
+    let p = parse_rational(text)?
+    if p.neg || p.num == 0 {
+        fail BadFactor { text: text.clone() }
+    }
+    Rat { num: p.num, den: p.den }
+}
+
+/// Mirror of Python's fps_conversion_factor: target / source, exact.
+pub fn fps_conversion_factor(source_fps: str, target_fps: str) -> Rat fails { BadFactor } {
+    let t = parse_scale_factor(target_fps)?
+    let s = parse_scale_factor(source_fps)?
+    let g1 = gcd(t.num, s.num)
+    let tn = t.num / g1
+    let sn = s.num / g1
+    let g2 = gcd(s.den, t.den)
+    let sd = s.den / g2
+    let td = t.den / g2
+    let (nh, nl) = mul_wide(tn, sd)
+    let (dh, dl) = mul_wide(td, sn)
+    if nh != 0 || dh != 0 {
+        fail BadFactor { text: "fps factor out of range" }
+    }
+    Rat { num: nl, den: dl }
+}
+
+/// floor((2*ms*num + den) / (2*den)) for any i64 ms, computed exactly:
+/// |ms|*num is divided by den once and the remainder decides the
+/// half-up step, so no intermediate ever leaves the wide pair.
+priv fn scale_signed(ms: i64, r: Rat) -> i64 fails { OutOfDomain } {
+    if ms == std.i64.MIN {
+        fail OutOfDomain { what: "timestamp out of range" }
+    }
+    let a: u64 = if ms >= 0 { ms.to_u64() } else { (-ms).to_u64() }
+    let (hi, lo) = mul_wide(a, r.num)
+    let (qh, ql, rem) = divmod_wide(hi, lo, r.den)
+    if qh != 0 {
+        fail OutOfDomain { what: "scaled value out of range" }
+    }
+    let rest = r.den - rem
+    let adj: u64 = if ms >= 0 {
+        if rem >= rest { 1 } else { 0 }
+    } else {
+        if rem > rest { 1 } else { 0 }
+    }
+    if ql > std.u64.MAX - adj {
+        fail OutOfDomain { what: "scaled value out of range" }
+    }
+    let mag = ql + adj
+    if mag > std.i64.MAX.to_u64() {
+        fail OutOfDomain { what: "scaled value out of range" }
+    }
+    if ms >= 0 { mag.to_i64() } else { -mag.to_i64() }
+}
+
+/// Mirror of Python's _retimed_ms: scale half-up, shift, clamp at zero.
+pub fn retimed_ms(ms: i64, shift_ms: i64, scale: Option<Rat>) -> i64 fails { OutOfDomain } {
+    let scaled = if scale is .Some(r) { scale_signed(ms, r)? } else { ms }
+    if shift_ms > 0 && scaled > std.i64.MAX - shift_ms {
+        fail OutOfDomain { what: "retimed value out of range" }
+    }
+    if shift_ms < 0 && scaled < std.i64.MIN - shift_ms {
+        fail OutOfDomain { what: "retimed value out of range" }
+    }
+    let v = scaled + shift_ms
+    if v < 0 { 0 } else { v }
+}
+
+/// One cue through retime_subtitles: both ends retimed, and a positive
+/// duration the transform collapses keeps 1 ms.
+pub fn retime_pair(start: i64, end: i64, shift_ms: i64, scale: Option<Rat>) -> (i64, i64) fails { OutOfDomain } {
+    let ns = retimed_ms(start, shift_ms, scale)?
+    let ne = retimed_ms(end, shift_ms, scale)?
+    if end > start && ne <= ns {
+        if ns == std.i64.MAX {
+            fail OutOfDomain { what: "collapsed cue out of range" }
+        }
+        return (ns, ns + 1)
+    }
+    (ns, ne)
+}

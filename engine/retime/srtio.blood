@@ -1,0 +1,257 @@
+namespace d1retime.srtio
+
+// SRT parse/format for the spike's file-level battery, adapted from
+// the pilot core (core/timestamps.blood and core/formats.blood in
+// ~/workspace/srt4u-blood-pilot, the same code vendored in engine/).
+// The timing pattern is the product's current shared grammar:
+// (?:\d{1,}):(?:\d{1,2}):(?:\d{1,2})[,.](?:\d{1,3}).
+
+/// A timestamp string that does not fit the shared clock grammar.
+pub struct BadTimestamp {
+    pub text: str
+}
+
+/// One subtitle cue, mirroring the product's SubtitleItem fields.
+pub struct Cue {
+    pub index: u64
+    pub start_ms: i64
+    pub end_ms: i64
+    pub text: str
+    pub style: str = "Default"
+    pub extra: str = ""
+}
+
+priv fn all_digits(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+priv fn digits_value(s: str) -> u64 {
+    let v: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        v = v * 10 + (s.byte(i) - '0').to_u64()
+        i += 1
+    }
+    v
+}
+
+/// One clock component: digits only, at most `max_len` of them (0 = no cap).
+priv fn component(s: str, max_len: u64, original: str) -> u64 fails { BadTimestamp } {
+    if !all_digits(s) {
+        fail BadTimestamp { text: original.clone() }
+    }
+    if max_len > 0 && s.len() > max_len {
+        fail BadTimestamp { text: original.clone() }
+    }
+    digits_value(s)
+}
+
+priv fn clock_to_ms(hours: u64, minutes: u64, seconds: u64, original: str) -> i64 fails { BadTimestamp } {
+    if minutes > 59 || seconds > 59 {
+        fail BadTimestamp { text: original.clone() }
+    }
+    ((hours * 3600 + minutes * 60 + seconds) * 1000).to_i64()
+}
+
+/// Fraction digits scaled to milliseconds: "5" -> 500, "05" -> 50.
+priv fn fraction_ms(fraction: str, original: str) -> i64 fails { BadTimestamp } {
+    if fraction.is_empty() {
+        return 0
+    }
+    if fraction.len() > 3 || !all_digits(fraction) {
+        fail BadTimestamp { text: original.clone() }
+    }
+    let scaled = fraction.clone()
+    let padded: str = if scaled.len() == 1 {
+        "${scaled}00"
+    } else if scaled.len() == 2 {
+        "${scaled}0"
+    } else {
+        scaled
+    }
+    digits_value(padded).to_i64()
+}
+
+/// The strict shared grammar: `HH:MM:SS,mmm` or `MM:SS.mmm`, raising on bad input.
+pub fn parse_to_ms(text: str) -> i64 fails { BadTimestamp } {
+    let normalized = text.trim().replace(",", ".")
+    if normalized.is_empty() {
+        fail BadTimestamp { text: text.clone() }
+    }
+    let parts = normalized.split(":")
+    if parts.len() != 2 && parts.len() != 3 {
+        fail BadTimestamp { text: text.clone() }
+    }
+    let hours_raw = if parts.len() == 3 { parts.get_cloned(0) ?? "" } else { "0" }
+    let minutes_raw = parts.get_cloned(if parts.len() == 3 { 1 } else { 0 }) ?? ""
+    let seconds_raw = parts.get_cloned(if parts.len() == 3 { 2 } else { 1 }) ?? ""
+    let hours = component(hours_raw, 0, text)?
+    let minutes = component(minutes_raw, 2, text)?
+    let dot = seconds_raw.find(".") catch { NotFound { .. } => seconds_raw.len() }
+    let whole = if dot < seconds_raw.len() { seconds_raw[0..dot] } else { seconds_raw }
+    let fraction = if dot < seconds_raw.len() { seconds_raw[dot + 1..seconds_raw.len()] } else { "" }
+    let seconds = component(whole, 2, text)?
+    clock_to_ms(hours, minutes, seconds, text)? + fraction_ms(fraction, text)?
+}
+
+priv fn pad(value: u64, width: u64) -> str {
+    let digits = std.text.show(value)
+    if digits.len() >= width {
+        return digits
+    }
+    let out: str = ""
+    let missing = width - digits.len()
+    let i: u64 = 0
+    while i < missing {
+        out.push("0")
+        i += 1
+    }
+    out.push(digits)
+    out
+}
+
+priv fn clamp_ms(ms: i64) -> u64 {
+    if ms < 0 { 0 } else { ms.to_u64() }
+}
+
+/// Format milliseconds as an SRT clock `HH:MM:SS,mmm`.
+pub fn ms_to_srt(ms: i64) -> str {
+    let rest = clamp_ms(ms)
+    let hours = rest / 3600000
+    let minutes = (rest % 3600000) / 60000
+    let seconds = (rest % 60000) / 1000
+    let millis = rest % 1000
+    "${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)},${pad(millis, 3)}"
+}
+
+/// The SRT timing-line matcher, compiled once like the Python module's.
+pub struct Timing {
+    priv srt: regex.Matcher
+}
+
+priv const SRT_TS: str = "(?:\\d{1,}):(?:\\d{1,2}):(?:\\d{1,2})[,.](?:\\d{1,3})"
+
+pub fn Timing.new() -> Timing fails { regex.Refused } {
+    let options = regex.CompileOptions { budget: regex.BudgetMode.Runtime }
+    Timing {
+        srt: regex.Matcher.compile("(${SRT_TS})\\s*-->\\s*(${SRT_TS})", options)?,
+    }
+}
+
+priv fn timing_groups(m: regex.Matcher, line: str) -> Option<(str, str, u64)> {
+    let caps = regex.Matcher.captures(m, line)?
+    let start = caps.text(line, 1)?
+    let end = caps.text(line, 2)?
+    let (_, match_end) = caps.group(0)?
+    .Some((start, end, match_end))
+}
+
+priv fn safe_timestamps(start_raw: str, end_raw: str) -> Option<(i64, i64)> {
+    let start = parse_to_ms(start_raw) catch { BadTimestamp { .. } => return .None }
+    let end = parse_to_ms(end_raw) catch { BadTimestamp { .. } => return .None }
+    if end < start {
+        return .None
+    }
+    .Some((start, end))
+}
+
+priv fn strip_newlines(s: str) -> str {
+    let lo: u64 = 0
+    let hi = s.len()
+    while lo < hi && s.byte(lo) == '\n' {
+        lo += 1
+    }
+    while hi > lo && s.byte(hi - 1) == '\n' {
+        hi -= 1
+    }
+    s[lo..hi].clone()
+}
+
+/// Parse SRT content by walking lines, like the Python `_parse_srt`.
+/// Returns the cues and the number of structural issues found.
+pub fn Timing.parse_srt(t: Timing, content: str) -> (Vec<Cue>, u64) {
+    let lines = content.lines()
+    let total = lines.len()
+    let items: Vec<Cue> = []
+    let issues: u64 = 0
+    let index: u64 = 0
+    let pos: u64 = 0
+    let first_timing: u64 = total + 1
+    while pos < total {
+        let line = lines.get_cloned(pos) ?? ""
+        let found = timing_groups(t.srt, line)
+        if found is .None {
+            pos += 1
+            continue
+        }
+        let .Some((start_raw, end_raw, _)) = found else { continue }
+        if first_timing == total + 1 {
+            first_timing = pos
+        }
+        pos += 1
+        let text_lines: Vec<str> = []
+        while pos < total {
+            let candidate = lines.get_cloned(pos) ?? ""
+            if timing_groups(t.srt, candidate) is .Some(_) {
+                break
+            }
+            if all_digits(candidate.trim()) {
+                let look = pos + 1
+                while look < total && (lines.get_cloned(look) ?? "").trim().is_empty() {
+                    look += 1
+                }
+                if look < total && timing_groups(t.srt, lines.get_cloned(look) ?? "") is .Some(_) {
+                    break
+                }
+            }
+            text_lines.push(candidate)
+            pos += 1
+        }
+        let timings = safe_timestamps(start_raw, end_raw)
+        if timings is .None {
+            issues += 1
+            continue
+        }
+        let .Some((start_ms, end_ms)) = timings else { continue }
+        let text = strip_newlines(std.text.join(text_lines, "\n"))
+        if text.trim().is_empty() {
+            issues += 1
+            continue
+        }
+        index += 1
+        items.push(Cue { index, start_ms, end_ms, text })
+    }
+    if first_timing <= total {
+        let off: u64 = 0
+        while off < first_timing {
+            let candidate = (lines.get_cloned(off) ?? "").trim()
+            if !candidate.is_empty() && !all_digits(candidate) {
+                issues += 1
+            }
+            off += 1
+        }
+    }
+    (items, issues)
+}
+
+/// Render cues as SRT, byte-shaped like the Python `_format_srt`.
+pub fn format_srt(items: Vec<Cue>) -> str {
+    let blocks: Vec<str> = []
+    let idx: u64 = 0
+    for item in items {
+        idx += 1
+        blocks.push("${idx}\n${ms_to_srt(item.start_ms)} --> ${ms_to_srt(item.end_ms)}\n${item.text}\n")
+    }
+    "${std.text.join(blocks, "\n").trim()}\n"
+}

@@ -103,16 +103,23 @@ uv run python tools/gauntlet.py     # or: .venv/bin/python tools/gauntlet.py
 One command, six steps, stop at first failure. CI runs exactly this:
 build.yml job `test` invokes `tools/gauntlet.py` after its locked install.
 Before the Gauntlet, the test job and the Linux and macOS build jobs build
-the bundled Blood engine (sources in `engine/`, Blood 0.0.25) through the
-steps in build.yml, which run the engine's own test suite and
-`tools/build_engine.py`; the binary lands in `assets/engine/` and ships
-via the existing PyInstaller data list. The Linux AppImage job first
-installs Clang 18 (its ubuntu-22.04 base ships Clang 15; Blood requires
-16+). The Windows build ships the engine through the Rust twin: Blood
-0.0.25 publishes no Windows toolchain (macOS arm64 and Linux only), so
-the Windows job builds `engine-rs/` with the runner image's Rust
-toolchain via `tools/build_engine_rs.py` before PyInstaller runs, and
-the binary lands in the same `assets/engine/`. The
+the bundled Blood binaries (sources in `engine/`, Blood 0.0.25) through
+the steps in build.yml, which run the engine's own test suite and
+`tools/build_engine.py`; the binaries land in `assets/engine/` and ship
+via the existing PyInstaller data list. Alongside the engine
+(`srt4u-engine`, the v1 job contract) the same script builds the
+companion tools binary (`srt4u-tools`, one subcommand per migrated
+utility — `retime` today — with the Python implementation kept as
+reference and fallback under the same parity discipline). The Linux
+AppImage job first installs Clang 18 (its ubuntu-22.04 base ships
+Clang 15; Blood requires 16+). The Windows build ships the engine
+through the Rust twin: Blood 0.0.25 publishes no Windows toolchain
+(macOS arm64 and Linux only), so the Windows job builds `engine-rs/`
+with the runner image's Rust toolchain via `tools/build_engine_rs.py`
+before PyInstaller runs, and the binary lands in the same
+`assets/engine/`. The tools binary has no Windows build and no Rust
+twin: on Windows the migrated utilities run on the Python
+implementation, with the same results. The
 architecture (Miguel, 2026-12-29): Python for the interface, Blood for
 everything else it can cover, and whatever Blood cannot do yet goes to
 Rust where Rust can. Blood is fully functional on Linux and macOS; the

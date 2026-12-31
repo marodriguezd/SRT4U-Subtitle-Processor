@@ -1,0 +1,8 @@
+Package {
+    name: "d1retime"
+    version: "0.1.0"
+    entry: "d1retime.main"
+    deps: [
+        Dep { name: "regex", source: .Blood }
+    ]
+}

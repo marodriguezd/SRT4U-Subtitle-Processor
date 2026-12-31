@@ -1,0 +1,177 @@
+namespace d1retime
+
+// The D1 retiming implementation: mirrors the Python
+// parse_scale_factor / fps_conversion_factor / retime_subtitles of
+// application/services/subtitle_service.py. It runs as the "retime"
+// subcommand of the companion tools binary (engine/tools) and stays
+// buildable standalone as d1retime, the form the parity battery
+// was verified against.
+//   retime factor <text>                -> "OK <num> <den>" | "ERROR"
+//   retime fpsfactor <from> <to>        -> "OK <num> <den>" | "ERROR"
+//   retime cues <shift> <scale|none>    -> stdin "start end" lines in,
+//                                          retimed lines out | "ERROR"
+//   retime apply <in.srt> <out.srt> <shift> <scale|none>
+//   retime benchcues <file> <shift> <scale|none> <reps>
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        dispatch(std.os.args()) catch { e => { let _ = dbg(e); 1 } }
+    }
+}
+
+priv fn out(s: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { e => { let _ = dbg(e); () } }
+}
+
+priv fn parse_i64(s: str) -> Option<i64> {
+    let v = std.num.parse_i64(s) catch { e => return .None }
+    .Some(v)
+}
+
+priv fn parse_u64(s: str) -> Option<u64> {
+    let v = std.num.parse_u64(s) catch { e => return .None }
+    .Some(v)
+}
+
+/// The scale argument shared by cues/apply/benchcues: "none", or a
+/// factor string for parse_scale_factor. .None result = bad factor.
+priv fn scale_arg(text: str) -> Option<Option<d1retime.rat.Rat>> {
+    if text == "none" {
+        return .Some(.None)
+    }
+    let r = d1retime.rat.parse_scale_factor(text) catch { d1retime.rat.BadFactor { .. } => return .None }
+    .Some(.Some(r))
+}
+
+/// The mode dispatch, shared by the standalone main above and by
+/// the tools binary's "retime" subcommand: args are the mode words
+/// that follow the program (or subcommand) name.
+pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, regex.Refused } {
+    if args.len() == 0 {
+        out("usage: d1retime factor|fpsfactor|cues|apply|benchcues ...\n")
+        return 2
+    }
+    let mode = args.get_cloned(0) ?? ""
+    if mode == "factor" {
+        if args.len() < 2 {
+            return 2
+        }
+        let text = args.get_cloned(1) ?? ""
+        let r = d1retime.rat.parse_scale_factor(text) catch { d1retime.rat.BadFactor { .. } => { out("ERROR\n"); return 0 } }
+        out("OK ${r.num} ${r.den}\n")
+        return 0
+    }
+    if mode == "fpsfactor" {
+        if args.len() < 3 {
+            return 2
+        }
+        let from = args.get_cloned(1) ?? ""
+        let to = args.get_cloned(2) ?? ""
+        let r = d1retime.rat.fps_conversion_factor(from, to) catch { d1retime.rat.BadFactor { .. } => { out("ERROR\n"); return 0 } }
+        out("OK ${r.num} ${r.den}\n")
+        return 0
+    }
+    if mode == "cues" {
+        if args.len() < 3 {
+            return 2
+        }
+        let .Some(shift) = parse_i64(args.get_cloned(1) ?? "") else { return 2 }
+        let .Some(scale) = scale_arg(args.get_cloned(2) ?? "") else { out("ERROR\n"); return 0 }
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let result: str = ""
+        for raw in input.split("\n") {
+            let line = raw.trim()
+            if line.is_empty() {
+                continue
+            }
+            let parts = line.split(" ")
+            if parts.len() != 2 {
+                out("ERROR\n")
+                return 0
+            }
+            let .Some(start) = parse_i64(parts.get_cloned(0) ?? "") else { out("ERROR\n"); return 0 }
+            let .Some(end) = parse_i64(parts.get_cloned(1) ?? "") else { out("ERROR\n"); return 0 }
+            let (ns, ne) = d1retime.rat.retime_pair(start, end, shift, scale) catch { d1retime.rat.OutOfDomain { .. } => { out("ERROR\n"); return 0 } }
+            result.push("${ns} ${ne}\n")
+        }
+        out(result)
+        return 0
+    }
+    if mode == "apply" {
+        if args.len() < 5 {
+            return 2
+        }
+        let in_path = args.get_cloned(1) ?? ""
+        let out_path = args.get_cloned(2) ?? ""
+        let .Some(shift) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+        let .Some(scale) = scale_arg(args.get_cloned(4) ?? "") else { out("ERROR\n"); return 0 }
+        let content = std.sys.Fs.read_text(in_path)?
+        let timing = d1retime.srtio.Timing.new()?
+        let (items, _) = timing.parse_srt(content)
+        let retimed: Vec<d1retime.srtio.Cue> = []
+        for item in items {
+            let (ns, ne) = d1retime.rat.retime_pair(item.start_ms, item.end_ms, shift, scale) catch { d1retime.rat.OutOfDomain { .. } => { out("ERROR\n"); return 0 } }
+            retimed.push(d1retime.srtio.Cue {
+                index: item.index,
+                start_ms: ns,
+                end_ms: ne,
+                text: item.text.clone(),
+                style: item.style.clone(),
+                extra: item.extra.clone(),
+            })
+        }
+        std.sys.write_text(out_path, d1retime.srtio.format_srt(retimed))?
+        return 0
+    }
+    if mode == "benchcues" {
+        if args.len() < 5 {
+            return 2
+        }
+        let path = args.get_cloned(1) ?? ""
+        let .Some(shift) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+        let .Some(scale) = scale_arg(args.get_cloned(3) ?? "") else { out("ERROR\n"); return 0 }
+        let .Some(reps) = parse_u64(args.get_cloned(4) ?? "") else { return 2 }
+        let content = std.sys.Fs.read_text(path)?
+        let cues: Vec<(i64, i64)> = []
+        for raw in content.split("\n") {
+            let line = raw.trim()
+            if line.is_empty() {
+                continue
+            }
+            let parts = line.split(" ")
+            if parts.len() != 2 {
+                return 2
+            }
+            let .Some(start) = parse_i64(parts.get_cloned(0) ?? "") else { return 2 }
+            let .Some(end) = parse_i64(parts.get_cloned(1) ?? "") else { return 2 }
+            cues.push((start, end))
+        }
+        let durations: Vec<u64> = []
+        let last: Vec<(i64, i64)> = []
+        let rep: u64 = 0
+        while rep < reps {
+            let t0 = std.perf.now_ns()
+            let acc: Vec<(i64, i64)> = []
+            let ci: u64 = 0
+            while ci < cues.len() {
+                let (cs, ce) = cues.get_cloned(ci) ?? (0, 0)
+                let pair = d1retime.rat.retime_pair(cs, ce, shift, scale) catch { d1retime.rat.OutOfDomain { .. } => return 1 }
+                acc.push(pair)
+                ci += 1
+            }
+            durations.push(std.perf.now_ns() - t0)
+            last = acc
+            rep += 1
+        }
+        durations.sort()
+        let median = durations.get_cloned(durations.len() / 2) ?? 0
+        let checksum: i64 = 0
+        for (cs, ce) in last {
+            checksum += cs + ce
+        }
+        out("median_ns=${median} cues=${cues.len()} checksum=${checksum}\n")
+        return 0
+    }
+    out("unknown mode\n")
+    2
+}
