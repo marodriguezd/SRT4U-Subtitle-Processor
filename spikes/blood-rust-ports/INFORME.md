@@ -26,24 +26,47 @@ ambos lados, checksums de salida idénticos donde aplica.
   aritmética ancha hecha a mano (par hi/lo de u64, multiplicación por
   mitades de 32 bits, división restauradora) que cubre la
   multiplicación numerador×ms y la reducción sin salir del par. La
-  gramática de factores es la de `Fraction` de CPython sondeada caso a
-  caso (signo, exponente, `.5`, `5.`, guiones bajos PEP 515, forma
-  `a/b`), y el redondeo es half-up exacto como el del producto.
+  gramática de factores es la gramática **ASCII** de `Fraction` de
+  CPython, sondeada caso a caso (signo, exponente, `.5`, `5.`,
+  guiones bajos PEP 515, forma `a/b`); CPython acepta además dígitos
+  y espacios Unicode, que el port rechaza — fuera de cualquier tecleo
+  real de factores. El redondeo es half-up exacto como el del
+  producto.
 - **Paridad: 428/428 casos en dominio, byte a byte** (factores, pares
   fps, cues — incluidos los dorados de `tests/test_retiming.py`, una
   batería diferencial aleatoria con semilla fija y estrés del camino
   ancho — y ficheros completos vía `process_subtitles`).
-  **4 divergencias de frontera, todas bignum fuera del dominio u64:**
-  `1e100`, `1e20`, un entero de 30 dígitos y un denominador 10²⁰ —
-  Python los acepta por precisión arbitraria; ningún factor real de
-  retiming (tecleado por una persona o un par de fps) vive ahí. Es la
-  única frontera del port y está declarada en su paquete.
+  **Las divergencias viven en dos fronteras, ambas con rechazo
+  tipado (`ERROR`), nunca un valor envuelto ni truncado:** (1) los
+  factores — los runs de dígitos del literal y su mantisa decimal
+  deben caber en u64 **antes** de la reducción, así que el port
+  rechaza también literales cuyo valor reducido sí cabría (p. ej.
+  `18446744073709551616/2`); la batería declara 4 casos más allá,
+  todos bignum (`1e100`, `1e20`, un entero de 30 dígitos y un
+  denominador 10²⁰), que Python acepta por precisión arbitraria;
+  (2) el resultado sobre la ruta de cues debe caber en i64 (±292
+  millones de años en milisegundos). Ningún factor real de retiming
+  (tecleado por una persona o un par de fps) vive en ninguna de las
+  dos; ambas están declaradas en su paquete.
 - **Rendimiento** (transformación sobre 200.000 cues, mediana de 9):
   Blood **234,7 ms** vs Python **504,6 ms** → **2,15×**. Pared
   fichero→fichero con 20.000 cues (mediana de 7, arranque incluido):
   **0,081 s vs 0,870 s → 10,7×** — la pared incluye el coste fijo de
   arranque e imports de Python (~0,8 s); la cifra comparable de la
   transformación es la del núcleo.
+- **Ronda del crítico fresco (31 dic): paridad VERDE y rendimiento
+  sostenido; tres precisiones documentales aplicadas.** El crítico
+  re-ejecutó la batería entera (428/428), localizó la frontera con
+  exactitud (concuerda hasta 2⁶⁴−1 y desde ahí el port rechaza, no
+  discrepa en silencio) y pasó un fuzz propio de 300 pares de fps
+  sin divergencias. Sus hallazgos fueron de declaración, no de
+  código: la frontera de factores estaba redactada sobre el valor
+  *reducido* cuando la implementada actúa *antes* de reducir
+  (MEDIUM-1), el informe omitía la segunda frontera, la del
+  resultado en i64 (LOW-1), y la gramática reproducida es la ASCII,
+  no la Unicode que CPython acepta (LOW-2). Las tres quedan
+  corregidas arriba y en la cabecera del paquete. Re-verificación
+  de las declaraciones corregidas por el mismo crítico: pendiente.
 - **Recomendación: migrar a Blood.** Es el caso más limpio de los
   tres: aritmética pura, paridad exacta en todo el dominio real y el
   doble de rápido en el núcleo. Rust solo aportaría bignum, que el
@@ -58,17 +81,48 @@ ambos lados, checksums de salida idénticos donde aplica.
   UTF-8 por subparte máxima), límite de 25 MiB, validación de orden con
   el error tipado `cues_out_of_order`, y merge/split con el orden de
   chequeos exacto del Python. Los errores tipados viajan en structs
-  resultado en vez de excepciones. Frontera declarada: la comparación
-  «salida ≠ entrada» usa normalización textual de la ruta en vez de
-  `realpath` (no resuelve symlinks); todo lo demás es idéntico.
-- **Paridad: 238/238 casos byte a byte** (merge 27 + split 31 +
-  `parse_split_time` 30 + aleatorios sembrados 150), incluida la
-  propiedad **unir(partir(x)) == x** en ambas vías, las codificaciones
-  extremas y la re-base con solape que clampea a 0. Portado contra el
-  head final de la rama de D3 (`648694c`) y **re-verificado tras la
-  fusión de la PR #138 contra un checkout de `origin/main`
-  (`feb5a24`): 238/238 de nuevo** — el registro
+  resultado en vez de excepciones, **con su mensaje humano dinámico
+  reproducido al carácter** (basenames, conteos, listas de
+  formatos), como en D2. La comparación «salida ≠ entrada» va por
+  `Fs.resolve`, el `realpath` de Blood: absolutiza contra el CWD,
+  colapsa `.`/`..` y resuelve symlinks en cada componente, también
+  con la cola aún inexistente — sin frontera de rutas en POSIX
+  (`normcase` es la identidad ahí).
+- **Paridad: 248/248 casos byte a byte** (merge 27 + split 31 +
+  rutas 10 + `parse_split_time` 30 + aleatorios sembrados 150), con
+  las líneas de error completas — tipo y mensaje — comparadas en
+  cada rechazo, incluida la propiedad **unir(partir(x)) == x** en
+  ambas vías, las codificaciones extremas y la re-base con solape
+  que clampea a 0. Portado contra el head final de la rama de D3
+  (`648694c`) y **re-verificado tras la fusión de la PR #138 contra
+  un checkout de `origin/main` (`feb5a24`)** — el registro
   `parity_d3.json` lo deja constado.
+- **Ronda del crítico fresco (31 dic): la paridad quedó ROJA en la
+  frontera de rutas y en el texto de los errores; corregida.** La
+  batería declarada era real (238/238 re-ejecutados por el crítico
+  contra `feb5a24`) y el rendimiento quedó sostenido con corridas
+  suyas (merge 7,1–7,4×, pared 5,4×), pero demostró dos cosas fuera
+  de ella: (HIGH) la frontera de rutas declarada («solo symlinks»)
+  era incompleta — una salida **relativa** que nombra a una entrada
+  dada en absoluto bajo el CWD también divergía, y en ese caso el
+  port **sobrescribía la entrada** que el oráculo protege con
+  `invalid_output`, porque la normalización textual no absolutiza
+  (la misma comparación gobierna las salidas de split entre sí y
+  contra la entrada); y (MEDIUM) la paridad de errores era solo de
+  tipo: los mensajes dinámicos de `MergeSplitError` no existían en
+  el port ni se comparaban, y la CLI del producto sí los imprime.
+  Arreglos aplicados: la comparación de rutas pasa por
+  `Fs.resolve` — realpath completo, verificado empíricamente
+  contra `os.path.realpath` en un árbol de enlaces (fichero,
+  directorio, cadena, colas inexistentes) —, con lo que la frontera
+  de rutas desaparece en POSIX; las plantillas de mensaje del
+  oráculo están portadas con sus datos dinámicos y la harness
+  compara la línea de error completa en todos los rechazos; y la
+  batería crece con 10 casos de rutas (mezclas relativo/absoluto,
+  `..`, `./`, `//`, symlinks de fichero y de directorio, y los
+  equivalentes de split, con guarda de bytes y de enlace sobre las
+  entradas protegidas): **248/248 en verde**. Re-verificación de
+  esta ronda por el mismo crítico: pendiente.
 - **Rendimiento** (medianas de 9 en núcleo, 7 en pared): merge sobre
   60.000 cues (transformación + formato, entradas pre-parseadas):
   Blood **34,1 ms** vs Python **233,6 ms** → **6,9×**. Split sobre

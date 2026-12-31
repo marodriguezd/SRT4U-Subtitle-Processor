@@ -5,8 +5,10 @@ namespace d1retime.rat
 // from application/services/subtitle_service.py. Blood 0.0.25 has no
 // i128 and no bignum in std, so the wide intermediate (ms * num) is
 // carried as a (hi, lo) u64 pair with hand-rolled mul/div. Domain: a
-// literal whose reduced numerator or denominator exceeds u64, and a
-// result outside the i64 timestamp range, fail instead of wrapping.
+// literal whose digit runs and decimal mantissa do not fit u64
+// *before* reduction — the reduced value fitting is not enough
+// (18446744073709551616/2 is refused) — and a result outside the
+// i64 timestamp range, fail instead of wrapping.
 
 /// A factor string Python's grammar rejects, or a non-positive factor.
 pub struct BadFactor {
@@ -159,8 +161,10 @@ priv fn pow10(n: u64) -> (bool, u64) {
     (true, v)
 }
 
-/// Parse a literal with Python Fraction's string grammar (decimal with
-/// optional exponent, or an unsigned integer ratio), reduced.
+/// Parse a literal with the ASCII subset of Python Fraction's string
+/// grammar (decimal with optional exponent, or an unsigned integer
+/// ratio), reduced. CPython also accepts Unicode digits and spaces;
+/// those are refused here.
 priv fn parse_rational(text: str) -> Parsed fails { BadFactor } {
     let s = text.trim()
     if s.is_empty() {
