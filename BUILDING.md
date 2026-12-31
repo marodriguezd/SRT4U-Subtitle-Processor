@@ -98,11 +98,22 @@ uv run python tools/build_engine.py
 ```
 
 The script locks the engine's package dependencies, runs the
-engine's own test suite, builds the release binary and places it
-at `assets/engine/srt4u-engine` — the location the application
-looks for and the PyInstaller data list already ships. To run a
+engine's own test suite, builds the release binaries and places
+them at `assets/engine/srt4u-engine` and
+`assets/engine/srt4u-tools` — the locations the application looks
+for and the PyInstaller data list already ships. To run a
 different engine binary (for example a locally built Rust twin),
-point the `SRT4U_ENGINE` environment variable at it.
+point the `SRT4U_ENGINE` environment variable at it; the tools
+binary has the analogous `SRT4U_TOOLS` variable.
+
+`srt4u-tools` is the companion binary: one subcommand per migrated
+utility (today `retime`; `merge`/`split` arrive with their own
+migration), each with its Python implementation kept as the
+reference and the fallback, under the same parity discipline as
+the engine. There is no Windows build of it: Blood publishes no
+Windows toolchain and the tools binary has no Rust twin, so on
+Windows those utilities are computed by the Python implementation
+— the same results, by the parity gate.
 
 **Windows:** build the Rust twin instead, with the Rust
 toolchain:
