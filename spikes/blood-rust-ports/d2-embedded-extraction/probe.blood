@@ -1,0 +1,286 @@
+namespace d2extract.probe
+
+// Port of the pure half of embedded_subtitle_service.py: the codec
+// tables, parse_probe_stderr, EmbeddedTrack.describe and the
+// container-start handling. The start stays a decimal string (the
+// regex capture): every use Python makes of the float — the sign
+// test and the %.6f rendering — is exact on the string for the
+// six-decimal values ffmpeg prints.
+
+pub struct Track {
+    pub stream_index: u64
+    pub codec: str
+    pub language: str
+    pub title: str
+    pub is_default: bool
+    pub is_forced: bool
+}
+
+pub struct Probe {
+    pub tracks: Vec<Track>
+    pub start_text: str
+}
+
+/// TEXT_TRACK_FORMATS: codec -> (native extension, native encoder).
+pub fn text_format(codec: str) -> Option<(str, str)> {
+    if codec == "subrip" || codec == "srt" { return .Some(("srt", "subrip")) }
+    if codec == "ass" || codec == "ssa" { return .Some(("ass", "ass")) }
+    if codec == "webvtt" { return .Some(("vtt", "webvtt")) }
+    if codec == "text" { return .Some(("srt", "subrip")) }
+    if codec == "mov_text" { return .Some(("srt", "subrip")) }
+    if codec == "tx3g" { return .Some(("srt", "subrip")) }
+    if codec == "hdmv_text_subtitle" { return .Some(("srt", "subrip")) }
+    if codec == "eia_608" { return .Some(("srt", "subrip")) }
+    if codec == "dvb_teletext" { return .Some(("srt", "subrip")) }
+    if codec == "stl" { return .Some(("srt", "subrip")) }
+    if codec == "mpl2" { return .Some(("srt", "subrip")) }
+    if codec == "sami" { return .Some(("srt", "subrip")) }
+    if codec == "microdvd" { return .Some(("srt", "subrip")) }
+    if codec == "subviewer" { return .Some(("srt", "subrip")) }
+    if codec == "subviewer1" { return .Some(("srt", "subrip")) }
+    .None
+}
+
+pub fn is_image_codec(codec: str) -> bool {
+    codec == "hdmv_pgs_subtitle" || codec == "dvd_subtitle" || codec == "dvb_subtitle" || codec == "xsub"
+}
+
+pub fn is_copyable(codec: str) -> bool {
+    codec == "subrip" || codec == "srt" || codec == "ass" || codec == "ssa" || codec == "webvtt"
+}
+
+/// OUTPUT_FORMATS: format -> (extension, encoder).
+pub fn output_format(fmt: str) -> Option<(str, str)> {
+    if fmt == "srt" { return .Some(("srt", "subrip")) }
+    if fmt == "vtt" { return .Some(("vtt", "webvtt")) }
+    if fmt == "ass" { return .Some(("ass", "ass")) }
+    .None
+}
+
+pub fn track_kind(track: Track) -> str {
+    if text_format(track.codec) is .Some(_) {
+        return "text"
+    }
+    if is_image_codec(track.codec) {
+        return "image"
+    }
+    "unsupported"
+}
+
+pub fn native_format(track: Track) -> str {
+    let .Some((ext, _)) = text_format(track.codec) else { return "" }
+    ext
+}
+
+pub fn describe(track: Track) -> str {
+    let out = track.codec.clone()
+    if !track.language.is_empty() {
+        out.push(" · ${track.language}")
+    }
+    if !track.title.is_empty() {
+        out.push(" · \"${track.title}\"")
+    }
+    if track.is_default {
+        out.push(" · default")
+    }
+    if track.is_forced {
+        out.push(" · forced")
+    }
+    out
+}
+
+pub fn text_track_positions(probe: Probe) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let i: u64 = 0
+    while i < probe.tracks.len() {
+        if track_kind(probe.tracks[i]) == "text" {
+            out.push(i)
+        }
+        i += 1
+    }
+    out
+}
+
+/// Position of the default text track (else the first), or -1.
+pub fn default_text_track(probe: Probe) -> i64 {
+    let positions = text_track_positions(probe)
+    for pos in positions {
+        if probe.tracks[pos].is_default {
+            return pos.to_i64()
+        }
+    }
+    if positions.is_empty() {
+        return -1
+    }
+    (positions.get_cloned(0) ?? 0).to_i64()
+}
+
+pub fn start_is_negative(start_text: str) -> bool {
+    if !start_text.starts_with("-") {
+        return false
+    }
+    let i: u64 = 0
+    while i < start_text.len() {
+        let b = start_text.byte(i)
+        if b >= '1' && b <= '9' {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn split_decimal(text: str) -> (bool, str, str) {
+    let negative = text.starts_with("-")
+    let body = if negative { text[1..text.len()].clone() } else { text.clone() }
+    let dot = body.find(".") catch { NotFound { .. } => body.len() }
+    if dot >= body.len() {
+        return (negative, body, "")
+    }
+    (negative, body[0..dot].clone(), body[dot + 1..body.len()].clone())
+}
+
+priv fn strip_trailing_zeros(frac: str) -> str {
+    let hi = frac.len()
+    while hi > 0 && frac.byte(hi - 1) == '0' {
+        hi -= 1
+    }
+    frac[0..hi].clone()
+}
+
+/// Python repr(float(capture)) for the values ffmpeg prints.
+pub fn render_start(start_text: str) -> str {
+    if start_text.is_empty() {
+        return "0.0"
+    }
+    let (negative, int_part, frac_part) = split_decimal(start_text)
+    let frac = strip_trailing_zeros(frac_part)
+    let sign = if negative { "-" } else { "" }
+    if frac.is_empty() {
+        return "${sign}${int_part}.0"
+    }
+    "${sign}${int_part}.${frac}"
+}
+
+/// Python f"{start:.6f}" for captures with at most six decimals
+/// (what ffmpeg prints); a seventh digit rounds half-up.
+pub fn format_offset6(start_text: str) -> str {
+    let (negative, int_part, frac_part) = split_decimal(start_text)
+    let frac = frac_part.clone()
+    if frac.len() > 6 {
+        let round_up = frac.byte(6) >= '5'
+        let head = frac[0..6].clone()
+        if round_up {
+            let value = (std.num.parse_u64(head) catch { e => 0 }) + 1
+            if value >= 1000000 {
+                let bumped = (std.num.parse_u64(int_part) catch { e => 0 }) + 1
+                let sign = if negative { "-" } else { "" }
+                return "${sign}${bumped}.000000"
+            }
+            frac = std.text.show(value)
+            while frac.len() < 6 {
+                frac = "0${frac}"
+            }
+        } else {
+            frac = head
+        }
+    }
+    while frac.len() < 6 {
+        frac.push("0")
+    }
+    let sign = if negative { "-" } else { "" }
+    "${sign}${int_part}.${frac}"
+}
+
+pub struct ProbeRe {
+    priv stream: regex.Matcher
+    priv title: regex.Matcher
+    priv start: regex.Matcher
+}
+
+pub fn ProbeRe.new() -> ProbeRe fails { regex.Refused } {
+    let options = regex.CompileOptions { budget: regex.BudgetMode.Runtime }
+    ProbeRe {
+        stream: regex.Matcher.compile("^\\s*Stream #(\\d+):(\\d+)(?:\\[0x[0-9a-fA-F]+\\])?(?:\\(([^)]+)\\))?:\\s*(\\w+):\\s*([^\\s(,]+)(.*)$", options)?,
+        title: regex.Matcher.compile("^\\s+title\\s+:\\s+(.+?)\\s*$", options)?,
+        start: regex.Matcher.compile("Duration: [^,\n]*, start: (-?\\d+(?:\\.\\d+)?)", options)?,
+    }
+}
+
+priv fn split_lines(content: str) -> Vec<str> {
+    let normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+    normalized.lines()
+}
+
+priv fn ascii_lower(s: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+        i += 1
+    }
+    out
+}
+
+/// Parse the subtitle streams out of ``ffmpeg -i`` stderr text.
+pub fn ProbeRe.parse(re: ProbeRe, text: str) -> Probe {
+    let start_text = match regex.Matcher.captures(re.start, text) {
+        .Some(caps) => caps.text(text, 1) ?? "",
+        .None => "",
+    }
+    let tracks: Vec<Track> = []
+    let current: i64 = -1
+    let in_metadata = false
+    for line in split_lines(text) {
+        let caps = regex.Matcher.captures(re.stream, line)
+        if caps is .Some(found) {
+            current = -1
+            in_metadata = false
+            let stream_type = found.text(line, 4) ?? ""
+            if stream_type != "Subtitle" {
+                continue
+            }
+            let rest = found.text(line, 6) ?? ""
+            let language_raw = (found.text(line, 3) ?? "").trim()
+            tracks.push(Track {
+                stream_index: std.num.parse_u64(found.text(line, 2) ?? "0") catch { e => 0 },
+                codec: ascii_lower(found.text(line, 5) ?? ""),
+                language: language_raw.clone(),
+                title: "",
+                is_default: rest.contains("(default)"),
+                is_forced: rest.contains("(forced)"),
+            })
+            current = (tracks.len() - 1).to_i64()
+            continue
+        }
+        if current < 0 {
+            continue
+        }
+        if line.trim() == "Metadata:" {
+            in_metadata = true
+            continue
+        }
+        if in_metadata && tracks[tracks.len() - 1].title.is_empty() {
+            let title_caps = regex.Matcher.captures(re.title, line)
+            if title_caps is .Some(tc) {
+                let title = tc.text(line, 1) ?? ""
+                // The current track is always the one pushed last.
+                let old = tracks.pop() catch { e => continue }
+                tracks.push(Track {
+                    stream_index: old.stream_index,
+                    codec: old.codec.clone(),
+                    language: old.language.clone(),
+                    title,
+                    is_default: old.is_default,
+                    is_forced: old.is_forced,
+                })
+            }
+        }
+    }
+    Probe { tracks, start_text }
+}

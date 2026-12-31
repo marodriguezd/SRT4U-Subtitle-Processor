@@ -1,0 +1,171 @@
+namespace d2extract
+
+// Standalone D2 embedded-extraction port (spike): mirrors
+// application/services/embedded_subtitle_service.py.
+//   d2extract parse <stderr-file>
+//   d2extract probe <ffmpeg> <media>
+//   d2extract extract <ffmpeg> <media> <track|-1> <format|-> <out|-> [stub]
+//   d2extract benchparse <stderr-file> <reps>
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        run() catch { e => { let _ = dbg(e); 1 } }
+    }
+}
+
+priv fn out(s: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { e => { let _ = dbg(e); () } }
+}
+
+priv fn parse_i64(s: str) -> Option<i64> {
+    let v = std.num.parse_i64(s) catch { e => return .None }
+    .Some(v)
+}
+
+priv fn render_probe(probe: d2extract.probe.Probe) -> str {
+    let text = "start=${d2extract.probe.render_start(probe.start_text)}\n"
+    let text_count: u64 = 0
+    let image_count: u64 = 0
+    let unsupported_count: u64 = 0
+    for track in probe.tracks {
+        let kind = d2extract.probe.track_kind(track)
+        if kind == "text" {
+            text_count += 1
+        } else if kind == "image" {
+            image_count += 1
+        } else {
+            unsupported_count += 1
+        }
+        let lang = if track.language.is_empty() { "-" } else { track.language }
+        let title = if track.title.is_empty() { "-" } else { track.title }
+        let native = d2extract.probe.native_format(track)
+        let native_text = if native.is_empty() { "-" } else { native }
+        let def = if track.is_default { "1" } else { "0" }
+        let forced = if track.is_forced { "1" } else { "0" }
+        text.push("track ${track.stream_index} codec=${track.codec} lang=${lang} title=${title} default=${def} forced=${forced} kind=${kind} native=${native_text} describe=${d2extract.probe.describe(track)}\n")
+    }
+    let default_pos = d2extract.probe.default_text_track(probe)
+    let default_text = if default_pos < 0 {
+        "-"
+    } else {
+        std.text.show(probe.tracks[default_pos.to_u64()].stream_index)
+    }
+    text.push("counts text=${text_count} image=${image_count} unsupported=${unsupported_count} default_text=${default_text}\n")
+    text
+}
+
+priv fn print_extract(r: d2extract.service.ExtractOutcome, probe: d2extract.probe.Probe) -> () needs { std.sys.Stdio } {
+    for arg in r.argv {
+        out("ARGV ${arg}\n")
+    }
+    if !r.ok {
+        if r.message.is_empty() {
+            out("ERROR ${r.error_kind}\n")
+        } else {
+            out("ERROR ${r.error_kind} ${r.message}\n")
+        }
+        return
+    }
+    let chosen = probe.tracks[r.track_pos.to_u64()]
+    let image = d2extract.service.describe_list(probe.tracks.clone(), "image")
+    let unsupported = d2extract.service.describe_list(probe.tracks.clone(), "unsupported")
+    let image_text = if image.is_empty() { "-" } else { image }
+    let unsupported_text = if unsupported.is_empty() { "-" } else { unsupported }
+    let lossless = if r.lossless { "1" } else { "0" }
+    out("OK out=${r.output_path} format=${r.output_format} lossless=${lossless} track=${chosen.stream_index} codec=${chosen.codec} image=${image_text} unsupported=${unsupported_text}\n")
+}
+
+priv fn run() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, std.Malformed, regex.Refused } {
+    let args = std.os.args()
+    if args.len() == 0 {
+        out("usage: d2extract parse|probe|extract|benchparse ...\n")
+        return 2
+    }
+    let mode = args.get_cloned(0) ?? ""
+    let re = d2extract.probe.ProbeRe.new()?
+    if mode == "parse" {
+        if args.len() < 2 {
+            return 2
+        }
+        let text = std.sys.Fs.read_text(args.get_cloned(1) ?? "")?
+        out(render_probe(re.parse(text)))
+        return 0
+    }
+    if mode == "probe" {
+        if args.len() < 3 {
+            return 2
+        }
+        let outcome = d2extract.service.probe_tracks(re, args.get_cloned(1) ?? "", args.get_cloned(2) ?? "")
+        if !outcome.ok {
+            out("ERROR ${outcome.error_kind}\n")
+            return 0
+        }
+        out(render_probe(outcome.probe))
+        return 0
+    }
+    if mode == "extract" {
+        if args.len() < 6 {
+            return 2
+        }
+        let ffmpeg = args.get_cloned(1) ?? ""
+        let media = args.get_cloned(2) ?? ""
+        let .Some(track_sel) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+        let format_arg = args.get_cloned(4) ?? ""
+        let format = if format_arg == "-" { "" } else { format_arg }
+        let out_arg = args.get_cloned(5) ?? ""
+        let output = if out_arg == "-" { "" } else { out_arg }
+        let stub = args.len() >= 7 && (args.get_cloned(6) ?? "") == "stub"
+        let probed = d2extract.service.probe_tracks(re, ffmpeg, media)
+        if !probed.ok {
+            if probed.message.is_empty() {
+                out("ERROR ${probed.error_kind}\n")
+            } else {
+                out("ERROR ${probed.error_kind} ${probed.message}\n")
+            }
+            return 0
+        }
+        let r = d2extract.service.extract_with_probe(ffmpeg, media, probed.probe.clone(), track_sel, format, output, stub)
+        print_extract(r, probed.probe)
+        return 0
+    }
+    if mode == "extract-stub" {
+        if args.len() < 7 {
+            return 2
+        }
+        let ffmpeg = args.get_cloned(1) ?? ""
+        let media = args.get_cloned(2) ?? ""
+        let stderr_text = std.sys.Fs.read_text(args.get_cloned(3) ?? "")?
+        let .Some(track_sel) = parse_i64(args.get_cloned(4) ?? "") else { return 2 }
+        let format_arg = args.get_cloned(5) ?? ""
+        let format = if format_arg == "-" { "" } else { format_arg }
+        let out_arg = args.get_cloned(6) ?? ""
+        let output = if out_arg == "-" { "" } else { out_arg }
+        let probe = re.parse(stderr_text)
+        let r = d2extract.service.extract_with_probe(ffmpeg, media, probe.clone(), track_sel, format, output, true)
+        print_extract(r, probe)
+        return 0
+    }
+    if mode == "benchparse" {
+        if args.len() < 3 {
+            return 2
+        }
+        let text = std.sys.Fs.read_text(args.get_cloned(1) ?? "")?
+        let .Some(reps) = parse_i64(args.get_cloned(2) ?? "") else { return 2 }
+        let durations: Vec<u64> = []
+        let track_count: u64 = 0
+        let rep: i64 = 0
+        while rep < reps {
+            let t0 = std.perf.now_ns()
+            let probe = re.parse(text)
+            durations.push(std.perf.now_ns() - t0)
+            track_count = probe.tracks.len()
+            rep += 1
+        }
+        durations.sort()
+        let median = durations.get_cloned(durations.len() / 2) ?? 0
+        out("median_ns=${median} tracks=${track_count}\n")
+        return 0
+    }
+    out("unknown mode\n")
+    2
+}
