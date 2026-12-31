@@ -1533,6 +1533,14 @@ def _run_split(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int
                 "(use HH:MM:SS.mmm or plain seconds)",
                 file=sys.stderr,
             )
+            if not args.no_history:
+                record_safely(
+                    "split",
+                    args.db,
+                    file_path=source,
+                    success=0,
+                    error_type="invalid_split_time",
+                )
             return 2
     part1_path = part2_path = None
     if args.output_dir is not None:

@@ -37,6 +37,19 @@ VTT_A = (
     "2\n00:00:03.000 --> 00:00:04.000\nSecond line here.\n"
 )
 VTT_B = "WEBVTT\n\n1\n00:00:00.500 --> 00:00:01.500\nBee one.\n"
+UNORDERED = (
+    "1\n00:00:03,000 --> 00:00:04,000\nLate cue.\n\n"
+    "2\n00:00:01,000 --> 00:00:02,000\nEarly cue.\n"
+)
+WITH_REVERSED = (
+    "1\n00:00:01,000 --> 00:00:02,000\nGood one.\n\n"
+    "2\n00:00:03,000 --> 00:00:02,500\nReversed cue.\n\n"
+    "3\n00:00:04,000 --> 00:00:05,000\nGood two.\n"
+)
+SAME_START = (
+    "1\n00:00:01,000 --> 00:00:02,000\nSame start one.\n\n"
+    "2\n00:00:01,000 --> 00:00:03,000\nSame start two.\n"
+)
 
 
 def _write(tmp_path, name, content):
@@ -155,6 +168,63 @@ def test_merge_treats_an_empty_file_as_a_no_op_contributor(tmp_path):
     assert _tuples(Path(result.output_path), "srt")[2] == (4500, 5500, "Bee one.")
 
 
+# Service: ordering precondition and dropped cues
+
+
+def test_merge_rejects_cues_out_of_order(tmp_path):
+    bad = _write(tmp_path, "bad.srt", UNORDERED)
+    good = _write(tmp_path, "b.srt", SAMPLE_B)
+    with pytest.raises(MergeSplitError) as excinfo:
+        MergeSplitService().merge([str(good), str(bad)])
+    assert excinfo.value.error_type == "cues_out_of_order"
+
+
+def test_split_by_time_rejects_cues_out_of_order(tmp_path):
+    bad = _write(tmp_path, "bad.srt", UNORDERED)
+    with pytest.raises(MergeSplitError) as excinfo:
+        MergeSplitService().split(str(bad), at_ms=2500)
+    assert excinfo.value.error_type == "cues_out_of_order"
+
+
+def test_split_by_count_rejects_cues_out_of_order(tmp_path):
+    bad = _write(tmp_path, "bad.srt", UNORDERED)
+    with pytest.raises(MergeSplitError) as excinfo:
+        MergeSplitService().split(str(bad), cue_count=1)
+    assert excinfo.value.error_type == "cues_out_of_order"
+
+
+def test_merge_accepts_cues_sharing_a_start(tmp_path):
+    first = _write(tmp_path, "a.srt", SAME_START)
+    second = _write(tmp_path, "b.srt", SAMPLE_B)
+    result = MergeSplitService().merge([str(first), str(second)])
+    assert result.cue_count == 4
+
+
+def test_merge_reports_the_cues_the_parser_dropped(tmp_path):
+    first = _write(tmp_path, "a.srt", WITH_REVERSED)
+    second = _write(tmp_path, "c.srt", SAMPLE_C)
+    result = MergeSplitService().merge([str(first), str(second)])
+    assert result.cue_count == 3
+    assert result.parse_issue_count == 1
+    assert result.parse_issue_kinds == ["reversed_timing"]
+
+
+def test_split_reports_the_cues_the_parser_dropped(tmp_path):
+    source = _write(tmp_path, "movie.srt", WITH_REVERSED)
+    result = MergeSplitService().split(str(source), cue_count=1)
+    assert (result.part1_cues, result.part2_cues) == (1, 1)
+    assert result.parse_issue_count == 1
+    assert result.parse_issue_kinds == ["reversed_timing"]
+
+
+def test_clean_inputs_report_no_parse_issues(tmp_path):
+    first = _write(tmp_path, "a.srt", SAMPLE_A)
+    second = _write(tmp_path, "b.srt", SAMPLE_B)
+    result = MergeSplitService().merge([str(first), str(second)])
+    assert result.parse_issue_count == 0
+    assert result.parse_issue_kinds == []
+
+
 # Service: split by cue count
 
 
@@ -263,6 +333,16 @@ def test_split_never_overwrites_the_input(tmp_path):
     assert excinfo.value.error_type == "invalid_output"
 
 
+def test_split_rejects_identical_part_paths(tmp_path):
+    source = _write(tmp_path, "movie.srt", SAMPLE_A)
+    same = str(tmp_path / "only.srt")
+    with pytest.raises(MergeSplitError) as excinfo:
+        MergeSplitService().split(
+            str(source), cue_count=1, part1_path=same, part2_path=same
+        )
+    assert excinfo.value.error_type == "invalid_output"
+
+
 def test_parse_split_time_accepts_clocks_and_plain_seconds():
     assert parse_split_time("00:01:30.500") == 90500
     assert parse_split_time("01:30,500") == 90500
@@ -272,6 +352,13 @@ def test_parse_split_time_accepts_clocks_and_plain_seconds():
     for bad in ("", "abc", "-5", "0.0001", "1:99:00"):
         with pytest.raises(ValueError):
             parse_split_time(bad)
+
+
+def test_parse_split_time_rejects_non_plain_second_forms():
+    for bad in ("1/2", "1e3", "1_0", "+90", "1e-3", ".5", "90."):
+        with pytest.raises(ValueError):
+            parse_split_time(bad)
+    assert parse_split_time("0.001") == 1
 
 
 # CLI
@@ -388,6 +475,37 @@ def test_cli_split_records_history(tmp_path, capsys):
     assert rows[0]["number_of_cues"] == 2
 
 
+def test_cli_merge_stats_json_reports_dropped_cues(tmp_path, capsys):
+    import application.cli as cli
+
+    first = _write(tmp_path, "a.srt", WITH_REVERSED)
+    second = _write(tmp_path, "c.srt", SAMPLE_C)
+    rc = cli.main(["merge", str(first), str(second), "--no-history", "--stats-json"])
+    assert rc == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    payload = json.loads(lines[1])
+    assert payload["cue_count"] == 3
+    assert payload["parse_issue_count"] == 1
+    assert payload["parse_issue_kinds"] == ["reversed_timing"]
+
+
+def test_cli_split_with_a_bad_time_records_the_failure(tmp_path, capsys):
+    import application.cli as cli
+
+    source = _write(tmp_path, "movie.srt", SAMPLE_A)
+    db_path = tmp_path / "history.db"
+    rc = cli.main(["split", str(source), "--at", "whenever", "--db", str(db_path)])
+    assert rc == 2
+    assert "invalid split time" in capsys.readouterr().err
+    from application.services.history_store import HistoryStore
+
+    with HistoryStore(db_path) as store:
+        rows = store.recent_runs(limit=5, operation="split")
+    assert len(rows) == 1
+    assert rows[0]["success"] == 0
+    assert rows[0]["error_type"] == "invalid_split_time"
+
+
 # GUI (Convert page card)
 
 
@@ -476,6 +594,19 @@ def test_gui_split_with_an_invalid_count_warns_and_starts_no_worker(
     assert len(gui_boxes["warning"]) == 1
     assert gui_boxes["warning"][0][0] == t("mergesplit.invalid_title")
     assert getattr(window, "_io_worker", None) is None
+
+
+def test_gui_merge_notes_the_cues_the_parser_dropped(window, qapp, gui_boxes, tmp_path):
+    from application.services.i18n_service import t
+
+    first = _write(tmp_path, "a.srt", WITH_REVERSED)
+    second = _write(tmp_path, "c.srt", SAMPLE_C)
+    window._on_file_selected(str(first), "")
+    window._set_mergesplit_second(str(second))
+    window._run_mergesplit()
+    assert _pump_until(qapp, lambda: len(gui_boxes["information"]) == 1)
+    text = gui_boxes["information"][0][1]
+    assert t("mergesplit.dropped_note", count=1, kinds="reversed_timing") in text
 
 
 def test_gui_merge_without_a_second_file_warns(window, gui_boxes, tmp_path):

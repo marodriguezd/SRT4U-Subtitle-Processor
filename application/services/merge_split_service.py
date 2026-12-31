@@ -10,15 +10,23 @@ the original file exactly.
 All times are integer milliseconds: no float ever enters a timestamp.
 Only SRT and WebVTT are served; ASS/TXT input is a typed refusal, never
 a silent conversion.
+
+Precondition: an input's cues must be ordered by start time. Both
+operations read "last cue" and "straddling" by position, so an
+unordered file is a typed refusal (``cues_out_of_order``), never
+silently sorted. Blocks the parser drops (a cue whose end precedes its
+start, for example) are counted on the result, never lost silently.
 """
 
 import os
+import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import List, Optional, Tuple
 
 from .subtitle_service import (
+    ParseIssue,
     SubtitleFileTooLargeError,
     SubtitleItem,
     SubtitleService,
@@ -29,6 +37,9 @@ from .subtitle_service import (
 
 #: Formats this piece serves; anything else is a typed refusal.
 SUPPORTED_FORMATS = ("srt", "vtt")
+
+#: Plain seconds for a split point: digits, optional fraction of 1-3.
+_PLAIN_SECONDS = re.compile(r"^\d+(?:\.\d{1,3})?$")
 
 
 class MergeSplitError(Exception):
@@ -51,6 +62,8 @@ def parse_split_time(text: str) -> int:
         raise ValueError("empty split time")
     if ":" in candidate:
         return parse_timestamp_to_ms(candidate)
+    if not _PLAIN_SECONDS.match(candidate):
+        raise ValueError(f"invalid split time: {text!r}")
     try:
         seconds = Fraction(candidate)
     except (ValueError, ZeroDivisionError) as exc:
@@ -71,6 +84,8 @@ class MergeResult:
     output_path: str
     output_format: str
     cue_count: int
+    parse_issue_count: int = 0
+    parse_issue_kinds: List[str] = field(default_factory=list)
     duration_ms: int = 0
 
     def to_dict(self) -> dict:
@@ -79,6 +94,8 @@ class MergeResult:
             "output_path": self.output_path,
             "output_format": self.output_format,
             "cue_count": self.cue_count,
+            "parse_issue_count": self.parse_issue_count,
+            "parse_issue_kinds": self.parse_issue_kinds,
             "duration_ms": self.duration_ms,
         }
 
@@ -94,6 +111,8 @@ class SplitResult:
     part1_cues: int
     part2_cues: int
     cut_offset_ms: int
+    parse_issue_count: int = 0
+    parse_issue_kinds: List[str] = field(default_factory=list)
     duration_ms: int = 0
 
     def to_dict(self) -> dict:
@@ -105,6 +124,8 @@ class SplitResult:
             "part1_cues": self.part1_cues,
             "part2_cues": self.part2_cues,
             "cut_offset_ms": self.cut_offset_ms,
+            "parse_issue_count": self.parse_issue_count,
+            "parse_issue_kinds": self.parse_issue_kinds,
             "duration_ms": self.duration_ms,
         }
 
@@ -137,7 +158,7 @@ class MergeSplitService:
                 "too_few_inputs", "merging needs at least two input files"
             )
         loaded = [self._load(path) for path in input_paths]
-        formats = {fmt for _items, fmt in loaded}
+        formats = {fmt for _items, fmt, _issues in loaded}
         if len(formats) > 1:
             raise MergeSplitError(
                 "mixed_formats",
@@ -151,17 +172,20 @@ class MergeSplitService:
         self._reject_overwrite(destination, input_paths)
         merged: List[SubtitleItem] = []
         offset_ms = 0
-        for items, _fmt in loaded:
+        for items, _fmt, _issues in loaded:
             merged.extend(_shifted(item, offset_ms) for item in items)
             if items:
                 offset_ms += items[-1].end_ms
         content = self._subtitles.format_output(merged, output_format)
         self._subtitles.write_output_file(destination, content)
+        all_issues = [issue for _i, _f, issues in loaded for issue in issues]
         return MergeResult(
             input_paths=list(input_paths),
             output_path=destination,
             output_format=output_format,
             cue_count=len(merged),
+            parse_issue_count=len(all_issues),
+            parse_issue_kinds=sorted({issue.kind for issue in all_issues}),
             duration_ms=int((time.perf_counter() - started) * 1000),
         )
 
@@ -189,7 +213,7 @@ class MergeSplitService:
             raise MergeSplitError(
                 "invalid_split_point", "the split time cannot be negative"
             )
-        items, output_format = self._load(input_path)
+        items, output_format, issues = self._load(input_path)
         index = self._split_index(items, at_ms, cue_count)
         first = items[:index]
         cut_offset_ms = first[-1].end_ms if first else 0
@@ -197,7 +221,7 @@ class MergeSplitService:
         base, _ext = os.path.splitext(input_path)
         destination1 = part1_path or f"{base}_part1.{output_format}"
         destination2 = part2_path or f"{base}_part2.{output_format}"
-        self._reject_overwrite(destination1, [input_path])
+        self._reject_overwrite(destination1, [input_path, destination2])
         self._reject_overwrite(destination2, [input_path])
         self._subtitles.write_output_file(
             destination1, self._subtitles.format_output(first, output_format)
@@ -213,6 +237,8 @@ class MergeSplitService:
             part1_cues=len(first),
             part2_cues=len(second),
             cut_offset_ms=cut_offset_ms,
+            parse_issue_count=len(issues),
+            parse_issue_kinds=sorted({issue.kind for issue in issues}),
             duration_ms=int((time.perf_counter() - started) * 1000),
         )
 
@@ -238,7 +264,7 @@ class MergeSplitService:
             index += 1
         return index
 
-    def _load(self, path: str) -> Tuple[List[SubtitleItem], str]:
+    def _load(self, path: str) -> Tuple[List[SubtitleItem], str, List[ParseIssue]]:
         """Read and parse one input, with every refusal typed."""
         if not path or not os.path.isfile(path):
             raise MergeSplitError(
@@ -261,12 +287,22 @@ class MergeSplitService:
                 f"{os.path.basename(path)} is {detected}",
             )
         items = self._subtitles.parse_subtitles(content, detected)
-        if not items and content.strip() and self._subtitles.last_parse_issues:
+        issues = list(self._subtitles.last_parse_issues)
+        if not items and content.strip() and issues:
             raise MergeSplitError(
                 "no_cues_found",
                 f"no subtitle cues could be read from {os.path.basename(path)}",
             )
-        return items, detected
+        previous_start: Optional[int] = None
+        for item in items:
+            if previous_start is not None and item.start_ms < previous_start:
+                raise MergeSplitError(
+                    "cues_out_of_order",
+                    f"the cues of {os.path.basename(path)} are not ordered "
+                    "by start time",
+                )
+            previous_start = item.start_ms
+        return items, detected, issues
 
     @staticmethod
     def _default_merge_output(first_input: str, output_format: str) -> str:

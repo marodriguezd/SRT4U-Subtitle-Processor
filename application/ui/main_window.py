@@ -4590,7 +4590,8 @@ class MainWindow(QMainWindow):
             ThemedMessageBox.information(
                 self,
                 t("mergesplit.success_title"),
-                t("mergesplit.merged_desc", path=result.output_path),
+                t("mergesplit.merged_desc", path=result.output_path)
+                + self._mergesplit_dropped_suffix(result),
             )
             return
         split_result = cast(SplitResult, result)
@@ -4609,7 +4610,20 @@ class MainWindow(QMainWindow):
                 "mergesplit.split_desc",
                 part1=split_result.part1_path,
                 part2=split_result.part2_path,
-            ),
+            )
+            + self._mergesplit_dropped_suffix(split_result),
+        )
+
+    @staticmethod
+    def _mergesplit_dropped_suffix(
+        result: Union[MergeResult, SplitResult],
+    ) -> str:
+        if not result.parse_issue_count:
+            return ""
+        return "\n" + t(
+            "mergesplit.dropped_note",
+            count=result.parse_issue_count,
+            kinds=", ".join(result.parse_issue_kinds),
         )
 
     def _on_mergesplit_failed(self, exc: Exception) -> None:
@@ -4629,6 +4643,8 @@ class MainWindow(QMainWindow):
                 return t("mergesplit.unsupported_desc")
             if exc.error_type == "no_cues_found":
                 return t("mergesplit.no_cues_desc")
+            if exc.error_type == "cues_out_of_order":
+                return t("mergesplit.out_of_order_desc")
             if exc.error_type == "invalid_split_count":
                 return t("mergesplit.invalid_desc")
         return t("mergesplit.error_desc")
