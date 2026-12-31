@@ -11,6 +11,7 @@ import random
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from fractions import Fraction
 from pathlib import Path
 
@@ -53,6 +54,21 @@ def retime_binary() -> Path:
     if not BINARY.is_file():
         pytest.skip("retiming binary not built")
     return BINARY
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _oracle_stays_python() -> Iterator[None]:
+    """Pin the oracle to pure Python for the whole battery.
+
+    The service delegates to the tools binary whenever one is
+    present, which would make the cues and file sections compare
+    the binary against itself; a nonexistent override keeps the
+    oracle honest, and the oracle helpers assert the flag stayed
+    down on every call.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SRT4U_TOOLS", "/nonexistent/srt4u-tools")
+        yield
 
 
 def _run_port(binary: Path, *args: str, stdin: str = "") -> str:
@@ -190,6 +206,7 @@ def _oracle_cues(items: list[tuple[int, int]], shift: int, scale: str | None) ->
         out = service.retime_subtitles(objs, shift_ms=shift, scale=factor)
     except ValueError:
         return "ERROR\n"
+    assert service.last_tools_used is False
     return "".join(f"{it.start_ms} {it.end_ms}\n" for it in out)
 
 
@@ -302,10 +319,12 @@ def _oracle_file(content: str, shift: int, scale: str | None, tmp: Path) -> byte
     src = tmp / "in.srt"
     src.write_text(content, encoding="utf-8")
     factor = None if scale is None else Fraction(scale)
-    result = SubtitleService().process_subtitles(
+    service = SubtitleService()
+    result = service.process_subtitles(
         str(src), do_clean=False, shift_ms=shift, scale_factor=factor
     )
     assert result.success
+    assert service.last_tools_used is False
     return result.output_content.encode("utf-8")
 
 
