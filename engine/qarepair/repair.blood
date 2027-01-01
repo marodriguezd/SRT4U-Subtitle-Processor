@@ -3,7 +3,8 @@ namespace d5repair.repair
 // Port of the QA repair logic in
 // application/services/qa_repair_service.py: the fixes whose answer
 // is fully determined by the QA rules themselves (an empty cue goes,
-// an impossible interval is corrected to the nearest legal value,
+// an impossible interval is corrected by convention (its end takes
+// the rules' minimum duration),
 // the earlier cue yields at an overlap, indices are renumbered by
 // position). Anything else is reported, never guessed.
 //
@@ -290,7 +291,8 @@ priv fn try_fix_interval(move w: Work, position: u64, min_duration: i64) -> Work
     if !is_invalid_interval(start, end) {
         return w
     }
-    // Correct only the broken coordinate, to the nearest legal value.
+    // Correct only the broken coordinate; the end takes the rules'
+    // minimum duration by convention, so re-analysis passes it.
     let new_start = if start < 0 { 0 } else { start }
     let floor = if min_duration < 1 { 1 } else { min_duration }
     let new_end = if end > new_start { end } else { new_start + floor }

@@ -231,7 +231,8 @@ def _try_fix_interval(
     item = work[position]
     if not _is_invalid_interval(item):
         return None, None
-    # Correct only the broken coordinate, to the nearest value the rules allow.
+    # Correct only the broken coordinate: a negative start is forced to 0;
+    # the end is a chosen convention, start + the rules' minimum duration.
     new_start = max(0, item.start_ms)
     new_end = item.end_ms
     if new_end <= new_start:

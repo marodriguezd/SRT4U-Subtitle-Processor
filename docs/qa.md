@@ -104,13 +104,13 @@ python -m application.cli qa subtitles.srt --csv --output findings.csv
 
 Desde el informe de QA se pueden aplicar los arreglos cuya solución correcta es única; todo lo demás se reporta sin tocar, con su motivo. La reparación nunca modifica el archivo original: escribe `<nombre>_repaired.<formato>` junto a él, con los escritores del propio producto, y vuelve a analizar el archivo reparado, de modo que el informe posterior muestra lo que queda y por qué queda.
 
-Arreglos seguros, y por qué son únicos:
+Arreglos seguros, y su fundamento:
 
-| Hallazgo | Arreglo | Por qué es el único |
+| Hallazgo | Arreglo | Fundamento |
 |---|---|---|
 | `invalid_index`, `duplicate_index`, huecos de numeración | Renumerar `1..N` por posición | El índice es metadato posicional: su valor correcto lo determina la posición. |
 | `empty_subtitle` | Eliminar el cue | Sin texto visible no hay contenido que preservar; cualquier alternativa inventaría texto. |
-| `invalid_timecode` (cue) | Corregir solo la coordenada rota: inicio a `0` si es negativo; si el fin no supera al inicio, fin = inicio + duración mínima de las reglas | Restaura el valor válido más cercano que las propias reglas definen. Si el arreglo solaparía un cue vecino, no se aplica (`would_overlap_previous` / `would_overlap_next`). |
+| `invalid_timecode` (cue) | Corregir solo la coordenada rota: inicio a `0` si es negativo; si el fin no supera al inicio, fin = inicio + duración mínima de las reglas | El inicio negativo sí tiene valor forzado: `0`. El fin no se deduce: es una convención elegida dentro de la categoría de duraciones imposibles — se adopta la duración mínima de las reglas y no el fin legal más cercano (inicio + 1), porque la reparación se re-analiza al terminar y un fin en inicio + 1 quedaría marcado al instante por duración insuficiente: la reparación no convergería. Con la duración mínima, el cue reparado pasa el QA y desaparece del informe. Si el arreglo solaparía un cue vecino, no se aplica (`would_overlap_previous` / `would_overlap_next`). |
 | `overlap` | El cue que empieza antes cede: su fin pasa a ser el inicio del siguiente | El instante pertenece al cue que empieza en él. Dos cues que empiezan a la vez no tienen dueño único y no se tocan (`simultaneous_start`). |
 
 Sin arreglo único (se reportan con motivo): `non_monotonic_order` (reordenar es una decisión editorial), `duration_too_short` / `duration_too_long` / `cps_exceeded` (umbrales de estilo sobre tiempos válidos del autor), `too_many_lines` / `line_too_long` (la maquetación es editorial), `empty_line` (la línea vacía se detecta sobre el texto visible y, con marcado, la línea cruda a borrar no está identificada unívocamente), `duplicate_subtitle` (la repetición puede ser intencionada), `malformed_formatting_tag` / `formatting_tag_mismatch` (el marcado pretendido no se puede derivar), `invalid_format` de estructura fuente y `empty_file`. Los bloques que el propio parser descarta al leer (tiempos invertidos, cues sin texto) no entran al modelo: el resultado de archivo los lista como bloques descartados con el motivo del parser, y el archivo reparado no los contiene; el original los conserva.

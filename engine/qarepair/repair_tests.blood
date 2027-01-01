@@ -68,7 +68,7 @@ test "empty cues are removed and the rest renumbered" {
     assert kinds(outcome) == "remove_cue,renumber"
 }
 
-test "impossible intervals are corrected to the nearest legal value" {
+test "impossible intervals are corrected by the minimum-duration convention" {
     let cues: Vec<d5repair.repair.Cue> = [cue(1, 1000, 1000, "Stuck.")]
     let outcome = d5repair.repair.plan_all(cues, 1000, false, [])
     assert times(outcome) == "1:1000-2000"
