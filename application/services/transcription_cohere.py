@@ -762,7 +762,7 @@ class CohereProvider(TranscriptionProvider):
         timeout_s: float,
     ) -> Tuple[int, str]:
         """Run a child to completion; cancellation and timeout stay typed."""
-        proc = subprocess.Popen(
+        process = subprocess.Popen(
             argv,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -774,22 +774,22 @@ class CohereProvider(TranscriptionProvider):
         deadline = time.monotonic() + timeout_s
         while True:
             try:
-                _out, err = proc.communicate(timeout=0.25)
-                return proc.returncode, err or ""
+                _out, err = process.communicate(timeout=0.25)
+                return process.returncode, err or ""
             except subprocess.TimeoutExpired:
                 if cancel_event is not None and cancel_event.is_set():
-                    proc.terminate()
+                    process.terminate()
                     try:
-                        proc.communicate(timeout=5)
+                        process.communicate(timeout=5)
                     except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.communicate()
+                        process.kill()
+                        process.communicate()
                     raise TranscriptionCancelledError(
                         "transcription cancelled"
                     ) from None
                 if time.monotonic() > deadline:
-                    proc.kill()
-                    proc.communicate()
+                    process.kill()
+                    process.communicate()
                     raise TranscriptionUnknownError(
                         "CrispASR did not finish in time"
                     ) from None
