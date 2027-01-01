@@ -221,8 +221,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     benchmark.add_argument(
         "--providers",
-        default="google",
-        help="comma-separated provider names (e.g. google,deepl,ollama)",
+        default="marian",
+        help="comma-separated provider names (e.g. marian,google,deepl,ollama)",
     )
     benchmark.add_argument(
         "--source", dest="source_language", default="en", help="source language code"
