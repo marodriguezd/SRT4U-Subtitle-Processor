@@ -135,7 +135,12 @@ def main():
         print("stub failure", file=sys.stderr)
         return 3
     if not os.environ.get("STUB_NO_BACKEND"):
-        backend = os.environ.get("STUB_BACKEND", "CPU")
+        sequence = os.environ.get("STUB_BACKEND_SEQUENCE")
+        if sequence:
+            options = [item.strip() for item in sequence.split(",") if item.strip()]
+            backend = options[min(count, len(options) - 1)]
+        else:
+            backend = os.environ.get("STUB_BACKEND", "CPU")
         print(
             "crispasr 0.8.61 (git 1c8cfaab, Release) [backends: cpu,cuda]",
             file=sys.stderr,
@@ -403,6 +408,73 @@ def test_stub_run_declared_cpu_under_cuda_request_is_visible(
 
 
 @requires_ffmpeg
+def test_stub_run_chunk_divergence_headlines_the_work_backend(
+    stub_env, tmp_path, monkeypatch
+):
+    # Probe declares CUDA0, the only chunk declares CPU: the headline must
+    # name the backend the work ran on, never the probe's.
+    monkeypatch.setenv("STUB_BACKEND_SEQUENCE", "CUDA0,CPU")
+    media = _write_wav(tmp_path / "clip.wav", 3)
+    events = []
+    result = CohereProvider().transcribe(
+        media,
+        _config(device="cuda"),
+        progress_callback=lambda step, payload: events.append((step, payload)),
+    )
+    assert result.metadata["backend"] == "cpu"
+    assert result.metadata["backend_probe"] == "cuda"
+    assert result.metadata["backend_mismatch"] is True
+    assert result.metadata["backend_declarations"] == ["cpu", "cuda"]
+    assert result.metrics is not None and result.metrics.device == "cpu"
+    diverged = [payload for step, payload in events if step == "backend_diverged"]
+    assert len(diverged) == 1
+    assert diverged[0]["backend"] == "cpu"
+    assert diverged[0]["probe_backend"] == "cuda"
+
+
+@requires_ffmpeg
+def test_stub_run_split_chunk_backends_headline_mixed(stub_env, tmp_path, monkeypatch):
+    # Two chunks split across backends: no single headline is honest.
+    monkeypatch.setenv("STUB_BACKEND_SEQUENCE", "CUDA0,CPU,CUDA0")
+    media = _write_wav(tmp_path / "long.wav", 70)
+    result = CohereProvider().transcribe(media, _config(device="cuda"))
+    assert result.metadata["backend"] == "mixed"
+    assert result.metadata["backend_probe"] == "cuda"
+    assert result.metadata["backend_mismatch"] is True
+    assert result.metadata["backend_declarations"] == ["cpu", "cuda"]
+    assert result.metrics is not None and result.metrics.device == "mixed"
+
+
+@requires_ffmpeg
+def test_cli_transcribe_reports_chunk_backend_divergence(
+    stub_env, tmp_path, capsys, monkeypatch
+):
+    from application import cli
+
+    monkeypatch.setenv("STUB_BACKEND_SEQUENCE", "CUDA0,CPU")
+    media = _write_wav(tmp_path / "clip.wav", 3)
+    out = str(tmp_path / "out.srt")
+    code = cli.main(
+        [
+            "transcribe",
+            media,
+            "--provider",
+            "cohere",
+            "--device",
+            "cuda",
+            "-o",
+            out,
+            "--no-history",
+        ]
+    )
+    assert code == 0
+    err = capsys.readouterr().err
+    assert "backend: cuda" in err
+    assert "backend diverged: chunks running on cpu" in err
+    assert "probe declared cuda" in err
+
+
+@requires_ffmpeg
 def test_stub_run_without_declaration_fails(stub_env, tmp_path, monkeypatch):
     monkeypatch.setenv("STUB_NO_BACKEND", "1")
     media = _write_wav(tmp_path / "clip.wav", 3)
@@ -553,6 +625,29 @@ def test_model_acquisition_verifies_hash_and_caches(mirror, tmp_path, monkeypatc
     assert mirror.hits["/model.gguf"] == 1
 
 
+def test_model_cache_revalidates_checksum_not_just_size(mirror, tmp_path, monkeypatch):
+    blob = b"gguf-stub-bytes"
+    mirror.files["/model.gguf"] = blob
+    monkeypatch.setenv("SRT4U_COHERE_DIR", str(tmp_path / "home"))
+    monkeypatch.delenv("SRT4U_COHERE_MODEL", raising=False)
+    monkeypatch.setattr(cohere, "MODEL_URL", f"{mirror.base}/model.gguf")
+    monkeypatch.setattr(cohere, "MODEL_SHA256", hashlib.sha256(blob).hexdigest())
+    monkeypatch.setattr(cohere, "MODEL_SIZE_BYTES", len(blob))
+    monkeypatch.setattr(cohere, "MODEL_FILENAME", "model.gguf")
+    models_dir = tmp_path / "home" / "models"
+    models_dir.mkdir(parents=True)
+    cached = models_dir / "model.gguf"
+    cached.write_bytes(b"x" * len(blob))
+    provider = CohereProvider()
+    # Right size, wrong bytes: the cache is not accepted, it re-downloads.
+    path = provider._ensure_model(None)
+    assert path.read_bytes() == blob
+    assert mirror.hits["/model.gguf"] == 1
+    # A verified cache is accepted without another download.
+    assert provider._ensure_model(None) == path
+    assert mirror.hits["/model.gguf"] == 1
+
+
 def test_cuda_libs_extraction_keeps_only_the_shared_objects(
     mirror, tmp_path, monkeypatch
 ):
@@ -602,6 +697,30 @@ def test_api_transcribe_cohere_validation(api_client, tmp_path):
             data={"provider": "bogus", "model": MODEL_ID},
         )
     assert response.status_code == 422
+
+
+def test_api_transcribe_cohere_exposes_backend_divergence(
+    api_client, stub_env, tmp_path, monkeypatch
+):
+    from _waits import _wait_job
+
+    # Probe declares CUDA0, the chunk declares CPU: the job result must
+    # carry the divergence, not just the metrics of the probe.
+    monkeypatch.setenv("STUB_BACKEND_SEQUENCE", "CUDA0,CPU")
+    media = _write_wav(tmp_path / "clip.wav", 1)
+    with open(media, "rb") as handle:
+        response = api_client.post(
+            "/api/v1/transcribe",
+            files={"file": ("clip.wav", handle, "audio/wav")},
+            data={"provider": "cohere", "model": MODEL_ID},
+        )
+    assert response.status_code == 202
+    job = _wait_job(api_client, response.json()["job_id"])
+    assert job["status"] == "completed", job
+    result = job["result"]
+    assert result["metrics"]["device"] == "cpu"
+    assert result["backend_mismatch"] is True
+    assert result["backend_declarations"] == ["cpu", "cuda"]
 
 
 def test_api_transcribe_cohere_announces_model(api_client, stub_env, tmp_path):

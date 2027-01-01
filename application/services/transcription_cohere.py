@@ -716,7 +716,13 @@ class CohereProvider(TranscriptionProvider):
             return path
         path = cohere_dir(self.config_service) / "models" / MODEL_FILENAME
         if path.is_file() and path.stat().st_size == MODEL_SIZE_BYTES:
-            return path
+            # Size alone does not prove the cached bytes are the pinned
+            # model, so acceptance re-hashes (once per run, ~1 s).
+            if _sha256_of(path) == MODEL_SHA256:
+                return path
+            logger.warning(
+                "The cached Cohere model failed its checksum; downloading it again"
+            )
         logger.info(
             "Downloading the Cohere Transcribe model (%.0f MB) on first use",
             MODEL_SIZE_BYTES / 1_000_000,
@@ -1028,6 +1034,7 @@ class CohereProvider(TranscriptionProvider):
 
             results: Dict[int, Tuple[List[_Word], str]] = {}
             declarations = {declared}
+            signalled: set[str] = set()
             detected_language: Optional[str] = None
             with ThreadPoolExecutor(max_workers=width) as pool:
                 futures = {
@@ -1039,6 +1046,27 @@ class CohereProvider(TranscriptionProvider):
                     index, words, chunk_backend, detected = future.result()
                     results[index] = (words, chunk_backend)
                     declarations.add(chunk_backend)
+                    if chunk_backend != declared and chunk_backend not in signalled:
+                        # A chunk fell off the probe's backend: say so now,
+                        # not only in the finished result's metadata.
+                        signalled.add(chunk_backend)
+                        logger.warning(
+                            "CrispASR chunk %d declared backend %s, "
+                            "the startup probe declared %s",
+                            index,
+                            chunk_backend,
+                            declared,
+                        )
+                        if progress_callback is not None:
+                            progress_callback(
+                                "backend_diverged",
+                                {
+                                    "backend": chunk_backend,
+                                    "probe_backend": declared,
+                                    "expected": expected,
+                                    "backend_diverged": True,
+                                },
+                            )
                     if detected_language is None:
                         detected_language = detected
                     completed += 1
@@ -1059,8 +1087,13 @@ class CohereProvider(TranscriptionProvider):
         final_language = language or detected_language or "en"
         processing_ms = int((time.perf_counter() - started) * 1000)
         all_declarations = sorted(declarations)
-        if len(all_declarations) > 1:
+        # The headline backend is the one the work ran on, never the probe's
+        # when the chunks diverged from it ("mixed" when they split).
+        work_backends = {results[index][1] for index in range(len(bounds))}
+        headline = declared
+        if work_backends and work_backends != {declared}:
             mismatch = True
+            headline = next(iter(work_backends)) if len(work_backends) == 1 else "mixed"
         metrics = TranscriptionMetrics.build(
             provider=self.name,
             model=config.model,
@@ -1068,7 +1101,7 @@ class CohereProvider(TranscriptionProvider):
             segments=segments,
             media_duration_ms=duration_ms,
             processing_duration_ms=processing_ms,
-            device=declared,
+            device=headline,
         )
         return TranscriptionResult(
             segments=segments,
@@ -1080,8 +1113,9 @@ class CohereProvider(TranscriptionProvider):
             success=True,
             metrics=metrics,
             metadata={
-                "device": declared,
-                "backend": declared,
+                "device": headline,
+                "backend": headline,
+                "backend_probe": declared,
                 "backend_expected": expected,
                 "backend_mismatch": mismatch,
                 "backend_declarations": all_declarations,

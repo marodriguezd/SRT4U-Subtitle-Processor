@@ -42,7 +42,9 @@ modelo Cohere Transcribe 2.0 Nano (GGUF q8_0, Apache-2.0). Nada se empaqueta:
 el runtime y el modelo se descargan en el primer uso, fijados por versión y
 SHA-256 por plataforma (en Linux x86_64 con CUDA, también las ruedas CUDA 13
 de PyPI que traen `libcudart`/`libcublas`, porque la tarball de CrispASR no
-las incluye). Todo queda en la carpeta `cohere` del directorio de
+las incluye). El modelo en caché solo se acepta si su SHA-256 coincide con
+el fijado; el tamaño por sí solo no basta. Todo queda en la carpeta
+`cohere` del directorio de
 configuración (variables `SRT4U_COHERE_DIR`, `SRT4U_COHERE_BIN` y
 `SRT4U_COHERE_MODEL` para reubicar o sustituir piezas).
 
@@ -52,7 +54,13 @@ silencioso: al primer uso, una sonda de arranque (1 s de silencio) obliga al
 runtime a declarar su backend en su propio log; esa declaración — no la
 esperada — es la que viaja en `TranscriptionResult.metadata`
 (`backend`, `backend_expected`, `backend_mismatch`) y en
-`TranscriptionMetrics.device`, visible en CLI, API y GUI. Las cifras
+`TranscriptionMetrics.device`, visible en CLI, API y GUI. Si un fragmento
+declara un backend distinto del de la sonda, la divergencia se anuncia como
+evento de progreso en el momento en que ocurre y el titular pasa a ser el
+backend en el que corrió el trabajo (`mixed` si los fragmentos se
+reparten); la declaración de la sonda queda en `backend_probe`, y el
+resultado de la API expone además `backend_mismatch` y
+`backend_declarations`. Las cifras
 definitivas de la escalera se fijan con la medición P0 en el portátil de
 referencia; hasta entonces la regla de ancho es la medida en el estudio de
 ASR de escritorio (ancho 3 con pico de 3,4 GB en una tarjeta de 4 GB).

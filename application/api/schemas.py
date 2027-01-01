@@ -288,6 +288,8 @@ class TranscriptionResultModel(BaseModel):
     language: str = "auto"
     processed_items_count: int = 0
     metrics: Optional[TranscriptionMetricsModel] = None
+    backend_mismatch: Optional[bool] = None
+    backend_declarations: Optional[List[str]] = None
 
 
 class PipelineStageModel(BaseModel):

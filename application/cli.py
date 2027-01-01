@@ -1380,6 +1380,13 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                 note += f" (expected {payload.get('expected')})"
             print(note, file=sys.stderr)
             return
+        if step == "backend_diverged":
+            print(
+                f"... backend diverged: chunks running on {payload.get('backend')} "
+                f"(probe declared {payload.get('probe_backend')})",
+                file=sys.stderr,
+            )
+            return
         if "segments" in payload:
             ratio = payload.get("ratio")
             suffix = f" ({ratio * 100:.0f}%)" if isinstance(ratio, float) else ""
@@ -1787,7 +1794,13 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         if isinstance(payload, dict) and payload.get("state") == "started":
             print(f"... etapa: {stage}", file=sys.stderr)
         elif stage == "transcription" and isinstance(payload, dict):
-            if payload.get("backend"):
+            if payload.get("backend_diverged"):
+                print(
+                    f"... transcription backend diverged: {payload.get('backend')} "
+                    f"(probe declared {payload.get('probe_backend')})",
+                    file=sys.stderr,
+                )
+            elif payload.get("backend"):
                 print(
                     f"... transcription backend: {payload['backend']}",
                     file=sys.stderr,

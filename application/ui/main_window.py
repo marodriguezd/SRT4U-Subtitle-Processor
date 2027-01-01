@@ -2605,6 +2605,19 @@ class MainWindow(QMainWindow):
         modal = getattr(self, "transcribe_modal", None)
         if modal is None or not modal.isVisible():
             return
+        if step_name == "backend_diverged" and isinstance(payload, dict):
+            modal.update_step(
+                0,
+                done=False,
+                text_override=t(
+                    "transcribe.backend_diverged",
+                    "Warning: recognition switched to {backend} "
+                    "(probe declared {probe_backend})",
+                    backend=str(payload.get("backend", "")),
+                    probe_backend=str(payload.get("probe_backend", "")),
+                ),
+            )
+            return
         if step_name == "backend" and isinstance(payload, dict):
             modal.update_step(
                 0,
@@ -3232,6 +3245,11 @@ class MainWindow(QMainWindow):
                     text = f"{stage_name} ({int(intra * 100)}%)"
                 elif isinstance(payload.get("segments"), int):
                     text = f"{stage_name} ({payload['segments']} cues)"
+                elif payload.get("backend_diverged"):
+                    text = (
+                        f"{stage_name} ({payload['backend']}, "
+                        f"probe: {payload['probe_backend']})"
+                    )
                 elif payload.get("backend"):
                     text = f"{stage_name} ({payload['backend']})"
         overall = min(1.0, (position + intra) / total)

@@ -127,6 +127,8 @@ async def transcribe(
                     if result.metrics is not None
                     else None
                 ),
+                backend_mismatch=result.metadata.get("backend_mismatch"),
+                backend_declarations=result.metadata.get("backend_declarations"),
             )
             return payload.model_dump(mode="json")
         except TranscriptionError as exc:
