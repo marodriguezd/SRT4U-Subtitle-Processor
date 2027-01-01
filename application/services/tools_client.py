@@ -406,7 +406,7 @@ def run_extract_track(
         ffmpeg_path,
         media_path,
         str(stream_index) if stream_index is not None else "-1",
-        output_format or "-",
+        output_format if output_format is not None else "-",
         output_path or "-",
     ]
     stdout = _run_tools_bytes(args, b"", timeout=EXTRACT_TIMEOUT_SECONDS)

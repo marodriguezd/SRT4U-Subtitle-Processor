@@ -30,6 +30,16 @@ test "negative container start and offset formatting" {
     assert d2extract.probe.render_start("5.000000") == "5.0"
 }
 
+test "parse truncates titles at python splitlines boundaries" {
+    let re = d2extract.probe.ProbeRe.new()?
+    let text = "Input #0, matroska,webm, from 'x.mkv':\n  Duration: 00:00:04.02, start: 0.000000, bitrate: 106 kb/s\n  Stream #0:1(spa): Subtitle: subrip (srt) (default)\n    Metadata:\n      title           : Foo"
+    text.push_scalar(0x0B)
+    text.push("Bar\n")
+    let probe = re.parse(text)
+    assert probe.tracks.len() == 1
+    assert probe.tracks[0].title == "Foo"
+}
+
 test "image and unsupported classification" {
     let re = d2extract.probe.ProbeRe.new()?
     let probe = re.parse("Input #0, matroska,webm, from 'bluray.mkv':\n  Duration: 00:01:00.00, start: 0.000000, bitrate: 8000 kb/s\n  Stream #0:2(eng): Subtitle: hdmv_pgs_subtitle (pgssub), 1920x1080 (default)\n  Stream #0:3(jpn): Subtitle: arib_caption\n")

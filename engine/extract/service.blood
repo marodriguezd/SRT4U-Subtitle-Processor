@@ -224,19 +224,17 @@ pub fn no_text_message(probe: d2extract.probe.Probe) -> str {
 }
 
 /// (format, encoder, lossless, error kind, error message) for one
-/// track and request. An empty request means the native format.
-pub fn resolve_output(track: d2extract.probe.Track, requested: str) -> (str, str, bool, str, str) {
+/// track and request. No request means native; an empty one is invalid.
+pub fn resolve_output(track: d2extract.probe.Track, requested: Option<str>) -> (str, str, bool, str, str) {
     let .Some((native_ext, native_encoder)) = d2extract.probe.text_format(track.codec) else { return ("", "", false, "invalid_format", "") }
-    if requested.is_empty() {
-        return (native_ext, native_encoder, d2extract.probe.is_copyable(track.codec), "", "")
-    }
-    let lowered = ascii_lower(requested)
+    let .Some(wanted) = requested else { return (native_ext, native_encoder, d2extract.probe.is_copyable(track.codec), "", "") }
+    let lowered = ascii_lower(wanted)
     // Python str.lstrip("."): every leading dot goes.
     let fmt = lowered.clone()
     while fmt.starts_with(".") {
         fmt = fmt[1..fmt.len()].clone()
     }
-    let .Some((ext, encoder)) = d2extract.probe.output_format(fmt) else { return ("", "", false, "invalid_format", "unsupported output format: ${requested} (use ass, srt, vtt or native)") }
+    let .Some((ext, encoder)) = d2extract.probe.output_format(fmt) else { return ("", "", false, "invalid_format", "unsupported output format: ${wanted} (use ass, srt, vtt or native)") }
     let lossless = d2extract.probe.is_copyable(track.codec) && ext == native_ext && encoder == native_encoder
     (ext, encoder, lossless, "", "")
 }
@@ -259,7 +257,7 @@ priv fn default_output(media_path: str, chosen_pos: u64, probe: d2extract.probe.
 }
 
 /// Full extraction: probe, then extract_with_probe.
-pub fn extract(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str, track_sel: i64, requested_format: str, output_path: str, stub_run: bool) -> ExtractOutcome needs { std.sys.Fs, std.sys.Process } {
+pub fn extract(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str, track_sel: i64, requested_format: Option<str>, output_path: str, stub_run: bool) -> ExtractOutcome needs { std.sys.Fs, std.sys.Process } {
     let probed = probe_tracks(re, ffmpeg, media_path)
     if !probed.ok {
         return extract_error(probed.error_kind.clone(), probed.message.clone())
@@ -271,7 +269,7 @@ pub fn extract(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str, track_
 /// With stub_run the ffmpeg run is skipped after the argv is built
 /// (the harness compares argv against the Python service's
 /// stubbed-subprocess captures).
-pub fn extract_with_probe(ffmpeg: str, media_path: str, probe: d2extract.probe.Probe, track_sel: i64, requested_format: str, output_path: str, stub_run: bool) -> ExtractOutcome needs { std.sys.Fs, std.sys.Process } {
+pub fn extract_with_probe(ffmpeg: str, media_path: str, probe: d2extract.probe.Probe, track_sel: i64, requested_format: Option<str>, output_path: str, stub_run: bool) -> ExtractOutcome needs { std.sys.Fs, std.sys.Process } {
     if probe.tracks.is_empty() {
         return extract_error("no_subtitle_tracks", "the file contains no embedded subtitle tracks")
     }

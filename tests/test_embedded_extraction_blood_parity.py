@@ -214,6 +214,14 @@ PARSE_FIXTURES = {
     "garbage": "not ffmpeg output at all\njust lines\n",
     "crlf": MKV_STDERR.replace("\n", "\r\n"),
     "utf8_title": UTF8_TITLE_STDERR,
+    # Python splitlines() also breaks at these eight characters; a
+    # title carrying one is truncated there by the oracle.
+    **{
+        f"splitlines_title_{ord(ch):04x}": MKV_STDERR.replace(
+            "title           : Spanish (Main)", f"title           : Foo{ch}Bar"
+        )
+        for ch in "\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
+    },
 }
 
 
@@ -348,6 +356,7 @@ ARGV_CASES = {
     "subrip explicit srt": (MKV_STDERR, 2, "srt"),
     "subrip dot format": (MKV_STDERR, 2, ".srt"),
     "bad format": (MKV_STDERR, 2, "docx"),
+    "empty format": (MKV_STDERR, 2, ""),
     "txt format": (MKV_STDERR, 2, "txt"),
     "image only": (PGS_STDERR, -1, None),
     "unsupported only": (UNKNOWN_STDERR, -1, None),
@@ -363,6 +372,23 @@ def test_argv_parity(tools_binary: Path, tmp_path: Path, name: str) -> None:
         tools_binary, tmp_path, stderr_text, track_sel, output_format
     )
     assert got == oracle
+
+
+def test_priming_offset_seven_decimal_start_deviation(
+    tools_binary: Path, tmp_path: Path
+) -> None:
+    # Accepted deviation: at seven decimals the port rounds the decimal
+    # text half-up and the oracle the binary double; real FFmpeg prints six.
+    stderr_text = NEGATIVE_START_STDERR.replace("-0.023000", "-3.1415925")
+    got, oracle = argv_case(tools_binary, tmp_path, stderr_text, -1, None)
+    got_lines = got.splitlines()
+    oracle_lines = oracle.splitlines()
+    offset = got_lines.index("ARGV -output_ts_offset")
+    assert oracle_lines[offset] == "ARGV -output_ts_offset"
+    assert got_lines[offset + 1] == "ARGV -3.141593"
+    assert oracle_lines[offset + 1] == "ARGV -3.141592"
+    assert got_lines[: offset + 1] == oracle_lines[: offset + 1]
+    assert got_lines[offset + 2 :] == oracle_lines[offset + 2 :]
 
 
 SRT_ES = (
@@ -929,6 +955,31 @@ def test_service_delegation_keeps_the_overwrite_refusal(
     assert excinfo.value.error_type == "invalid_output"
     assert service.last_tools_used is False
     assert media.read_bytes() == containers["multi"].read_bytes()
+
+
+def test_service_empty_format_is_invalid_with_and_without_tools(
+    tools_binary: Path,
+    tmp_path: Path,
+    containers: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An empty format is a request the oracle refuses; delegation
+    # must refuse it identically instead of reading it as native.
+    assert FFMPEG_SYS is not None
+    monkeypatch.setenv("SRT4U_TOOLS", str(tools_binary))
+    media = tmp_path / "clip.mkv"
+    shutil.copy(containers["multi"], media)
+    delegated = EmbeddedSubtitleService(ffmpeg_path=FFMPEG_SYS)
+    with pytest.raises(EmbeddedSubtitleError) as delegated_exc:
+        delegated.extract(str(media), output_format="")
+    assert delegated.last_tools_used is False
+    oracle = EmbeddedSubtitleService(ffmpeg_path=FFMPEG_SYS)
+    with pytest.MonkeyPatch.context() as pin:
+        pin.setenv("SRT4U_TOOLS", "/nonexistent/srt4u-tools")
+        with pytest.raises(EmbeddedSubtitleError) as oracle_exc:
+            oracle.extract(str(media), output_format="")
+    assert delegated_exc.value.error_type == oracle_exc.value.error_type
+    assert str(delegated_exc.value) == str(oracle_exc.value)
 
 
 def _write_fake_tools(tmp_path: Path, body: str) -> Path:

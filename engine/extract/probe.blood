@@ -207,9 +207,34 @@ pub fn ProbeRe.new() -> ProbeRe fails { regex.Refused } {
     }
 }
 
+/// Python str.splitlines(): cut at \n, \r, \v, \f, the \x1c-\x1e
+/// separators, \x85, \u2028 and \u2029; \r\n is a single break.
 priv fn split_lines(content: str) -> Vec<str> {
-    let normalized = content.replace("\r\n", "\n").replace("\r", "\n")
-    normalized.lines()
+    let lines: Vec<str> = []
+    let current: str = ""
+    let after_cr = false
+    for c in content.chars() {
+        if after_cr {
+            after_cr = false
+            if c == '\n' {
+                continue
+            }
+        }
+        if c == '\r' {
+            lines.push(current.clone())
+            current = ""
+            after_cr = true
+        } else if c == '\n' || c == 0x0B || c == 0x0C || c == 0x1C || c == 0x1D || c == 0x1E || c == 0x85 || c == 0x2028 || c == 0x2029 {
+            lines.push(current.clone())
+            current = ""
+        } else {
+            current.push_scalar(c)
+        }
+    }
+    if !current.is_empty() {
+        lines.push(current)
+    }
+    lines
 }
 
 priv fn ascii_lower(s: str) -> str {

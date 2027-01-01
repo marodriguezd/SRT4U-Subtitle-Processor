@@ -79,6 +79,15 @@ priv fn dash_to_empty(s: str) -> str {
     s.clone()
 }
 
+/// "-" on the wire is no format request; anything else, even the
+/// empty string, is a literal request the resolver judges.
+priv fn wire_format(s: str) -> Option<str> {
+    if s == "-" {
+        return .None
+    }
+    .Some(s.clone())
+}
+
 /// The mode dispatch, shared by the standalone main above and by
 /// the tools binary's "extract" subcommand: args are the mode words
 /// that follow the program (or subcommand) name.
@@ -116,7 +125,7 @@ pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.S
         let ffmpeg = args.get_cloned(1) ?? ""
         let media = args.get_cloned(2) ?? ""
         let .Some(track_sel) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
-        let format = dash_to_empty(args.get_cloned(4) ?? "")
+        let format = wire_format(args.get_cloned(4) ?? "")
         let output = dash_to_empty(args.get_cloned(5) ?? "")
         let probed = d2extract.service.probe_tracks(re, ffmpeg, media)
         if !probed.ok {
@@ -135,7 +144,7 @@ pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.S
         let media = args.get_cloned(2) ?? ""
         let stderr_text = std.sys.Fs.read_text(args.get_cloned(3) ?? "")?
         let .Some(track_sel) = parse_i64(args.get_cloned(4) ?? "") else { return 2 }
-        let format = dash_to_empty(args.get_cloned(5) ?? "")
+        let format = wire_format(args.get_cloned(5) ?? "")
         let output = dash_to_empty(args.get_cloned(6) ?? "")
         let probe = re.parse(stderr_text)
         let r = d2extract.service.extract_with_probe(ffmpeg, media, probe.clone(), track_sel, format, output, true)
