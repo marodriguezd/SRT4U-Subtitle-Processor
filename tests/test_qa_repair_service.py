@@ -521,3 +521,176 @@ def test_repair_file_one_absent_finding_still_raises(tmp_path):
     with pytest.raises(QARepairError) as excinfo:
         service.repair_file(str(source), only_finding=("bogus", 1))
     assert excinfo.value.error_type == "unknown_rule"
+
+
+MIXED_ZERO_SRT = """1
+00:00:01,000 --> 00:00:03,000
+One.
+Two.
+Three.
+
+2
+00:00:04,000 --> 00:00:05,000
+
+3
+not a timecode
+Absorbed by the cue above.
+
+4
+00:00:09,000 --> 00:00:08,000
+Backwards.
+
+5
+00:00:10,000 --> 00:00:10,000
+Zero length.
+"""
+
+DROPPED_THEN_ZERO_VTT = """WEBVTT
+
+00:00:05.000 --> 00:00:04.000
+Backwards.
+
+00:00:03.000 --> 00:00:03.000
+Zero length.
+"""
+
+DROPPED_GUARDED_ZERO_VTT = """WEBVTT
+
+00:00:09.000 --> 00:00:08.000
+Backwards.
+
+00:00:00.000 --> 00:00:05.000
+Wide.
+
+00:00:03.000 --> 00:00:03.000
+Zero length.
+"""
+
+SUPPRESSED_ORDER_SRT = """1
+00:00:05,000 --> 00:00:05,000
+
+2
+00:00:05,000 --> 00:00:05,000
+First.
+
+3
+00:00:05,000 --> 00:00:05,000
+Second.
+"""
+
+
+def _ass_with_dialogues(*dialogues):
+    header = ZERO_DURATION_ASS.split("Dialogue:")[0]
+    return header + "".join(f"Dialogue: {line}\n" for line in dialogues)
+
+
+DROPPED_THEN_ZERO_ASS = _ass_with_dialogues(
+    "0,0:00:05.00,0:00:04.00,Default,,0,0,0,,Backwards.",
+    "0,0:00:03.00,0:00:03.00,Default,,0,0,0,,Zero length.",
+)
+
+EMPTY_THEN_ZERO_ASS = _ass_with_dialogues(
+    "0,0:00:03.00,0:00:03.00,Default,,0,0,0,,",
+    "0,0:00:03.00,0:00:03.00,Default,,0,0,0,,Zero length.",
+)
+
+
+def test_repair_file_srt_garbage_finding_is_not_swallowed_by_a_collision(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(MIXED_ZERO_SRT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    # The zero cue (block 5, cue 3) is repaired; the garbage block's own
+    # finding (block 3) only collides with that action by ordinal.
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 3)
+    ]
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert ("invalid_timecode", 3, "source_block_not_in_cues") in triples
+    assert ("invalid_timecode", 4, "source_block_not_in_cues") in triples
+    assert ("empty_subtitle", 2, "source_block_not_in_cues") in triples
+    before = {(f.rule, f.subtitle_index) for f in result.report_before.findings}
+    assert before <= _accounted_keys(result)
+
+
+def test_repair_file_vtt_twin_after_a_dropped_block_is_covered(tmp_path):
+    source = tmp_path / "movie.vtt"
+    source.write_text(DROPPED_THEN_ZERO_VTT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    # The dropped block shifts the spaces: the twin is block 2 but cue 1.
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 1)
+    ]
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert triples == {("invalid_timecode", 1, "source_block_not_in_cues")}
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(3000, 4000)]
+
+
+def test_repair_file_ass_twin_after_a_dropped_dialogue_is_covered(tmp_path):
+    source = tmp_path / "movie.ass"
+    source.write_text(DROPPED_THEN_ZERO_ASS, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 1)
+    ]
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert triples == {("invalid_timecode", 1, "source_block_not_in_cues")}
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(3000, 4000)]
+
+
+def test_repair_file_vtt_guarded_twin_after_a_drop_keeps_the_guard_reason(tmp_path):
+    source = tmp_path / "movie.vtt"
+    source.write_text(DROPPED_GUARDED_ZERO_VTT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    assert result.actions == []
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert triples == {
+        ("invalid_timecode", 1, "source_block_not_in_cues"),
+        ("invalid_timecode", 2, "would_overlap_previous"),
+        ("invalid_timecode", 3, "would_overlap_previous"),
+    }
+
+
+def test_repair_file_srt_suppression_order_pairs_the_right_twin(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(SUPPRESSED_ORDER_SRT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    # Only block 3's source finding survives SRT suppression; its twin is
+    # cue 2, the one cue whose fix went through (cue 1 was guard-refused).
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 2)
+    ]
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert triples == {("invalid_timecode", 1, "would_overlap_next")}
+    before = {(f.rule, f.subtitle_index) for f in result.report_before.findings}
+    assert before == {
+        ("invalid_timecode", 1),
+        ("invalid_timecode", 2),
+        ("invalid_timecode", 3),
+    }
+
+
+def test_repair_file_ass_empty_dialogue_does_not_steal_the_twin(tmp_path):
+    source = tmp_path / "movie.ass"
+    source.write_text(EMPTY_THEN_ZERO_ASS, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 1)
+    ]
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert triples == {("invalid_timecode", 1, "source_block_not_in_cues")}
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(3000, 4000)]
+
+
+def test_repair_file_one_misaligned_twin_repairs_through_its_cue(tmp_path):
+    source = tmp_path / "movie.vtt"
+    source.write_text(DROPPED_THEN_ZERO_VTT, encoding="utf-8")
+    result = QARepairService().repair_file(
+        str(source), only_finding=("invalid_timecode", 2)
+    )
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 1)
+    ]
+    assert [(i.start_ms, i.end_ms) for i in result.items] == [(3000, 4000)]
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert ("invalid_timecode", 2, "source_block_not_in_cues") not in triples
+    assert ("invalid_timecode", 1, "source_block_not_in_cues") in triples

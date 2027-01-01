@@ -12,7 +12,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
+from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -21,6 +23,11 @@ from . import tools_client
 from .merge_split_service import ensure_local_subtitle_size, read_subtitle_file
 from .subtitle_qa import QAFinding, QAReport, QARules, SubtitleQA
 from .subtitle_service import SubtitleItem, SubtitleService
+from .timestamps import (
+    ass_dialogue_timing_to_ms,
+    srt_timestamp_to_ms,
+    vtt_timestamp_to_ms,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +66,11 @@ _GUARD_FALLBACK_REASONS: Dict[str, str] = {"overlap": "simultaneous_start"}
 SOURCE_LEVEL_REASON = "source_block_not_in_cues"
 
 _INDEX_RULES = frozenset({"invalid_index", "duplicate_index"})
+
+# Parse issues that mean the block at that line never became a cue.
+_DROP_ISSUE_KINDS = frozenset(
+    {"empty_cue", "reversed_timing", "invalid_timestamp", "malformed_dialogue"}
+)
 
 # Every rule name the QA can emit; anything else is a caller error.
 KNOWN_RULES = SAFE_RULES | frozenset(REPORT_ONLY_REASONS)
@@ -174,6 +186,14 @@ class FileRepairResult:
             "dropped_blocks": [dict(block) for block in self.dropped_blocks],
             "duration_ms": self.duration_ms,
         }
+
+
+@dataclass
+class _SourceBlock:
+    """One block the source validator counted, with its parsed fate."""
+
+    interval: Optional[Tuple[int, int]]
+    became_cue: bool
 
 
 def _copy(item: SubtitleItem) -> SubtitleItem:
@@ -447,6 +467,121 @@ def finding_key(finding: QAFinding) -> Tuple[str, str, Optional[int], str]:
     return (finding.severity, finding.rule, finding.subtitle_index, metadata_key)
 
 
+# The block separators are the validator's own, so the enumeration below
+# counts blocks exactly as ``SubtitleQA._validate_timed_blocks`` does.
+_SRT_BLOCK_SEPARATOR = re.compile(r"\r?\n\s*\r?\n(?=\s*\d+\s*(?:\r?\n))")
+_VTT_BLOCK_SEPARATOR = re.compile(r"\r?\n\s*\r?\n")
+
+
+def _timed_source_blocks(
+    content: str, file_format: str, dropped_lines: Set[int]
+) -> Dict[int, _SourceBlock]:
+    """Counted SRT/VTT blocks by validator ordinal, with each block's fate.
+
+    A block became a cue when its timecode line carries a parsed interval
+    and the parser recorded no drop issue at that line; the parse issues
+    are the ground truth, so absorbed or dropped blocks never qualify.
+    """
+    stripped = content.strip()
+    if not stripped:
+        return {}
+    original_lines = content.splitlines()
+    lead = next(
+        (i for i, line in enumerate(original_lines) if line.strip()),
+        0,
+    )
+    line_starts: List[int] = []
+    offset = 0
+    for chunk in stripped.splitlines(keepends=True):
+        line_starts.append(offset)
+        offset += len(chunk)
+
+    def original_line(char_offset: int) -> int:
+        return lead + bisect_right(line_starts, char_offset)
+
+    separator = _SRT_BLOCK_SEPARATOR if file_format == "srt" else _VTT_BLOCK_SEPARATOR
+    pattern = (
+        SubtitleQA._SRT_TIMESTAMP if file_format == "srt" else SubtitleQA._VTT_TIMESTAMP
+    )
+    convert = srt_timestamp_to_ms if file_format == "srt" else vtt_timestamp_to_ms
+    spans: List[Tuple[int, str]] = []
+    start = 0
+    for match in separator.finditer(stripped):
+        spans.append((start, stripped[start : match.start()]))
+        start = match.end()
+    spans.append((start, stripped[start:]))
+
+    blocks: Dict[int, _SourceBlock] = {}
+    ordinal = 0
+    for block_start, block_text in spans:
+        entries: List[Tuple[str, int]] = []
+        position = block_start
+        for raw_line in block_text.splitlines(keepends=True):
+            text = raw_line.strip()
+            if text:
+                entries.append((text, original_line(position)))
+            position += len(raw_line)
+        if not entries:
+            continue
+        texts = [text for text, _ in entries]
+        if file_format == "vtt":
+            first = texts[0].upper()
+            if first == "WEBVTT" or first.startswith(("WEBVTT ", "WEBVTT\t")):
+                # The header may share its block with the first cue.
+                entries = entries[1:]
+                texts = texts[1:]
+                if not entries:
+                    continue
+                first = texts[0].upper()
+            if (
+                first == "NOTE"
+                or first.startswith(("NOTE ", "NOTE\t"))
+                or first == "STYLE"
+                or first.startswith(("STYLE ", "STYLE\t"))
+                or first == "REGION"
+                or first.startswith(("REGION ", "REGION\t"))
+            ):
+                continue
+            if "-->" not in texts[0] and len(texts) > 1 and "-->" in texts[1]:
+                entries = entries[1:]
+                texts = texts[1:]
+        ordinal += 1
+        time_entry = next((entry for entry in entries if "-->" in entry[0]), None)
+        if time_entry is None:
+            blocks[ordinal] = _SourceBlock(None, False)
+            continue
+        interval: Optional[Tuple[int, int]] = None
+        time_match = pattern.fullmatch(time_entry[0])
+        if time_match:
+            start_ms = convert(time_match.group(1))
+            end_ms = convert(time_match.group(2))
+            if start_ms is not None and end_ms is not None:
+                interval = (start_ms, end_ms)
+        became_cue = interval is not None and time_entry[1] not in dropped_lines
+        blocks[ordinal] = _SourceBlock(interval, became_cue)
+    return blocks
+
+
+def _ass_source_blocks(
+    content: str, dropped_lines: Set[int]
+) -> Dict[int, _SourceBlock]:
+    """Counted ASS Dialogue lines by validator ordinal, with each one's fate."""
+    blocks: Dict[int, _SourceBlock] = {}
+    ordinal = 0
+    for line_number, raw_line in enumerate(content.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line.casefold().startswith("dialogue:"):
+            continue
+        ordinal += 1
+        if len(line.split(",", 9)) != 10:
+            blocks[ordinal] = _SourceBlock(None, False)
+            continue
+        interval = ass_dialogue_timing_to_ms(line)
+        became_cue = interval is not None and line_number not in dropped_lines
+        blocks[ordinal] = _SourceBlock(interval, became_cue)
+    return blocks
+
+
 def _assemble_result(
     items_after: List[SubtitleItem],
     actions: List[RepairAction],
@@ -642,6 +777,76 @@ class QARepairService:
                 source.append(finding)
         return source
 
+    def _source_twin_pairs(
+        self,
+        content: str,
+        file_format: str,
+        items: Sequence[SubtitleItem],
+        report_before: QAReport,
+        rules: QARules,
+        dropped_lines: Set[int],
+    ) -> Dict[Tuple[str, str, Optional[int], str], QAFinding]:
+        """Pair each source finding that twins a cue finding with that finding.
+
+        Source findings are indexed by block ordinal and cue findings by
+        cue ordinal, and dropped or absorbed blocks pull the two spaces
+        apart, so an index match proves nothing. A source finding twins
+        a cue finding only when its own block demonstrably became a cue:
+        its timecode parsed to a zero-length interval (the one invalid
+        interval a parser keeps) and no drop issue was recorded at its
+        line. Candidate blocks consume cue findings in file order, so a
+        twin whose own finding the validator suppressed still consumes
+        its cue finding and cannot shift another block's pairing.
+        """
+        if file_format in {"srt", "vtt"}:
+            blocks = _timed_source_blocks(content, file_format, dropped_lines)
+        elif file_format in {"ass", "ssa"}:
+            blocks = _ass_source_blocks(content, dropped_lines)
+        else:
+            return {}
+        source_keys = {
+            finding_key(finding)
+            for finding in self._source_findings(items, report_before, rules)
+            if finding.rule == "invalid_timecode"
+        }
+        if not source_keys:
+            return {}
+        position_by_index = {item.index: p for p, item in enumerate(items)}
+        cue_by_interval: Dict[Tuple[int, int], List[QAFinding]] = {}
+        for finding in SubtitleQA(rules).validate(items).findings:
+            if finding.rule != "invalid_timecode" or not finding.metadata:
+                continue
+            interval = (finding.metadata["start_ms"], finding.metadata["end_ms"])
+            cue_by_interval.setdefault(interval, []).append(finding)
+
+        def cue_position(finding: QAFinding) -> int:
+            if finding.subtitle_index is None:
+                return len(items)
+            return position_by_index.get(finding.subtitle_index, len(items))
+
+        for group in cue_by_interval.values():
+            group.sort(key=cue_position)
+        block_twin: Dict[int, QAFinding] = {}
+        for ordinal in sorted(blocks):
+            block = blocks[ordinal]
+            if block.interval is None or not block.became_cue:
+                continue
+            if block.interval[0] != block.interval[1]:
+                continue
+            candidates = cue_by_interval.get(block.interval)
+            if candidates:
+                block_twin[ordinal] = candidates.pop(0)
+        pairs: Dict[Tuple[str, str, Optional[int], str], QAFinding] = {}
+        for finding in self._source_findings(items, report_before, rules):
+            subtitle_index = finding.subtitle_index
+            if finding.rule != "invalid_timecode" or subtitle_index is None:
+                continue
+            key = finding_key(finding)
+            twin = block_twin.get(subtitle_index)
+            if key in source_keys and twin is not None:
+                pairs[key] = twin
+        return pairs
+
     def _reconcile_source_skips(
         self,
         items: Sequence[SubtitleItem],
@@ -649,30 +854,52 @@ class QARepairService:
         actions: Sequence[RepairAction],
         skipped: List[SkippedFinding],
         rules: QARules,
+        twins: Dict[Tuple[str, str, Optional[int], str], QAFinding],
     ) -> List[SkippedFinding]:
         """Account every source-level finding the cue passes never touched.
 
         Without this, a finding that only source validation can see (an
         empty block, an unparseable timecode, a numbering gap the render
-        normalizes away) vanishes from the result with no trace. A source
-        finding an action repaired is covered by that action instead:
-        VTT and ASS source validation twins the cue finding of a parsed
-        zero-duration cue, and the twin must not be reported as beyond
-        repair once its cue is fixed.
+        normalizes away) vanishes from the result with no trace. Coverage
+        by an action is granted only through a proven twin pairing: a
+        source finding whose block became the very cue an action repaired
+        is covered by that action, and one whose twin's fix a guard
+        refused is accounted with the guard's own reason.
         """
         covered = {(skip.rule, skip.subtitle_index) for skip in skipped}
+        skip_reasons = {
+            (skip.rule, skip.subtitle_index): skip.reason for skip in skipped
+        }
         repaired = {
             (action.rule, action.subtitle_index)
             for action in actions
             if action.subtitle_index is not None
         }
-        renumbered = any(action.kind == "renumber" for action in actions)
         reconciled = list(skipped)
         for finding in self._source_findings(items, report_before, rules):
+            twin = twins.get(finding_key(finding))
+            if twin is not None:
+                twin_marker = (twin.rule, twin.subtitle_index)
+                if twin_marker in repaired:
+                    continue
+                twin_reason = skip_reasons.get(twin_marker)
+                if twin_reason is not None:
+                    if (finding.rule, finding.subtitle_index) == twin_marker:
+                        continue
+                    marker = (finding.rule, finding.subtitle_index)
+                    if marker not in covered:
+                        covered.add(marker)
+                        reconciled.append(
+                            SkippedFinding(
+                                finding.rule,
+                                finding.subtitle_index,
+                                twin_reason,
+                                finding.message,
+                            )
+                        )
+                    continue
             marker = (finding.rule, finding.subtitle_index)
-            if marker in covered or marker in repaired:
-                continue
-            if renumbered and finding.rule in _INDEX_RULES:
+            if marker in covered:
                 continue
             covered.add(marker)
             reason = REPORT_ONLY_REASONS.get(finding.rule, SOURCE_LEVEL_REASON)
@@ -690,12 +917,14 @@ class QARepairService:
         only_finding: Tuple[str, int],
         rules: QARules,
         started: float,
+        twins: Dict[Tuple[str, str, Optional[int], str], QAFinding],
     ) -> QARepairResult:
         """Repair one finding of a file report, source-level ones included.
 
         A finding the report shows but the cue model does not carry is
         answered with its finding and its reason, never with a false
         ``finding_not_found``; anything else defers to ``repair_one``.
+        A source finding with a proven twin is repaired through its cue.
         """
         rule, subtitle_index = only_finding
         item_report = SubtitleQA(rules).validate(items)
@@ -706,6 +935,11 @@ class QARepairService:
         if not in_items:
             for finding in report_before.findings:
                 if finding.rule == rule and finding.subtitle_index == subtitle_index:
+                    twin = twins.get(finding_key(finding))
+                    if twin is not None and twin.subtitle_index is not None:
+                        return self.repair_one(
+                            items, twin.rule, twin.subtitle_index, rules=rules
+                        )
                     result = _assemble_result(
                         [_copy(item) for item in items],
                         [],
@@ -762,15 +996,24 @@ class QARepairService:
         """
         started = time.perf_counter()
         active_rules = rules or QARules()
-        items, fmt = self._load(path)
+        items, fmt, content = self._load(path)
         report_before = self._subtitles.qa_file(path)
+        parse_issues = list(self._subtitles.last_parse_issues)
         dropped_blocks = [
             {"kind": issue.kind, "reason": issue.reason, "line": issue.line}
-            for issue in self._subtitles.last_parse_issues
+            for issue in parse_issues
         ]
+        dropped_lines = {
+            issue.line
+            for issue in parse_issues
+            if issue.kind in _DROP_ISSUE_KINDS and issue.line is not None
+        }
+        twins = self._source_twin_pairs(
+            content, fmt, items, report_before, active_rules, dropped_lines
+        )
         if only_finding is not None:
             result = self._repair_one_in_file(
-                items, report_before, only_finding, active_rules, started
+                items, report_before, only_finding, active_rules, started, twins
             )
         else:
             result = self.repair_items(items, rules=rules, only_rules=only_rules)
@@ -784,7 +1027,7 @@ class QARepairService:
         )
         report_after = self._subtitles.qa_file(destination)
         skipped = self._reconcile_source_skips(
-            items, report_before, result.actions, result.skipped, active_rules
+            items, report_before, result.actions, result.skipped, active_rules, twins
         )
         return FileRepairResult(
             input_path=path,
@@ -799,7 +1042,7 @@ class QARepairService:
             duration_ms=int((time.perf_counter() - started) * 1000),
         )
 
-    def _load(self, path: str) -> Tuple[List[SubtitleItem], str]:
+    def _load(self, path: str) -> Tuple[List[SubtitleItem], str, str]:
         if not os.path.isfile(path):
             raise QARepairError("invalid_file", f"file not found: {path}")
         ensure_local_subtitle_size(path)
@@ -815,7 +1058,7 @@ class QARepairService:
                     "no_cues_found", "no subtitle cues could be read from the file"
                 )
             raise QARepairError("empty_file", "the file holds no subtitle cues")
-        return items, fmt
+        return items, fmt, content
 
     @staticmethod
     def _default_output_path(path: str, fmt: str) -> str:
