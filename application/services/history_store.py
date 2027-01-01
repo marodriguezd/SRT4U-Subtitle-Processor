@@ -418,8 +418,8 @@ class HistoryStore:
             "file_format": file_format,
             "source_language": getattr(result, "language", None)
             or getattr(metrics, "source_language", None),
-            "provider": getattr(result, "provider", None) or "whisper",
-            "requested_provider": getattr(result, "provider", None) or "whisper",
+            "provider": getattr(result, "provider", None) or "cohere",
+            "requested_provider": getattr(result, "provider", None) or "cohere",
             "model": getattr(result, "model", None),
             "number_of_cues": len(segments),
             "media_duration_ms": getattr(result, "duration_ms", None),

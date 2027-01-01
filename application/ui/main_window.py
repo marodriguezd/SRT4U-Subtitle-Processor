@@ -459,7 +459,7 @@ class QARepairWorker(QThread):
 
 
 class TranscribeWorker(QThread):
-    """Whisper transcription off the UI thread with graceful cancellation."""
+    """Transcription off the UI thread with graceful cancellation."""
 
     step_updated = pyqtSignal(str, object)
     completed = pyqtSignal(object)
@@ -472,7 +472,7 @@ class TranscribeWorker(QThread):
         model: str,
         language: str,
         device: str,
-        provider: str = "whisper",
+        provider: str = "cohere",
     ) -> None:
         super().__init__()
         self.service = service
@@ -512,29 +512,6 @@ class TranscribeWorker(QThread):
         except Exception:
             logger.exception("Unexpected failure while transcribing the media")
             self.failed.emit(t("worker.error_transcribe"))
-
-
-class WhisperAvailabilityWorker(QThread):
-    """Whisper availability probe off the UI thread.
-
-    Checking availability imports faster-whisper, which can take about a
-    second; the transcribe page must never pay that on the GUI thread.
-    """
-
-    availability = pyqtSignal(bool)
-
-    def __init__(self, service: TranscriptionService) -> None:
-        super().__init__()
-        self.service = service
-
-    def run(self) -> None:
-        try:
-            self.service.check_available("whisper")
-            available = True
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("Whisper availability check failed (%s)", type(exc).__name__)
-            available = False
-        self.availability.emit(available)
 
 
 class BatchWorker(QThread):
@@ -979,7 +956,6 @@ class MainWindow(QMainWindow):
             "pipeline_worker",
             "batch_worker",
             "burn_worker",
-            "whisper_check_worker",
         ):
             candidate = getattr(self, name, None)
             if _is_running_thread(candidate) and candidate not in found:
@@ -2316,17 +2292,9 @@ class MainWindow(QMainWindow):
             box_layout.addWidget(combo)
             return box
 
-        self.lbl_transcribe_provider = _field("transcribe.provider")
-        self.cb_transcribe_provider = LameComboBox()
-        self.cb_transcribe_provider.addItem(t("transcribe.provider_whisper"), "whisper")
-        self.cb_transcribe_provider.addItem(t("transcribe.provider_cohere"), "cohere")
-        self.cb_transcribe_provider.currentIndexChanged.connect(
-            self._on_transcribe_provider_changed
-        )
-
         self.lbl_transcribe_model = _field("transcribe.model")
         self.cb_transcribe_model = LameComboBox()
-        self._fill_transcribe_models("whisper")
+        self._fill_transcribe_models()
 
         self.lbl_transcribe_lang = _field("transcribe.language")
         self.cb_transcribe_lang = LameComboBox()
@@ -2348,21 +2316,16 @@ class MainWindow(QMainWindow):
         self.cb_transcribe_device.addItem(t("transcribe.device_cuda"), "cuda")
 
         grid.addWidget(
-            _field_group(self.lbl_transcribe_provider, self.cb_transcribe_provider),
-            0,
-            0,
+            _field_group(self.lbl_transcribe_model, self.cb_transcribe_model), 0, 0
         )
         grid.addWidget(
-            _field_group(self.lbl_transcribe_model, self.cb_transcribe_model), 0, 1
+            _field_group(self.lbl_transcribe_lang, self.cb_transcribe_lang), 0, 1
         )
         grid.addWidget(
-            _field_group(self.lbl_transcribe_lang, self.cb_transcribe_lang), 1, 0
+            _field_group(self.lbl_transcribe_format, self.cb_transcribe_format), 1, 0
         )
         grid.addWidget(
-            _field_group(self.lbl_transcribe_format, self.cb_transcribe_format), 1, 1
-        )
-        grid.addWidget(
-            _field_group(self.lbl_transcribe_device, self.cb_transcribe_device), 2, 0
+            _field_group(self.lbl_transcribe_device, self.cb_transcribe_device), 1, 1
         )
         o_layout.addLayout(grid)
         layout.addWidget(opts_card)
@@ -2403,63 +2366,19 @@ class MainWindow(QMainWindow):
         self._refresh_transcribe_availability()
         return page
 
-    def _fill_transcribe_models(self, provider: str) -> None:
+    def _fill_transcribe_models(self) -> None:
         self.cb_transcribe_model.clear()
-        entries: Tuple[Tuple[str, str, str], ...]
-        if provider == "cohere":
-            entries = (
-                ("cohere-transcribe-2-nano", "transcribe.model_cohere", "481 MB"),
-            )
-        else:
-            entries = (
-                ("tiny", "transcribe.model_tiny", "75 MB"),
-                ("base", "transcribe.model_base", "142 MB"),
-                ("small", "transcribe.model_small", "466 MB"),
-                ("medium", "transcribe.model_medium", "1.5 GB"),
-                ("large-v3", "transcribe.model_large", "3.1 GB"),
-                ("turbo", "transcribe.model_turbo", "turbo"),
-            )
+        entries: Tuple[Tuple[str, str, str], ...] = (
+            ("cohere-transcribe-2-nano", "transcribe.model_cohere", "481 MB"),
+        )
         for code, name_key, tag in entries:
             self.cb_transcribe_model.addItem(t(name_key), code)
             self.cb_transcribe_model.setItemData(
                 self.cb_transcribe_model.count() - 1, tag, Qt.ItemDataRole.UserRole + 1
             )
-        if provider != "cohere":
-            self.cb_transcribe_model.setCurrentIndex(2)
-
-    def _transcribe_provider(self) -> str:
-        combo = getattr(self, "cb_transcribe_provider", None)
-        if combo is None:
-            return "whisper"
-        return str(combo.currentData() or "whisper")
-
-    def _apply_transcribe_provider_copy(self) -> None:
-        cohere = self._transcribe_provider() == "cohere"
-        self.lbl_transcribe_sub.setText(
-            t("transcribe.subtitle_cohere" if cohere else "transcribe.subtitle")
-        )
-        self.lbl_transcribe_cta_hint.setText(
-            t("transcribe.cta_hint_cohere" if cohere else "transcribe.cta_hint")
-        )
-        self.lbl_transcribe_kicker.setText(
-            t(
-                "transcribe.kicker_params_cohere"
-                if cohere
-                else "transcribe.kicker_params"
-            ).upper()
-        )
-
-    def _on_transcribe_provider_changed(self) -> None:
-        provider = self.cb_transcribe_provider.currentData() or "whisper"
-        self._fill_transcribe_models(provider)
-        self._apply_transcribe_provider_copy()
-        self._sync_transcribe_combo_tags()
-        self._refresh_transcribe_availability()
 
     def _sync_transcribe_combo_tags(self) -> None:
         model_tag = self.cb_transcribe_model.currentData(Qt.ItemDataRole.UserRole + 1)
-        if model_tag == "turbo":
-            model_tag = f"1.6 GB · {t('transcribe.tag_fast')}"
         self.cb_transcribe_model.set_code_tag(model_tag or "")
         self.cb_transcribe_lang.set_code_tag(
             self.cb_transcribe_lang.currentData() or ""
@@ -2473,55 +2392,33 @@ class MainWindow(QMainWindow):
             "cpu": "CPU",
             "cuda": "CUDA",
         }[device]
-        pill_key = (
-            "transcribe.pill_cohere"
-            if self._transcribe_provider() == "cohere"
-            else "transcribe.pill_local"
+        self.lbl_transcribe_pill.setText(
+            f"{t('transcribe.pill_local')} · {device_name}"
         )
-        self.lbl_transcribe_pill.setText(f"{t(pill_key)} · {device_name}")
 
     def _refresh_transcribe_availability(self) -> None:
-        if self._transcribe_provider() == "cohere":
-            # Cohere availability is a platform check, cheap enough to run
-            # inline; the Whisper probe below pays a library import instead.
-            try:
-                self.transcription_service.check_available("cohere")
-                available = True
-            except Exception:  # noqa: BLE001
-                available = False
-            self._on_transcribe_availability(available)
-            return
-        worker = getattr(self, "whisper_check_worker", None)
-        if worker is not None and worker.isRunning():
-            return
-        worker = WhisperAvailabilityWorker(self.transcription_service)
-        worker.availability.connect(self._on_transcribe_availability)
-        self.whisper_check_worker = worker
-        worker.start()
+        # Cohere availability is a platform check, cheap enough to run inline.
+        try:
+            self.transcription_service.check_available("cohere")
+            available = True
+        except Exception:  # noqa: BLE001
+            available = False
+        self._on_transcribe_availability(available)
 
     def _on_transcribe_availability(self, available: bool) -> None:
         if available:
             # The header pill already says it; the loose line only speaks
-            # when Whisper is missing (critic M2 on 06-3).
+            # when the provider is missing (critic M2 on 06-3).
             self.lbl_transcribe_avail.setText("")
             self.lbl_transcribe_avail.hide()
             self.btn_start_transcribe.setEnabled(True)
         else:
-            if self._transcribe_provider() == "cohere":
-                self.lbl_transcribe_avail.setText(
-                    t(
-                        "transcribe.cohere_avail_missing",
-                        "Cohere is not available on this platform.",
-                    )
+            self.lbl_transcribe_avail.setText(
+                t(
+                    "transcribe.cohere_avail_missing",
+                    "Cohere is not available on this platform.",
                 )
-            else:
-                self.lbl_transcribe_avail.setText(
-                    t(
-                        "transcribe.avail_missing",
-                        "Whisper no instalado: python -m pip install '.[transcription]'. "
-                        "Transcription is 100% local.",
-                    )
-                )
+            )
             self.lbl_transcribe_avail.show()
             self.btn_start_transcribe.setEnabled(False)
 
@@ -2559,7 +2456,7 @@ class MainWindow(QMainWindow):
                 ),
             )
             return
-        provider = self.cb_transcribe_provider.currentData() or "whisper"
+        provider = "cohere"
         try:
             self.transcription_service.check_available(provider)
         except TranscriptionError as exc:
@@ -2570,9 +2467,7 @@ class MainWindow(QMainWindow):
                 str(exc),
             )
             return
-        model = self.cb_transcribe_model.currentData() or (
-            "small" if provider == "whisper" else "cohere-transcribe-2-nano"
-        )
+        model = self.cb_transcribe_model.currentData() or "cohere-transcribe-2-nano"
         language = self.cb_transcribe_lang.currentData() or "auto"
         device = self.cb_transcribe_device.currentData() or "auto"
 
@@ -2886,7 +2781,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_pipeline_model = QLabel(t("pipeline.model"))
         self.cb_pipeline_model = LameComboBox()
-        self._fill_pipeline_models("whisper")
+        self._fill_pipeline_models()
         self.lbl_pipeline_lang = QLabel(t("pipeline.language"))
         self.cb_pipeline_lang = LameComboBox()
         self.cb_pipeline_lang.addItem(t("home.lang_auto"), "auto")
@@ -2914,15 +2809,6 @@ class MainWindow(QMainWindow):
         self.cb_pipeline_format.addItem(t("transcribe.fmt_srt_name"), "srt")
         self.cb_pipeline_format.addItem(t("transcribe.fmt_vtt_name"), "vtt")
         self.cb_pipeline_format.addItem(t("transcribe.fmt_ass_name"), "ass")
-        self.lbl_pipeline_asr_provider = QLabel(t("pipeline.asr_provider"))
-        self.cb_pipeline_asr_provider = LameComboBox()
-        self.cb_pipeline_asr_provider.addItem(
-            t("transcribe.provider_whisper"), "whisper"
-        )
-        self.cb_pipeline_asr_provider.addItem(t("transcribe.provider_cohere"), "cohere")
-        self.cb_pipeline_asr_provider.currentIndexChanged.connect(
-            self._on_pipeline_asr_provider_changed
-        )
         grid_top = QGridLayout()
         grid_top.setHorizontalSpacing(14)
         grid_top.setVerticalSpacing(10)
@@ -2943,11 +2829,6 @@ class MainWindow(QMainWindow):
         )
         grid_bottom.addWidget(
             field_group(self.lbl_pipeline_format, self.cb_pipeline_format), 0, 1
-        )
-        grid_bottom.addWidget(
-            field_group(self.lbl_pipeline_asr_provider, self.cb_pipeline_asr_provider),
-            0,
-            2,
         )
         o_layout.addLayout(grid_bottom)
         for combo in (
@@ -3057,43 +2938,24 @@ class MainWindow(QMainWindow):
         ):
             card.set_dimmed(not toggle.isChecked())
 
-    def _fill_pipeline_models(self, provider: str) -> None:
+    def _fill_pipeline_models(self) -> None:
         self.cb_pipeline_model.clear()
-        if provider == "cohere":
-            model_names = [
-                ("transcribe.model_cohere", "cohere-transcribe-2-nano", "481 MB"),
-            ]
-        else:
-            model_names = [
-                ("transcribe.model_tiny", "tiny", "75 MB"),
-                ("transcribe.model_base", "base", "142 MB"),
-                ("transcribe.model_small", "small", "466 MB"),
-                ("transcribe.model_medium", "medium", "1.5 GB"),
-                ("transcribe.model_large", "large-v3", "3.1 GB"),
-                ("transcribe.model_turbo", "turbo", "turbo"),
-            ]
+        model_names = [
+            ("transcribe.model_cohere", "cohere-transcribe-2-nano", "481 MB"),
+        ]
         for name_key, code, tag in model_names:
             self.cb_pipeline_model.addItem(t(name_key), code)
             self.cb_pipeline_model.setItemData(
                 self.cb_pipeline_model.count() - 1, tag, Qt.ItemDataRole.UserRole + 1
             )
         self.cb_pipeline_model.setCurrentIndex(
-            self.cb_pipeline_model.findData(
-                "cohere-transcribe-2-nano" if provider == "cohere" else "small"
-            )
+            self.cb_pipeline_model.findData("cohere-transcribe-2-nano")
         )
-
-    def _on_pipeline_asr_provider_changed(self) -> None:
-        provider = self.cb_pipeline_asr_provider.currentData() or "whisper"
-        self._fill_pipeline_models(provider)
-        self._sync_pipeline_combo_tags()
 
     def _sync_pipeline_combo_tags(self) -> None:
         """Show the selected model size and format extension as code tags."""
         model = self.cb_pipeline_model
         tag = model.itemData(model.currentIndex(), Qt.ItemDataRole.UserRole + 1)
-        if tag == "turbo":
-            tag = f"1.6 GB · {t('transcribe.tag_fast')}"
         model.set_code_tag(str(tag or ""))
         fmt = self.cb_pipeline_format
         fmt.set_code_tag(f".{fmt.currentData() or 'srt'}")
@@ -3175,11 +3037,9 @@ class MainWindow(QMainWindow):
         try:
             config = PipelineConfig(
                 input_media=self.pipeline_input_path,
-                transcription_provider=str(
-                    self.cb_pipeline_asr_provider.currentData() or "whisper"
-                ),
+                transcription_provider="cohere",
                 transcription_model=str(
-                    self.cb_pipeline_model.currentData() or "small"
+                    self.cb_pipeline_model.currentData() or "cohere-transcribe-2-nano"
                 ),
                 transcription_language=self.cb_pipeline_lang.currentData() or "auto",
                 clean_enabled=self.toggle_pipeline_clean.isChecked(),
@@ -6486,26 +6346,16 @@ class MainWindow(QMainWindow):
             self.lbl_transcribe_title.setText(t("transcribe.title"))
             if not getattr(self, "current_media_path", None):
                 self.lbl_transcribe_file.setText(t("transcribe.no_file"))
-            self.lbl_transcribe_provider.setText(t("transcribe.provider"))
+            self.lbl_transcribe_sub.setText(t("transcribe.subtitle"))
+            self.lbl_transcribe_cta_hint.setText(t("transcribe.cta_hint"))
+            self.lbl_transcribe_kicker.setText(t("transcribe.kicker_params").upper())
             self.lbl_transcribe_model.setText(t("transcribe.model"))
             self.lbl_transcribe_lang.setText(t("transcribe.language"))
             self.lbl_transcribe_format.setText(t("transcribe.format"))
             self.lbl_transcribe_device.setText(t("transcribe.device"))
             self.btn_choose_media.setText(t("transcribe.btn_choose"))
             self.btn_start_transcribe.setText(t("transcribe.btn_start"))
-            self._apply_transcribe_provider_copy()
-            transcribe_model_keys = (
-                ("transcribe.model_cohere",)
-                if self._transcribe_provider() == "cohere"
-                else (
-                    "transcribe.model_tiny",
-                    "transcribe.model_base",
-                    "transcribe.model_small",
-                    "transcribe.model_medium",
-                    "transcribe.model_large",
-                    "transcribe.model_turbo",
-                )
-            )
+            transcribe_model_keys = ("transcribe.model_cohere",)
             for combo, keys in (
                 (
                     self.cb_transcribe_model,
@@ -6542,7 +6392,6 @@ class MainWindow(QMainWindow):
             self.lbl_pipeline_lang.setText(t("pipeline.language"))
             self.lbl_pipeline_target.setText(t("pipeline.target"))
             self.lbl_pipeline_provider.setText(t("pipeline.provider"))
-            self.lbl_pipeline_asr_provider.setText(t("pipeline.asr_provider"))
             self.lbl_pipeline_format.setText(t("pipeline.format"))
             self.lbl_pipeline_kicker_models.setText(t("pipeline.kicker_models").upper())
             self.lbl_pipeline_kicker_stages.setText(t("pipeline.kicker_stages").upper())
@@ -6557,19 +6406,7 @@ class MainWindow(QMainWindow):
             self.card_pipeline_burn.t_lbl.setText(t("pipeline.burn"))
             self.card_pipeline_burn.d_lbl.setText(t("pipeline.burn_desc"))
             self._refresh_pipeline_ribbon()
-            pipeline_model_keys = (
-                ["transcribe.model_cohere"]
-                if (self.cb_pipeline_asr_provider.currentData() or "whisper")
-                == "cohere"
-                else [
-                    "transcribe.model_tiny",
-                    "transcribe.model_base",
-                    "transcribe.model_small",
-                    "transcribe.model_medium",
-                    "transcribe.model_large",
-                    "transcribe.model_turbo",
-                ]
-            )
+            pipeline_model_keys = ["transcribe.model_cohere"]
             for i, key in enumerate(pipeline_model_keys):
                 self.cb_pipeline_model.setItemText(i, t(key))
             for i, key in enumerate(

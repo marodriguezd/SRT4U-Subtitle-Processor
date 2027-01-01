@@ -1,5 +1,4 @@
 from . import transcription_cohere as transcription_cohere  # noqa: F401
-from . import transcription_whisper as transcription_whisper  # noqa: F401
 from .subtitle_analytics import (
     ContentMetrics,
     ProcessingMetrics,
@@ -67,5 +66,4 @@ __all__ = [
     "TranscriptionUnknownError",
     "VIDEO_EXTENSIONS",
     "transcription_cohere",
-    "transcription_whisper",
 ]

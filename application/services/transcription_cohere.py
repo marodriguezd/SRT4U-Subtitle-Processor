@@ -66,7 +66,7 @@ MODEL_URL = (
     f"https://huggingface.co/{MODEL_REPO}/resolve/{MODEL_REVISION}/{MODEL_FILENAME}"
 )
 
-# Same catalogue shape as WHISPER_MODELS: model id -> (size, description).
+# Model catalogue: model id -> (size, description).
 COHERE_MODELS: Dict[str, Tuple[str, str]] = {
     MODEL_ID: ("481 MB", "Cohere Transcribe 2.0 Nano, local CrispASR runtime"),
 }

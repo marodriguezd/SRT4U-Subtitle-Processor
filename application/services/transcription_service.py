@@ -12,6 +12,7 @@ from typing import List, Optional, cast
 from ..logging_setup import get_logger
 from .config_service import ConfigService
 from .subtitle_service import SubtitleItem, SubtitleService
+from .transcription_cohere import MODEL_ID
 from .transcription_models import TranscriptionResult
 from .transcription_providers import (
     ProgressCallback,
@@ -40,7 +41,7 @@ AUDIO_EXTENSIONS = {
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 
 PROVIDER_ENV_VAR = "SRT4U_TRANSCRIPTION_PROVIDER"
-DEFAULT_PROVIDER = "whisper"
+DEFAULT_PROVIDER = "cohere"
 
 
 class TranscriptionService:
@@ -81,12 +82,8 @@ class TranscriptionService:
         name = (provider_name or self.default_provider()).strip() or DEFAULT_PROVIDER
         provider = TranscriptionRegistry.get(name, self.config_service)
         if not provider.is_available():
-            from .transcription_whisper import INSTALL_HINT
-
             raise TranscriptionError(
-                f"provider '{name}' unavailable: {INSTALL_HINT}"
-                if name == "whisper"
-                else f"provider '{name}' is not available on this machine"
+                f"provider '{name}' is not available on this machine"
             )
         return name
 
@@ -146,12 +143,13 @@ class TranscriptionService:
         if self.config_service is not None:
             try:
                 value = str(
-                    self.config_service.get("transcription_model", "small")
+                    self.config_service.get("transcription_model", MODEL_ID)
                 ).strip()
                 if value:
                     return value
             except Exception:  # noqa: BLE001
                 logger.debug(
-                    "Could not read the configured transcription model; using 'small'"
+                    "Could not read the configured transcription model; "
+                    "using the Cohere model"
                 )
-        return "small"
+        return MODEL_ID

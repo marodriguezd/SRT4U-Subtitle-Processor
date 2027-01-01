@@ -307,23 +307,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     transcribe.add_argument(
         "--provider",
-        default="whisper",
-        choices=("whisper", "cohere"),
-        help="transcription provider (default: whisper)",
+        default="cohere",
+        choices=("cohere",),
+        help="transcription provider (default: cohere)",
     )
     transcribe.add_argument(
         "--model",
         default=None,
-        choices=(
-            "tiny",
-            "base",
-            "small",
-            "medium",
-            "large-v3",
-            "turbo",
-            "cohere-transcribe-2-nano",
-        ),
-        help="model for the chosen provider (default: small / the Cohere model)",
+        choices=("cohere-transcribe-2-nano",),
+        help="transcription model (default: the Cohere model)",
     )
     transcribe.add_argument(
         "--language",
@@ -485,23 +477,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     pipeline.add_argument(
         "--transcription-provider",
-        default="whisper",
-        choices=("whisper", "cohere"),
-        help="transcription provider (default: whisper)",
+        default="cohere",
+        choices=("cohere",),
+        help="transcription provider (default: cohere)",
     )
     pipeline.add_argument(
         "--model",
         default=None,
-        choices=(
-            "tiny",
-            "base",
-            "small",
-            "medium",
-            "large-v3",
-            "turbo",
-            "cohere-transcribe-2-nano",
-        ),
-        help="transcription model (default: small / the Cohere model)",
+        choices=("cohere-transcribe-2-nano",),
+        help="transcription model (default: the Cohere model)",
     )
     pipeline.add_argument(
         "--language",
@@ -1338,24 +1322,18 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
     from .services.transcription_cohere import COHERE_MODELS, MODEL_ID
     from .services.transcription_providers import TranscriptionError
     from .services.transcription_service import TranscriptionService
-    from .services.transcription_whisper import WHISPER_MODELS
 
     provider = args.provider
-    model = args.model or ("small" if provider == "whisper" else MODEL_ID)
+    model = args.model or MODEL_ID
     source = Path(args.input).expanduser()
     service = TranscriptionService()
     try:
         service.check_available(provider)
     except TranscriptionError as exc:
         message = f"transcription provider unavailable ({exc.error_type})"
-        if provider == "whisper":
-            from .services.transcription_whisper import INSTALL_HINT
-
-            if INSTALL_HINT in str(exc):
-                message = INSTALL_HINT
         print(f"ERROR: {message}", file=sys.stderr)
         return 2
-    catalogue = WHISPER_MODELS if provider == "whisper" else COHERE_MODELS
+    catalogue = COHERE_MODELS
     size, description = catalogue.get(model, ("?", ""))
     print(
         f"Model {provider}/{model} ({size}, {description}): "
@@ -1758,9 +1736,7 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     if transcribe is None:
         suffix = Path(source).suffix.lower()
         transcribe = suffix not in {".srt", ".vtt", ".ass", ".ssa", ".txt"}
-    transcription_model = args.model or (
-        "small" if args.transcription_provider == "whisper" else MODEL_ID
-    )
+    transcription_model = args.model or MODEL_ID
     try:
         config = PipelineConfig(
             input_media=source,
