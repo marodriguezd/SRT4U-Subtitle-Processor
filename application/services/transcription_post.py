@@ -26,8 +26,8 @@ _CLAUSE_END = re.compile(r"[,;:][\"'”’)\]]*$")
 _DECIMAL = re.compile(r"^(\d+)([.,])(\d{1,2})([.!?…\"'”’)\]]*)$")
 _PERCENT = re.compile(r"^(\d+(?:[.,]\d{1,2})?)(%)([.!?…\"'”’)\]]*)$")
 
-# Languages whose decimal separator is a comma; the point languages are
-# the other measured pair. Anything else keeps the engine's own format.
+# Comma-decimal languages; en/zh take the point as the convention for
+# the measured pair's point languages. Others keep the engine's format.
 _DECIMAL_COMMA = frozenset({"es", "de", "fr", "it"})
 _DECIMAL_POINT = frozenset({"en", "zh"})
 
@@ -80,6 +80,9 @@ def reconcile_units(units: Sequence[PostUnit]) -> List[PostWord]:
     (same normalized text, spans overlapping by more than half the
     shorter span) is dropped; the copy centered inside its own unit's
     span is the one that stays, and ties go to the earlier unit.
+    Both rules assume the units overlapping in a zone are alternative
+    decodings of that same zone: a single later word centered in the
+    zone supersedes every earlier word centered there.
     """
     ordered = sorted(units, key=lambda unit: (unit.start_ms, -unit.end_ms))
     stream: List[PostWord] = []

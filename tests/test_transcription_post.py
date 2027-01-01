@@ -54,6 +54,23 @@ def test_zone_ownership_later_unit_wins() -> None:
     assert _texts(reconcile_units([earlier, later])) == ["Alpha", "Gamma"]
 
 
+def test_zone_ownership_one_later_word_supersedes_all_earlier_in_zone() -> None:
+    earlier = _unit(
+        0,
+        60_000,
+        "en",
+        [
+            _word(100, 900, "Alpha"),
+            _word(56_000, 56_400, "casa"),
+            _word(58_000, 58_400, "perdida"),
+        ],
+    )
+    later = _unit(55_000, 70_000, "en", [_word(57_000, 57_400, "hogar")])
+    # The later unit is an alternative decoding of the zone: its one
+    # centered word supersedes both of the earlier unit's words there.
+    assert _texts(reconcile_units([earlier, later])) == ["Alpha", "hogar"]
+
+
 def test_zone_ownership_empty_later_copy_keeps_earlier_words() -> None:
     earlier = _unit(
         0, 60_000, "en", [_word(100, 900, "Alpha"), _word(59_000, 59_500, "stale")]

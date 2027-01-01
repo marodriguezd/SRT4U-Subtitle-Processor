@@ -103,9 +103,15 @@ tramo. Sobre el material grabado del estudio, esta regla mide densidad
 de error en la costura ×1,00 (EN) / ×1,19 (ES) frente al ×3,6 / ×2,7
 del cosido del estudio, con WER global mejor que el de ese cosido
 (3,75 % frente a 4,82 %; 15,63 % frente a 17,78 %); el balance de
-palabras en la zona queda en el suelo de una sola copia (−2,9 % EN,
-+9,1 % ES: cada copia por separado ya trae ese exceso contra la
-referencia automática), y a nivel de fichero completo en 0,984 / 1,017.
+palabras en la zona queda en el suelo de una sola copia (−3,7 % EN,
++8,5 % ES: el flujo reconciliado deja en la zona 826/866 palabras,
+frente a las 828/866 de la mejor copia por separado — la duplicación
+desaparece y queda la desviación que una sola copia ya trae contra la
+referencia automática; convención de conteo y cifras re-derivables con
+el script `measure_zone_balance.py`, depositado junto al material del
+estudio de formato largo: una palabra cuenta en la zona si su inicio
+cae en el intervalo de solape, con la normalización del banco), y a
+nivel de fichero completo en 0,984 / 1,017.
 Después **formatea los dígitos** por palabra según el idioma de su
 tramo, y solo donde la lectura es inequívoca: el separador decimal de
 un decimal suelto (uno o dos dígitos de fracción) pasa al del idioma
