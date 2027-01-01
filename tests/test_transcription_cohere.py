@@ -132,6 +132,9 @@ def main():
     with open(counter_path, "w") as handle:
         handle.write(str(count + 1))
     if os.environ.get("STUB_FAIL"):
+        hostile_tail = os.environ.get("STUB_FAIL_TAIL")
+        if hostile_tail:
+            print(hostile_tail, file=sys.stderr)
         print("stub failure", file=sys.stderr)
         return 3
     if not os.environ.get("STUB_NO_BACKEND"):
@@ -488,6 +491,29 @@ def test_stub_run_nonzero_exit_fails(stub_env, tmp_path, monkeypatch):
     media = _write_wav(tmp_path / "clip.wav", 3)
     with pytest.raises(TranscriptionUnknownError):
         CohereProvider().transcribe(media, _config())
+
+
+@requires_ffmpeg
+def test_stub_failure_tail_is_bounded_and_never_reaches_safe_detail(
+    stub_env, tmp_path, monkeypatch
+):
+    """A failing run's stderr tail is capped at 300 chars in the local
+    exception and fully hidden from the API's public detail."""
+    from application.api.deps import safe_detail
+
+    hostile = "EARLY-MARKER " + "x" * 500 + " LATE-MARKER"
+    monkeypatch.setenv("STUB_FAIL", "1")
+    monkeypatch.setenv("STUB_FAIL_TAIL", hostile)
+    media = _write_wav(tmp_path / "clip.wav", 3)
+    with pytest.raises(TranscriptionUnknownError) as caught:
+        CohereProvider().transcribe(media, _config())
+    message = str(caught.value)
+    assert "EARLY-MARKER" not in message
+    assert "LATE-MARKER" in message
+    assert len(message) <= len("CrispASR exited with code 3: ") + 300
+    detail = safe_detail(caught.value)
+    assert detail == "transcription error (unknown)"
+    assert "LATE-MARKER" not in detail
 
 
 @requires_ffmpeg

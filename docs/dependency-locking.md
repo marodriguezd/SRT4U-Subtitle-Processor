@@ -54,7 +54,11 @@ installed exactly the locked versions (PyQt6 6.11.0, deep-translator 1.11.4,
 fastapi 0.146.0, uvicorn 0.56.0, python-multipart 0.0.34, httpx 0.29.0,
 pytest 9.2.0, pytest-cov 7.1.0, ruff 0.17.6). The `transcription` extra is
 resolved in the lock but was only verified at resolution level, not installed
-(heavy native wheels: ctranslate2, onnxruntime).
+(heavy native wheels: ctranslate2, onnxruntime). *(Superseded 2027-01-01 by
+P1b: the `transcription` extra no longer exists — the faster-whisper stack
+was removed, Cohere's runtime is a downloaded companion binary rather than
+a Python dependency, and the lock no longer resolves ctranslate2 or
+onnxruntime.)*
 
 ## Build tools: PyInstaller and Pillow
 

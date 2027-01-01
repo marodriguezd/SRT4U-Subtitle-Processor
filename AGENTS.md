@@ -355,6 +355,13 @@ without it, the Python implementation computes the same results
   Enforcement:
   `tests/test_transcription_cohere.py::test_stub_run_declared_cpu_under_cuda_request_is_visible`
   and `tests/test_transcription_cohere.py::test_stub_run_chunk_divergence_headlines_the_work_backend`.
+- A non-zero CrispASR exit raises locally with the last 300 characters of
+  the binary's stderr in the exception message — a chosen, bounded
+  diagnostic on the user's own machine (CLI and app log). The API reduces
+  it through `safe_detail` to the normalized category, and the GUI and
+  history only ever show the error type or the generic message.
+  Enforcement:
+  `tests/test_transcription_cohere.py::test_stub_failure_tail_is_bounded_and_never_reaches_safe_detail`.
 - Upload caps are centralized and distinct: subtitle uploads 5 MB, media
   uploads 500 MB, enforced from `application/api/deps.py` constants and
   their route-level counterparts. Enforcement:

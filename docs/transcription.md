@@ -157,6 +157,12 @@ vídeo, textos del transcript, claves ni secretos.
 ffmpeg_unavailable, unsupported_format, out_of_memory, cancelled, unknown`.
 Mensajes cortos al usuario; detalle solo en log; sin stack traces en
 CLI/API/GUI.
+Cuando CrispASR sale con código ≠ 0, la excepción local incluye los
+últimos 300 caracteres de su stderr como ayuda diagnóstica en la propia
+máquina (CLI y log de la app): es un comportamiento elegido y acotado —
+la API lo reduce con `safe_detail` a la categoría normalizada y la GUI y
+el historial solo muestran el tipo de error o el mensaje genérico, así
+que la cola nunca llega a esas superficies.
 
 ## Privacidad
 
