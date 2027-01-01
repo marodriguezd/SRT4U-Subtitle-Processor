@@ -109,7 +109,7 @@ the steps in build.yml, which run the engine's own test suite and
 via the existing PyInstaller data list. Alongside the engine
 (`srt4u-engine`, the v1 job contract) the same script builds the
 companion tools binary (`srt4u-tools`, one subcommand per migrated
-utility — `retime`, `merge`, `split`, `edit` and `repair` today — with the Python
+utility — `retime`, `extract`, `merge`, `split`, `edit` and `repair` today — with the Python
 implementation kept as reference and fallback under the same
 parity discipline). The Linux
 AppImage job first installs Clang 18 (its ubuntu-22.04 base ships

@@ -10,6 +10,10 @@ A container whose earliest timestamp is negative (audio priming, e.g. an
 AAC track starting at -23 ms) makes some FFmpeg versions shift every
 extracted cue by that amount; the service cancels the shift so cues keep
 their authored timestamps on any FFmpeg version.
+
+Both operations delegate to the companion tools binary when one is
+present (``tools_client``); the Python below is the reference and
+the fallback, with byte-for-byte parity between the two.
 """
 
 import os
@@ -20,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from ..logging_setup import get_logger
+from .tools_client import run_extract_track, run_probe_tracks
 from .transcription_service import VIDEO_EXTENSIONS
 from .video_burner_service import VideoBurnerService
 
@@ -227,6 +232,9 @@ class EmbeddedSubtitleService:
 
     def __init__(self, ffmpeg_path: Optional[str] = None) -> None:
         self._ffmpeg_path = ffmpeg_path
+        # Whether the last probe/extract ran on the tools binary;
+        # the parity battery pins it down on the oracle side.
+        self.last_tools_used: bool = False
 
     def _ffmpeg(self) -> str:
         if self._ffmpeg_path is None:
@@ -240,6 +248,24 @@ class EmbeddedSubtitleService:
     def probe_tracks(self, media_path: str) -> EmbeddedProbe:
         """List the subtitle tracks of a video container."""
         self._validate_input(media_path)
+        self.last_tools_used = False
+        probed = run_probe_tracks(self._ffmpeg(), media_path)
+        if probed is not None:
+            self.last_tools_used = True
+            return EmbeddedProbe(
+                tracks=[
+                    EmbeddedTrack(
+                        stream_index=track.stream_index,
+                        codec=track.codec,
+                        language=track.language,
+                        title=track.title,
+                        is_default=track.is_default,
+                        is_forced=track.is_forced,
+                    )
+                    for track in probed.tracks
+                ],
+                container_start_seconds=probed.container_start_seconds,
+            )
         try:
             res = subprocess.run(
                 [self._ffmpeg(), "-hide_banner", "-i", media_path],
@@ -278,6 +304,35 @@ class EmbeddedSubtitleService:
         """
         started = time.perf_counter()
         probe = self.probe_tracks(media_path)
+        self.last_tools_used = False
+        outcome = run_extract_track(
+            self._ffmpeg(),
+            media_path,
+            track.stream_index if track is not None else None,
+            output_format,
+            output_path,
+        )
+        if outcome is not None:
+            delegated = next(
+                (t for t in probe.tracks if t.stream_index == outcome.stream_index),
+                None,
+            )
+            if (
+                delegated is not None
+                and delegated.codec == outcome.codec
+                and (output_path is None or outcome.output_path == output_path)
+            ):
+                self.last_tools_used = True
+                return ExtractionResult(
+                    input_path=media_path,
+                    output_path=outcome.output_path,
+                    track=delegated,
+                    output_format=outcome.output_format,
+                    lossless=outcome.lossless,
+                    image_tracks=probe.image_tracks,
+                    unsupported_tracks=probe.unsupported_tracks,
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                )
         chosen = track or probe.default_text_track()
         if not probe.tracks:
             raise EmbeddedSubtitleError(

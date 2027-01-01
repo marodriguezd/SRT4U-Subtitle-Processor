@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 RETIME_TIMEOUT_SECONDS = 600
 MERGE_SPLIT_TIMEOUT_SECONDS = 600
 REPAIR_TIMEOUT_SECONDS = 600
+# The port caps its own ffmpeg probe at 15 s; the client cap only
+# guards against a hung binary.
+EXTRACT_PROBE_TIMEOUT_SECONDS = 60
+# Probe (15 s) plus extraction (600 s), as capped inside the port.
+EXTRACT_TIMEOUT_SECONDS = 700
 # Studio edits run on the interactive GUI path, so their cap is far
 # below the batch tools': a hung binary must never freeze the editor.
 EDIT_TIMEOUT_SECONDS = 30
@@ -59,6 +64,37 @@ class SplitOutcome:
     cut_offset_ms: int
     parse_issue_count: int
     parse_issue_kinds: list[str]
+
+
+@dataclass(frozen=True)
+class ToolsTrack:
+    """One embedded track as reported by the tools binary's probe."""
+
+    stream_index: int
+    codec: str
+    language: Optional[str]
+    title: Optional[str]
+    is_default: bool
+    is_forced: bool
+
+
+@dataclass(frozen=True)
+class ToolsProbe:
+    """One finished tools-binary probe of a media container."""
+
+    tracks: list[ToolsTrack]
+    container_start_seconds: float
+
+
+@dataclass(frozen=True)
+class ToolsExtractOutcome:
+    """One finished tools-binary extraction, from its result line."""
+
+    output_path: str
+    output_format: str
+    lossless: bool
+    stream_index: int
+    codec: str
 
 
 def _kinds(text: str) -> list[str]:
@@ -225,6 +261,186 @@ def run_split_file(
         cut_offset_ms=int(match["cut"]),
         parse_issue_count=int(match["issues"]),
         parse_issue_kinds=_kinds(match["kinds"]),
+    )
+
+
+_START_TEXT = re.compile(r"^-?\d+(\.\d+)?$")
+
+_EXTRACT_OK = re.compile(
+    r"^OK out=(?P<out>.+) format=(?P<format>\S+) lossless=(?P<lossless>[01]) "
+    r"track=(?P<track>\d+) codec=(?P<codec>\S+) image=(?P<image>.+) "
+    r"unsupported=(?P<unsupported>.+)$"
+)
+
+
+def _read_wire_line(data: bytes, cursor: int) -> Optional[tuple[bytes, int]]:
+    """One newline-terminated line at ``cursor``; (line, cursor) or None."""
+    newline = data.find(b"\n", cursor)
+    if newline == -1:
+        return None
+    return data[cursor:newline], newline + 1
+
+
+def _read_wire_text(data: bytes, cursor: int) -> Optional[tuple[str, int]]:
+    """One framed text at ``cursor``: a byte-count line, then the bytes."""
+    read = _read_wire_line(data, cursor)
+    if read is None:
+        return None
+    raw, cursor = read
+    try:
+        size = int(raw)
+    except ValueError:
+        return None
+    end = cursor + size
+    if size < 0 or end > len(data):
+        return None
+    try:
+        return data[cursor:end].decode("utf-8"), end
+    except UnicodeDecodeError:
+        return None
+
+
+def _parse_tools_probe(stdout: bytes) -> Optional[ToolsProbe]:
+    """Parse the probe wire format; None when the output is off-shape."""
+    if not stdout.startswith(b"OK\n"):
+        return None
+    cursor = 3
+    read = _read_wire_line(stdout, cursor)
+    if read is None:
+        return None
+    raw, cursor = read
+    if not raw.startswith(b"START "):
+        return None
+    try:
+        start_text = raw[6:].decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    if _START_TEXT.match(start_text) is None:
+        return None
+    read = _read_wire_line(stdout, cursor)
+    if read is None:
+        return None
+    raw, cursor = read
+    try:
+        count = int(raw)
+    except ValueError:
+        return None
+    if count < 0:
+        return None
+    tracks: list[ToolsTrack] = []
+    for _ in range(count):
+        read = _read_wire_line(stdout, cursor)
+        if read is None:
+            return None
+        raw, cursor = read
+        parts = raw.split(b" ")
+        if len(parts) != 5 or parts[0] != b"T":
+            return None
+        if parts[3] not in (b"0", b"1") or parts[4] not in (b"0", b"1"):
+            return None
+        try:
+            stream_index = int(parts[1])
+            codec = parts[2].decode("ascii")
+        except ValueError, UnicodeDecodeError:
+            return None
+        framed = _read_wire_text(stdout, cursor)
+        if framed is None:
+            return None
+        language, cursor = framed
+        framed = _read_wire_text(stdout, cursor)
+        if framed is None:
+            return None
+        title, cursor = framed
+        tracks.append(
+            ToolsTrack(
+                stream_index=stream_index,
+                codec=codec,
+                language=language or None,
+                title=title or None,
+                is_default=parts[3] == b"1",
+                is_forced=parts[4] == b"1",
+            )
+        )
+    if cursor != len(stdout):
+        return None
+    return ToolsProbe(tracks=tracks, container_start_seconds=float(start_text))
+
+
+def run_probe_tracks(ffmpeg_path: str, media_path: str) -> Optional[ToolsProbe]:
+    """Probe a container's tracks with the tools binary; None means Python.
+
+    A typed refusal from the port (an ``ERROR`` line) also lands
+    here as None: the Python service raises the identical error
+    itself, so the refusal surface stays single-sourced.
+    """
+    stdout = _run_tools_bytes(
+        ["extract", "probe", ffmpeg_path, media_path],
+        b"",
+        timeout=EXTRACT_PROBE_TIMEOUT_SECONDS,
+    )
+    if stdout is None:
+        return None
+    if stdout.startswith(b"ERROR"):
+        return None
+    probe = _parse_tools_probe(stdout)
+    if probe is None:
+        logger.warning("tools extract probe output unparsable; falling back to Python")
+    return probe
+
+
+def run_extract_track(
+    ffmpeg_path: str,
+    media_path: str,
+    stream_index: Optional[int],
+    output_format: Optional[str],
+    output_path: Optional[str],
+) -> Optional[ToolsExtractOutcome]:
+    """Extract one embedded track with the tools binary; None means Python.
+
+    The same single-sourced refusal discipline as ``run_probe_tracks``
+    applies to the port's ``ERROR`` result lines.
+    """
+    args = [
+        "extract",
+        "run",
+        ffmpeg_path,
+        media_path,
+        str(stream_index) if stream_index is not None else "-1",
+        output_format or "-",
+        output_path or "-",
+    ]
+    stdout = _run_tools_bytes(args, b"", timeout=EXTRACT_TIMEOUT_SECONDS)
+    if stdout is None:
+        return None
+    try:
+        text = stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        logger.warning("tools extract output unparsable; falling back to Python")
+        return None
+    result_line: Optional[str] = None
+    for line in text.splitlines():
+        if line.startswith("OK ") or line.startswith("ERROR"):
+            result_line = line
+    if result_line is None:
+        logger.warning("tools extract output unparsable; falling back to Python")
+        return None
+    if result_line.startswith("ERROR"):
+        return None
+    match = _EXTRACT_OK.match(result_line)
+    if match is None:
+        logger.warning("tools extract output unparsable; falling back to Python")
+        return None
+    if not Path(match["out"]).is_file():
+        logger.warning(
+            "tools extract reported a missing output; falling back to Python"
+        )
+        return None
+    return ToolsExtractOutcome(
+        output_path=match["out"],
+        output_format=match["format"],
+        lossless=match["lossless"] == "1",
+        stream_index=int(match["track"]),
+        codec=match["codec"],
     )
 
 
