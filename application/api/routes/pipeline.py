@@ -80,7 +80,7 @@ async def pipeline(
     ] = "google",  # noqa: B008
     max_retries: Annotated[int, Form(description="Retry attempts")] = 0,  # noqa: B008
     no_fallback: Annotated[bool, Form(description="Disable fallback")] = False,  # noqa: B008
-    output_format: Annotated[str, Form(description="srt or vtt")] = "srt",  # noqa: B008
+    output_format: Annotated[str, Form(description="srt, vtt or ass")] = "srt",  # noqa: B008
 ) -> JobCreatedResponse:
     suffix = _validate_pipeline_extension(file.filename)
     provider = validate_provider(provider)
@@ -96,7 +96,9 @@ async def pipeline(
             detail=f"unsupported model: {model}",
         )
     if output_format not in EXPORT_FORMATS:
-        raise HTTPException(status_code=422, detail="output_format must be srt or vtt")
+        raise HTTPException(
+            status_code=422, detail="output_format must be srt, vtt or ass"
+        )
     if device not in {"auto", "cpu", "cuda"}:
         raise HTTPException(status_code=422, detail="device must be auto, cpu, or cuda")
     if translate and not (target_language or "").strip():

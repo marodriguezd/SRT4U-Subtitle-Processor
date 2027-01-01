@@ -223,7 +223,7 @@ def test_service_rejects_missing_and_unsupported(media_file):
     assert exc_info.value.error_type == "unsupported_format"
 
 
-def test_service_transcribe_and_render_srt_vtt(fake_registry, media_file):
+def test_service_transcribe_and_render_formats(fake_registry, media_file):
     service = TranscriptionService()
     result = service.transcribe_file(media_file, model="tiny", language="es")
     assert result.success
@@ -235,8 +235,11 @@ def test_service_transcribe_and_render_srt_vtt(fake_registry, media_file):
     vtt = service.render(result, "vtt")
     assert vtt.startswith("WEBVTT")
     assert "00:00:00.000 --> 00:00:01.500" in vtt
+    ass = service.render(result, "ass")
+    assert ass.startswith("[Script Info]")
+    assert "hola mundo" in ass
     with pytest.raises(TranscriptionError):
-        service.render(result, "ass")
+        service.render(result, "docx")
 
 
 def test_service_forwards_progress_and_cancel(fake_registry, media_file):
@@ -459,6 +462,12 @@ def test_api_transcribe_validation(api_client):
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"x", "video/mp4")},
         data={"model": "tiny", "output_format": "ass"},
+    )
+    assert response.status_code == 202
+    response = api_client.post(
+        "/api/v1/transcribe",
+        files={"file": ("clip.mp4", b"x", "video/mp4")},
+        data={"model": "tiny", "output_format": "docx"},
     )
     assert response.status_code == 422
 

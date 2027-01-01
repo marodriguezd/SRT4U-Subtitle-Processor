@@ -2340,6 +2340,7 @@ class MainWindow(QMainWindow):
         self.cb_transcribe_format = LameComboBox()
         self.cb_transcribe_format.addItem(t("transcribe.fmt_srt_name"), "srt")
         self.cb_transcribe_format.addItem(t("transcribe.fmt_vtt_name"), "vtt")
+        self.cb_transcribe_format.addItem(t("transcribe.fmt_ass_name"), "ass")
 
         self.lbl_transcribe_device = _field("transcribe.device")
 
@@ -2561,9 +2562,7 @@ class MainWindow(QMainWindow):
         self._release_modal("transcribe_modal")
         if self.transcribe_cancelled:
             return
-        output_format = (
-            "vtt" if self.cb_transcribe_format.currentIndex() == 1 else "srt"
-        )
+        output_format = str(self.cb_transcribe_format.currentData() or "srt")
         try:
             content = self.transcription_service.render(result, output_format)
         except TranscriptionError as exc:
@@ -2802,6 +2801,7 @@ class MainWindow(QMainWindow):
         self.cb_pipeline_format = LameComboBox()
         self.cb_pipeline_format.addItem(t("transcribe.fmt_srt_name"), "srt")
         self.cb_pipeline_format.addItem(t("transcribe.fmt_vtt_name"), "vtt")
+        self.cb_pipeline_format.addItem(t("transcribe.fmt_ass_name"), "ass")
         grid_top = QGridLayout()
         grid_top.setHorizontalSpacing(14)
         grid_top.setVerticalSpacing(10)
@@ -6342,7 +6342,11 @@ class MainWindow(QMainWindow):
                 ),
                 (
                     self.cb_transcribe_format,
-                    ("transcribe.fmt_srt_name", "transcribe.fmt_vtt_name"),
+                    (
+                        "transcribe.fmt_srt_name",
+                        "transcribe.fmt_vtt_name",
+                        "transcribe.fmt_ass_name",
+                    ),
                 ),
                 (
                     self.cb_transcribe_device,
@@ -6404,6 +6408,7 @@ class MainWindow(QMainWindow):
                 self.cb_pipeline_provider.setItemText(i, t(key))
             self.cb_pipeline_format.setItemText(0, t("transcribe.fmt_srt_name"))
             self.cb_pipeline_format.setItemText(1, t("transcribe.fmt_vtt_name"))
+            self.cb_pipeline_format.setItemText(2, t("transcribe.fmt_ass_name"))
             self._sync_pipeline_combo_tags()
             self.btn_choose_pipeline.setText(t("pipeline.btn_choose"))
             self.btn_choose_video_out.setText(t("pipeline.btn_video_out"))

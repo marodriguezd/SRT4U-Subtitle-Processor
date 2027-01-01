@@ -13,7 +13,7 @@ MEDIA/SUBTÍTULO
 → traducción opcional (TranslationService vía SubtitleService.translate_subtitles)
 → analytics final
 → QA final (findings "después", distinguibles de los previos)
-→ exportación (SubtitleService.format_output, SRT/VTT)
+→ exportación (SubtitleService.format_output, SRT/VTT/ASS)
 → burn-in opcional (FFmpeg, misma receta que VideoBurnerService)
 ```
 

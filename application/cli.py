@@ -303,7 +303,7 @@ def _build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument(
         "-o",
         "--output",
-        help="output subtitle file (.srt/.vtt; default: *_transcribed)",
+        help="output subtitle file (.srt/.vtt/.ass; default: *_transcribed)",
     )
     transcribe.add_argument(
         "--model",
@@ -320,7 +320,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--format",
         dest="target_format",
         default="srt",
-        choices=("srt", "vtt"),
+        choices=("srt", "vtt", "ass"),
         help="subtitle format (default: srt)",
     )
     transcribe.add_argument(
@@ -536,7 +536,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--format",
         dest="target_format",
         default="srt",
-        choices=("srt", "vtt"),
+        choices=("srt", "vtt", "ass"),
         help="output subtitle format (default: srt)",
     )
     pipeline.add_argument(

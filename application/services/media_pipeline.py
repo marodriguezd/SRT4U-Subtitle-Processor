@@ -45,7 +45,7 @@ from .translation_service import TranslationService
 logger = get_logger("pipeline")
 
 SUBTITLE_EXTENSIONS = {".srt", ".vtt", ".ass", ".ssa", ".txt"}
-EXPORT_FORMATS = ("srt", "vtt")
+EXPORT_FORMATS = ("srt", "vtt", "ass")
 
 
 def _same_file_path(first: str, second: str) -> bool:
@@ -133,7 +133,7 @@ class PipelineConfig:
             )
         if self.output_format not in EXPORT_FORMATS:
             raise PipelineConfigError(
-                f"unsupported output format: {self.output_format} (use srt or vtt)"
+                f"unsupported output format: {self.output_format} (use srt, vtt or ass)"
             )
         if self.translation_enabled and not (self.target_language or "").strip():
             raise PipelineConfigError(
