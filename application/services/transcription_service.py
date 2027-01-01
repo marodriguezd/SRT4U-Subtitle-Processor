@@ -130,9 +130,9 @@ class TranscriptionService:
     def render(self, result: TranscriptionResult, output_format: str = "srt") -> str:
         """Format transcription cues reusing the existing subtitle formatters."""
         fmt = (output_format or "srt").lower().lstrip(".")
-        if fmt not in {"srt", "vtt"}:
+        if fmt not in {"srt", "vtt", "ass"}:
             raise TranscriptionError(
-                f"unsupported output format: {output_format} (use srt or vtt)"
+                f"unsupported output format: {output_format} (use srt, vtt or ass)"
             )
         return self.subtitle_service.format_output(self.to_subtitle_items(result), fmt)
 

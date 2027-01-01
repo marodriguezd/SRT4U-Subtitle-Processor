@@ -58,7 +58,7 @@ async def transcribe(
         str, Form(description="tiny, base, small, medium, large-v3, turbo")
     ] = "small",  # noqa: B008
     language: Annotated[str, Form(description="Language code or auto")] = "auto",  # noqa: B008
-    output_format: Annotated[str, Form(description="srt or vtt")] = "srt",  # noqa: B008
+    output_format: Annotated[str, Form(description="srt, vtt or ass")] = "srt",  # noqa: B008
     device: Annotated[str, Form(description="auto, cpu, or cuda")] = "auto",  # noqa: B008
 ) -> JobCreatedResponse:
     suffix = _validate_media_extension(file.filename)
@@ -67,8 +67,10 @@ async def transcribe(
             status_code=422,
             detail=f"unsupported model: {model} (supported: {', '.join(WHISPER_MODELS)})",
         )
-    if output_format not in {"srt", "vtt"}:
-        raise HTTPException(status_code=422, detail="output_format must be srt or vtt")
+    if output_format not in {"srt", "vtt", "ass"}:
+        raise HTTPException(
+            status_code=422, detail="output_format must be srt, vtt or ass"
+        )
     if device not in {"auto", "cpu", "cuda"}:
         raise HTTPException(status_code=422, detail="device must be auto, cpu, or cuda")
     tmp_path = await save_upload(file, suffix, max_bytes=TRANSCRIBE_MAX_BYTES)

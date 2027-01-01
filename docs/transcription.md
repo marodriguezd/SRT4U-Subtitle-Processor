@@ -15,7 +15,7 @@ WhisperProvider (transcription_whisper.py, faster-whisper perezoso)
 TranscriptionService (coordinador: valida medio, resuelve backend, renderiza)
         │ to_subtitle_items() → SubtitleItem existentes
         ▼
-SubtitleService.format_output() → SRT/VTT → Analytics/QA/history
+SubtitleService.format_output() → SRT/VTT/ASS → Analytics/QA/history
 ```
 
 GUI, CLI y API comparten `TranscriptionService`; las rutas no contienen
@@ -103,7 +103,7 @@ carpeta). Sin Whisper: aviso + botón desactivado, la app sigue funcionando.
 ## Segmentación y salida
 
 Cada segmento validado → `SubtitleItem` (reindexado, `end > start`, vacíos
-descartados). SRT/VTT reutilizan `SubtitleService.format_output()`; desde ahí
+descartados). SRT/VTT/ASS reutilizan `SubtitleService.format_output()`; desde ahí
 valen `analyze_subtitles`, `qa_subtitles`, limpieza, traducción y burn-in sin
 cambios. Sin alineamiento por palabra en esta fase (los timestamps de
 segmento son suficientes).
