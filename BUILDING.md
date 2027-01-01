@@ -76,7 +76,6 @@ uv sync
 
 # Optional extras, only if you need them
 uv sync --extra api            # local REST API (srt4u serve)
-uv sync --extra transcription  # local Whisper transcription
 uv sync --extra dev            # test suite and linter, for contributors
 ```
 
@@ -140,7 +139,7 @@ uv run python -m application.cli process input.srt --clean   # headless CLI
 # Built-in smoke test (resources, FFmpeg, visible window)
 uv run python main.py --smoke-test
 
-# Deterministic test suite: no network, keys or Whisper models needed
+# Deterministic test suite: no network, keys or transcription models needed
 uv run --extra dev pytest tests/ -m "not network"
 ```
 

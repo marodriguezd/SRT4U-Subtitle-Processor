@@ -43,8 +43,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM FULL variant (API + Whisper): pip install ".[api,transcription]", then
-REM uncomment the --collect-all/--hidden-import flags below. Models are never bundled.
+REM FULL variant (with API): pip install ".[api]", then
+REM uncomment the --collect-all/--hidden-import flags below. The transcription
+REM runtime and model are never bundled; they download on first use.
 echo.
 echo Done! Check the "dist" folder ^(dist\SRT4U.exe^).
 pause

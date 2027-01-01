@@ -1,8 +1,9 @@
 # Testing — deterministic suite and opt-in integrations
 
 SRT4U separates its tests into a deterministic suite (the one CI runs on every
-change) and opt-in integration suites that need Internet access, downloaded
-Whisper models or local media fixtures. A skipped test is never a pass: any
+change) and opt-in integration suites that need Internet access, the
+downloaded transcription runtime/model or local media fixtures. A skipped
+test is never a pass: any
 path run without its prerequisites stays explicitly unverified.
 
 ## Default (deterministic) suite
@@ -12,7 +13,7 @@ pytest tests/ -q -m "not network"                          # same selection as C
 pytest tests/ -q -m "not network" --cov=application --cov-report=term-missing
 ```
 
-- Never contacts the network and never needs API keys, Whisper models or media.
+- Never contacts the network and never needs API keys, transcription models or media.
 - Translation providers run against mocked HTTP in
   `tests/test_translation_providers.py` (protocol, error normalization,
   retries, secrets never logged).
@@ -47,31 +48,6 @@ The `Integration Tests (manual)` workflow (`.github/workflows/integration.yml`,
 never triggers on push, pull request or tags, and it does not publish
 anything.
 
-## Real Whisper inference (opt-in)
-
-Prerequisites: the transcription extra, a local media file and a model
-(downloaded once on first use; never bundled). faster-whisper decodes media
-through its bundled PyAV/FFmpeg libraries, so the external `ffmpeg` executable
-is not required for transcription.
-
-```bash
-python -m pip install '.[transcription]'
-SRT4U_TEST_REAL_WHISPER=1 SRT4U_TEST_MEDIA=/path/clip.mp4 \
-  python -m pytest tests/test_transcription_real.py -q -s
-```
-
-Environment variables:
-
-- `SRT4U_TEST_REAL_WHISPER=1` — required opt-in switch.
-- `SRT4U_TEST_MEDIA` — local audio/video file (a few seconds are enough).
-- `SRT4U_TEST_MODEL` — model name, default `tiny`; larger models are slower.
-- `SRT4U_WHISPER_MODEL_DIR` — optional cache relocation (also honored by the
-  application).
-
-A GPU is optional: with `device=auto` a failed CUDA initialization falls back
-to CPU. Without the extra or the opt-in switch the test is skipped, never
-passed.
-
 ## Real Cohere inference (opt-in)
 
 Prerequisites: a local media file with a human-verified reference (subtitle
@@ -104,8 +80,7 @@ laptop (piece P0 of the ASR chain).
 ## Real-media end-to-end (opt-in)
 
 Prerequisites: the external `ffmpeg` and `ffprobe` executables on `PATH`
-(burn-in and metadata inspection invoke the binaries, not the decoding
-libraries bundled by the transcription extra) and a fixture directory with
+(burn-in and metadata inspection invoke the binaries directly) and a fixture directory with
 exactly these files:
 
 - `S1pK5hmTzkE_1min.mp4` — 1920×1080, 60 fps, with audio, 60 s.
@@ -128,8 +103,7 @@ is network-marked (free Google translation).
 | Translation protocol, errors, retries | yes (mocked HTTP) | — | default suite |
 | Google free tier | — | `-m network` | manual run or manual workflow |
 | DeepL / OpenAI-compatible / Ollama live calls | — | not covered | manual run with real credentials |
-| Whisper provider wiring (fake backend) | yes | — | default suite |
-| Real Whisper inference | — | `SRT4U_TEST_REAL_WHISPER=1` | manual run (model download) |
+| Transcription service wiring (fake backend) | yes | — | default suite |
 | Cohere provider wiring (stub binary) | yes | — | default suite |
 | Real Cohere inference | — | `SRT4U_TEST_REAL_COHERE=1` | manual run (runtime + model download) |
 | Real media pipeline + burn-in | — | `SRT4U_E2E_MEDIA` | manual run (media fixture) |

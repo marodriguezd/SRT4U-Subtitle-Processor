@@ -16,7 +16,7 @@ description: |-
   SRT4U Subtitle Processor
   Local-first desktop and headless tool to translate, clean, convert,
   analyze and burn in subtitle files (.srt, .vtt, .ass, .ssa, .txt),
-  with optional local Whisper transcription and a media pipeline.
+  with local Cohere transcription and a media pipeline.
 contents:
   - src: ./dist/SRT4U
     dst: /usr/bin/SRT4U

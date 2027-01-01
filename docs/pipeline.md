@@ -68,7 +68,7 @@ Sin duplicados: se reutilizan `TranscriptionMetrics`, `TranslationMetrics`,
 ## Historial
 
 Un registro principal `operation='pipeline'` con archivo, formato, provider
-(traducción o transcripción), modelo Whisper, idiomas, nº cues, duración del
+(traducción o transcripción), modelo de transcripción, idiomas, nº cues, duración del
 medio y total, éxito, tipo de error, QA final y fallos de traducción. Sin
 transcript, sin multimedia, sin claves. El detalle por etapa vive en el
 `PipelineResult` devuelto, no en SQLite.
@@ -76,7 +76,7 @@ transcript, sin multimedia, sin claves. El detalle por etapa vive en el
 ## CLI
 
 ```bash
-srt4u pipeline video.mp4 --model small --language es --clean --qa \
+srt4u pipeline video.mp4 --model cohere-transcribe-2-nano --language es --clean --qa \
   --translate --target en --provider google --format srt \
   -o subs_en.srt --stats-json
 srt4u pipeline subs.srt --no-clean --translate --target en -o out.srt
@@ -116,7 +116,7 @@ PyQt6 instalado para importar el generador ASS); si falta, error claro
 ## Ejemplo realista
 
 ```bash
-srt4u pipeline charla.mp4 --model small --language auto --clean --qa \
+srt4u pipeline charla.mp4 --model cohere-transcribe-2-nano --language auto --clean --qa \
   --translate --source auto --target en --provider deepl \
   --format srt -o charla_en.srt --stats-json --db historial.db
 ```

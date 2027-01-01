@@ -12,7 +12,7 @@ Last rewritten from the code as of **11 December 2026** (version 1.1.0).
 
 SRT4U is a local-first desktop + headless tool to translate, clean,
 convert, analyze and burn in subtitle files (`.srt`, `.vtt`, `.ass`,
-`.ssa`, `.txt`), with optional local Whisper transcription and an
+`.ssa`, `.txt`), with local Cohere transcription and an
 end-to-end media pipeline. Three front-ends share one service core: the
 PyQt6 GUI, the headless CLI and an optional local REST API. Licence:
 GPL-3.0-only (`LICENSE`); public description: `ABOUT.md`.
@@ -245,8 +245,9 @@ without it, the Python implementation computes the same results
   no upper cap. Enforcement: every locked version must fall inside its
   declared range —
   `tests/test_coherence.py::test_lockfile_exists_and_pins_match_pyproject_ranges`.
-- The `[transcription]` extra is `faster-whisper>=1.0,<2`; neither it nor
-  FastAPI may leak into the base list. Enforcement:
+- There is no transcription extra: the Cohere engine is the downloaded
+  CrispASR companion binary, not a Python dependency, and FastAPI may not
+  leak into the base list. Enforcement:
   `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`.
 - `uv.lock` is the pinned, hashed record (format version 1, SHA-256 per
   artifact) of every direct dependency — base, all extras and the `build`
@@ -310,9 +311,8 @@ without it, the Python implementation computes the same results
   (`error_type`, `retryable`); on provider failure the retained
   `error_message` stays `None`, so raw backend details never reach logs,
   errors, history or API responses. Enforcement:
-  `tests/test_translation_providers.py::test_translation_logs_never_contain_api_keys_or_input_text`,
-  `tests/test_api.py::test_no_tracebacks_or_keys_in_errors` and
-  `tests/test_whisper_fallback.py::test_secrets_in_backend_message_are_not_exposed`.
+  `tests/test_translation_providers.py::test_translation_logs_never_contain_api_keys_or_input_text`
+  and `tests/test_api.py::test_no_tracebacks_or_keys_in_errors`.
 - Retries are opt-in (`max_retries`); fallbacks are explicit, configurable
   and cycle-safe, with the chain length capped. Enforcement:
   `tests/test_translation_providers.py::test_translation_service_limits_retries_and_explicit_fallback`,
@@ -333,19 +333,28 @@ without it, the Python implementation computes the same results
   `tests/test_api_key_fields.py::test_api_key_fields_start_in_password_mode`
   and `tests/test_api_key_fields.py::test_deepl_key_toggle_shows_and_hides`.
 
-## 8. Transcription (local Whisper)
+## 8. Transcription (local Cohere)
 
-- `faster-whisper` sits behind the `[transcription]` extra and is
-  imported lazily; without it the product works and transcription fails
-  with a typed install hint. Enforcement:
-  `tests/test_guardrails.py::test_faster_whisper_is_imported_lazily` and
-  `tests/test_whisper_fallback.py::test_missing_faster_whisper_raises_install_hint`.
-- Whisper models are never bundled. The catalogue is `tiny`, `base`,
-  `small` (default), `medium`, `large-v3`, `turbo`; every model downloads
-  from Hugging Face at a pinned revision (commit SHA) on first use, after
-  telling the user. Enforcement:
-  `tests/test_transcription.py::test_whisper_models_have_pinned_huggingface_revisions`
-  and `tests/test_whisper_fallback.py::test_model_init_passes_pinned_revision`.
+- Cohere Transcribe is the only transcription engine (Whisper was removed
+  in P1b, 2027-01-01) and it is never a Python dependency: the engine is
+  the CrispASR companion binary, and no product module imports
+  `faster_whisper` or `ctranslate2`. Enforcement:
+  `tests/test_guardrails.py::test_faster_whisper_is_not_part_of_the_product`
+  and `tests/test_transcription.py::test_registry_has_cohere_and_rejects_unknown`.
+- The runtime and the model are never bundled. The catalogue is the single
+  `cohere-transcribe-2-nano`; the per-platform CrispASR asset and the GGUF
+  model download on first use, each pinned by version and SHA-256, after
+  telling the user, and a cached model is only accepted when its SHA-256
+  matches the pin. Enforcement:
+  `tests/test_transcription_cohere.py::test_cohere_pins_are_complete_and_well_formed`,
+  `tests/test_transcription_cohere.py::test_runtime_acquisition_verifies_hash_and_caches`
+  and `tests/test_transcription_cohere.py::test_model_cache_revalidates_checksum_not_just_size`.
+- The runtime declares its backend on every run and the declared backend
+  — never the expected one — is what results, metrics and surfaces report;
+  a chunk that diverges from the startup probe re-headlines the result.
+  Enforcement:
+  `tests/test_transcription_cohere.py::test_stub_run_declared_cpu_under_cuda_request_is_visible`
+  and `tests/test_transcription_cohere.py::test_stub_run_chunk_divergence_headlines_the_work_backend`.
 - Upload caps are centralized and distinct: subtitle uploads 5 MB, media
   uploads 500 MB, enforced from `application/api/deps.py` constants and
   their route-level counterparts. Enforcement:
@@ -404,7 +413,7 @@ without it, the Python implementation computes the same results
 ## 11. Test standard
 
 - The default suite is deterministic: `pytest -m "not network"` — no
-  network, no API keys, no Whisper models, no media fixtures. The
+  network, no API keys, no transcription models, no media fixtures. The
   `network` marker is declared in `pyproject.toml`
   (`[tool.pytest.ini_options]`); network tests run only from
   `.github/workflows/integration.yml`, manual-dispatch only. Enforcement:
@@ -435,7 +444,7 @@ without it, the Python implementation computes the same results
   each one if the stubs are fixed upstream.
 - Every behaviour fix carries at least one direct regression test; a
   skipped test is never reported as a pass, and opt-in paths (real
-  Whisper with `SRT4U_TEST_REAL_WHISPER=1`, real-media end-to-end with
+  Cohere with `SRT4U_TEST_REAL_COHERE=1`, real-media end-to-end with
   `SRT4U_E2E_MEDIA`) are documented in `docs/testing.md`.
   *(Discipline only — no automated check.)*
 - This manual's citations are themselves guarded: every `tests/…` path

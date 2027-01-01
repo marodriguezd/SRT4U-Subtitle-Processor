@@ -112,7 +112,7 @@ unten führt Weg A im Detail aus.
 - Übersetzungsbenchmarks: reproduzierbarer Anbietervergleich mit JSON/CSV-Berichten und Offline-Analyse-Notebook.
 - Lokaler SQLite-Verlauf: Jede Ausführung mit aggregierten Metriken aufgezeichnet (Verlaufsseite, `history`-CLI); keine Texte, Schlüssel oder Medien gespeichert.
 - Lokale REST-API (optionales `[api]`-Extra): `/api/v1` mit Analyse-, QA-, Übersetzungs-/Verarbeitungs-/Transkriptions-/Pipeline-Jobs, Verlauf, Benchmarks, OpenAPI-Docs; bindet standardmäßig an localhost, keine Authentifizierung.
-- Lokale Whisper-Transkription (optionales `[transcription]`-Extra): Audio/Video → Untertitel für Analytik, QA, Bereinigung, Übersetzung, Burn-in. Modelle sind nicht gebündelt; sie laden beim ersten Gebrauch herunter.
+- Lokale Cohere-Transkription: Audio/Video → Untertitel für Analytik, QA, Bereinigung, Übersetzung, Burn-in. Die CrispASR-Runtime und das Modell sind nicht gebündelt; sie laden einmal, fixiert per Version und SHA-256, beim ersten Gebrauch herunter.
 - Ende-zu-Ende-Medienpipeline: `srt4u pipeline` / Pipeline-Seite / `POST /api/v1/pipeline` verkettet Transkription → Bereinigung → Analytik → QA → optionale Übersetzung → finales QA → Export → optionales Burn-in, mit Fehlern pro Stufe und kooperativer (Best-Effort-)Abbrechung: wartende Jobs werden verworfen, laufende beendet und ihr Ergebnis verworfen.
 - Headless-CLI: Batches verarbeiten, Untertitelmetriken analysieren und deterministisches QA mit JSON/CSV-Exporten ohne PyQt6-Start.
 - Parallele Ausführung: Multithread-Blockübersetzung zur Beschleunigung großer Untertiteldateien.
@@ -145,7 +145,6 @@ uv run python -m application.cli process input.srt --output output.srt --clean
 
 ```bash
 uv sync --extra api            # lokale REST-API: srt4u serve (/api/v1, OpenAPI; standardmäßig localhost, keine Auth)
-uv sync --extra transcription  # lokales Whisper: srt4u transcribe / pipeline media
 uv sync --extra dev            # pytest + ruff für Mitwirkende
 ```
 
@@ -154,10 +153,12 @@ uv sync --extra dev            # pytest + ruff für Mitwirkende
 > sowie Analytik, QA, Übersetzung, Verlauf und die
 > Pipeline für Untertitelinputs. Abhängigkeiten sind in
 > `pyproject.toml` deklariert und mit Hashes in `uv.lock` fixiert; es gibt keine
-> `requirements.txt` und keinen pip-Ablauf. Die Extras `[api]`, `[transcription]` und
-> `[dev]` fügen FastAPI, `faster-whisper` und Entwicklungswerkzeuge hinzu. Whisper-
-> Modelle sind nicht gebündelt; sie laden beim ersten Gebrauch mit vorheriger Ankündigung
-> herunter (`SRT4U_WHISPER_MODEL_DIR` verlagert den Cache). Burn-in erfordert FFmpeg; CI-
+> `requirements.txt` und keinen pip-Ablauf. Die Extras `[api]` und
+> `[dev]` fügen FastAPI und Entwicklungswerkzeuge hinzu. Die Transkription braucht
+> kein Extra: ihre CrispASR-Runtime ist eine heruntergeladene Begleit-Binary. Runtime
+> und Modell sind nicht gebündelt; sie laden beim ersten Gebrauch mit vorheriger Ankündigung,
+> fixiert per Version und SHA-256,
+> herunter (`SRT4U_COHERE_DIR` verlagert den Cache). Burn-in erfordert FFmpeg; CI-
 > Builds bündeln ein FFmpeg-Executable, während Source-Installationen ein nutzbares FFmpeg
 > auf `PATH` oder im Anwendungsbundle benötigen.
 
@@ -167,7 +168,7 @@ uv sync --extra dev            # pytest + ruff für Mitwirkende
 uv run python -m application.cli analyze input.srt --json
 uv run python -m application.cli qa input.srt --strict
 uv run python -m application.cli process input.srt --clean --translate --target en
-uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli transcribe clip.mp4 --model cohere-transcribe-2-nano --language auto
 uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
 uv run python -m application.cli serve  # Docs unter http://127.0.0.1:8000/docs
 ```
@@ -214,11 +215,11 @@ Vertiefungen: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](doc
 Die Testsuite deckt Parsing, Bereinigung, formatübergreifende Konvertierung, freie Übersetzung, UI-Flows, UI-Layoutregression (Clipped-Text-Erkennung in 6 Sprachen × 2 Designs) und Dialoggeometrie-Invarianten ab:
 
 ```bash
-uv run --extra dev pytest tests/ -m "not network"  # kein Netzwerk, Schlüssel oder Whisper-Modelle nötig
+uv run --extra dev pytest tests/ -m "not network"  # kein Netzwerk, Schlüssel oder Transkriptionsmodelle nötig
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # dieselbe Suite mit Coverage (Floor: 62%, siehe [tool.coverage.report])
 ```
 
-Die Standard-Suite ist deterministisch: kein Netzwerk, keine API-Schlüssel, Whisper-Modelle oder Medien-Fixtures. Opt-in-Integrationssuiten (kostenlose Google-Übersetzung, echtes Whisper, E2E mit echten Medien) und ihre exakten Umgebungsvariablen sind in [docs/testing.md](docs/testing.md) dokumentiert.
+Die Standard-Suite ist deterministisch: kein Netzwerk, keine API-Schlüssel, Transkriptionsmodelle oder Medien-Fixtures. Opt-in-Integrationssuiten (kostenlose Google-Übersetzung, echtes Cohere, E2E mit echten Medien) und ihre exakten Umgebungsvariablen sind in [docs/testing.md](docs/testing.md) dokumentiert.
 
 ## Entwicklerwerkzeuge
 
@@ -258,7 +259,7 @@ Sie zeichnet Konfigurations-Lese-/Schreibfehler, Übersetzungsengine-Fehler pro 
 
 ## Datenschutz
 
-SRT4U läuft lokal. Untertiteltext verlässt den Rechner nur bei einer Übersetzung: Er geht an den für diesen Lauf gewählten Anbieter (Google Translate, DeepL oder den in den Einstellungen konfigurierten OpenAI-kompatiblen Endpunkt). Die Whisper-Transkription läuft auf dem Gerät; ihre Modelle werden beim ersten Einsatz heruntergeladen. Der Ausführungsverlauf in der lokalen SQLite-Datenbank hält nur aggregierte Metriken: keine Untertiteltexte, API-Schlüssel oder Medien. Die optionale REST-API bindet standardmäßig an localhost und hat keine Authentifizierung; betreibe sie daher nur auf Loopback oder in einem vertrauenswürdigen Netz.
+SRT4U läuft lokal. Untertiteltext verlässt den Rechner nur bei einer Übersetzung: Er geht an den für diesen Lauf gewählten Anbieter (Google Translate, DeepL oder den in den Einstellungen konfigurierten OpenAI-kompatiblen Endpunkt). Die Transkription läuft auf dem Gerät; ihre Runtime und ihr Modell werden beim ersten Einsatz heruntergeladen. Der Ausführungsverlauf in der lokalen SQLite-Datenbank hält nur aggregierte Metriken: keine Untertiteltexte, API-Schlüssel oder Medien. Die optionale REST-API bindet standardmäßig an localhost und hat keine Authentifizierung; betreibe sie daher nur auf Loopback oder in einem vertrauenswürdigen Netz.
 
 ## Lizenz
 

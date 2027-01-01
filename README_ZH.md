@@ -96,7 +96,7 @@ Python 实现会计算出相同的结果——引擎是优化手段，永远不�
 - 翻译基准：可复现的多提供方对比，JSON/CSV 报告与离线分析 notebook。
 - 本地 SQLite 历史：每次执行记录聚合指标（历史页、`history` CLI）；不存文本、密钥或媒体。
 - **本地 REST API**（可选 `[api]` extra）：`/api/v1`，含分析、QA、翻译/处理/转写/pipeline 任务、历史、基准、OpenAPI 文档；默认绑定 localhost，无鉴权。
-- **本地 Whisper 转写**（可选 `[transcription]` extra）：音频/视频 → 字幕， feeding 分析、QA、清理、翻译、烧录。模型不捆绑；首次使用时下载。
+- **本地 Cohere 转写**：音频/视频 → 字幕，feeding 分析、QA、清理、翻译、烧录。CrispASR 运行时与模型不捆绑；首次使用时下载一次，按版本与 SHA-256 固定。
 - 端到端媒体流水线：`srt4u pipeline` / Pipeline 页 / `POST /api/v1/pipeline` 串联转写 → 清理 → 分析 → QA → 可选翻译 → 终检 QA → 导出 → 可选烧录，按阶段报错并协作式（尽力）取消：排队任务丢弃，运行中任务完成后丢弃其结果。
 - Headless CLI：不启动 PyQt6 即可批量处理、分析字幕指标、运行确定性 QA 并导出 JSON/CSV。
 - 并行执行：多线程分块翻译，加速大字幕文件。
@@ -129,7 +129,6 @@ uv run python -m application.cli process input.srt --output output.srt --clean
 
 ```bash
 uv sync --extra api            # 本地 REST API：srt4u serve（/api/v1，OpenAPI；默认 localhost，无 auth）
-uv sync --extra transcription  # 本地 Whisper：srt4u transcribe / pipeline media
 uv sync --extra dev            # pytest + ruff，供贡献者
 ```
 
@@ -137,9 +136,9 @@ uv sync --extra dev            # pytest + ruff，供贡献者
 > 基础安装包含 GUI 与 CLI 栈（PyQt6）
 > 以及分析、QA、翻译、历史与字幕输入 pipeline。
 > 依赖在 `pyproject.toml` 中声明，并在 `uv.lock` 中以哈希锁定；不存在
-> `requirements.txt`，也没有 pip 流程。`[api]`、`[transcription]` 与
-> `[dev]` extra 增加 FastAPI、`faster-whisper` 与开发工具。Whisper
-> 模型不捆绑；首次使用时提前告知后下载（`SRT4U_WHISPER_MODEL_DIR` 可迁移缓存）。
+> `requirements.txt`，也没有 pip 流程。`[api]` 与
+> `[dev]` extra 增加 FastAPI 与开发工具。转写无需 extra：其 CrispASR 运行时是下载的伴随二进制。运行时
+> 与模型不捆绑；首次使用时提前告知后下载，按版本与 SHA-256 固定（`SRT4U_COHERE_DIR` 可迁移缓存）。
 > 烧录需要 FFmpeg；CI 构建捆绑 FFmpeg 可执行文件，源码安装需要在 `PATH` 或应用包中有
 > 可用的 FFmpeg。
 
@@ -149,7 +148,7 @@ uv sync --extra dev            # pytest + ruff，供贡献者
 uv run python -m application.cli analyze input.srt --json
 uv run python -m application.cli qa input.srt --strict
 uv run python -m application.cli process input.srt --clean --translate --target en
-uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli transcribe clip.mp4 --model cohere-transcribe-2-nano --language auto
 uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
 uv run python -m application.cli serve  # 文档见 http://127.0.0.1:8000/docs
 ```
@@ -211,11 +210,11 @@ CLI 以 `--stats` 或 `--stats-json` 打印，`estimated_cost` 保持 `null`：�
 （6 语言 × 2 主题的截断文本检测）与对话框几何不变式：
 
 ```bash
-uv run --extra dev pytest tests/ -m "not network"  # 无需网络、密钥或 Whisper 模型
+uv run --extra dev pytest tests/ -m "not network"  # 无需网络、密钥或转写模型
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # 同套件带覆盖率（下限 62%，见 [tool.coverage.report]）
 ```
 
-默认测试套件是确定性的：不需要网络、API 密钥、Whisper 模型或媒体素材。可选集成套件（Google 免费翻译、真实 Whisper、真实媒体端到端）及其确切环境变量见 [docs/testing.md](docs/testing.md)。
+默认测试套件是确定性的：不需要网络、API 密钥、转写模型或媒体素材。可选集成套件（Google 免费翻译、真实 Cohere、真实媒体端到端）及其确切环境变量见 [docs/testing.md](docs/testing.md)。
 
 ## 开发者工具
 
@@ -261,7 +260,7 @@ QT_QPA_PLATFORM=offscreen uv run python tools/regenerate_screenshots.py [--out D
 
 ## 隐私
 
-SRT4U 在本地运行。字幕文本仅在执行翻译时离开本机：发送至该次运行所选的提供方（Google Translate、DeepL 或在设置中配置的 OpenAI 兼容端点）。Whisper 转写在设备上运行；其模型在首次使用时下载。本地 SQLite 数据库中的执行历史仅保存聚合指标：不保存字幕文本、API 密钥或媒体文件。可选的 REST API 默认绑定 localhost 且无鉴权，请仅在回环地址或可信网络中使用。
+SRT4U 在本地运行。字幕文本仅在执行翻译时离开本机：发送至该次运行所选的提供方（Google Translate、DeepL 或在设置中配置的 OpenAI 兼容端点）。转写在设备上运行；其运行时与模型在首次使用时下载。本地 SQLite 数据库中的执行历史仅保存聚合指标：不保存字幕文本、API 密钥或媒体文件。可选的 REST API 默认绑定 localhost 且无鉴权，请仅在回环地址或可信网络中使用。
 
 ## 许可证
 

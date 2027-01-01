@@ -109,7 +109,7 @@ Ruta A en detalle.
 - Benchmarks de traducción: comparación reproducible de providers con informes JSON/CSV y notebook de análisis.
 - Historial local SQLite: cada ejecución registrada con métricas agregadas; sin textos, claves ni multimedia.
 - API REST local (extra `[api]`): `/api/v1` con analyze, QA, jobs de translate/process/transcribe/pipeline, historial, benchmarks y OpenAPI; escucha en localhost por defecto, sin autenticación.
-- Transcripción local Whisper (extra `[transcription]`): audio/vídeo → subtítulos para analytics, QA, limpieza, traducción y burn-in. Los modelos no se empaquetan: se descargan al primer uso.
+- Transcripción local Cohere: audio/vídeo → subtítulos para analytics, QA, limpieza, traducción y burn-in. El runtime CrispASR y el modelo no se empaquetan: se descargan una vez, fijados por versión y SHA-256, al primer uso.
 - Pipeline audiovisual: `srt4u pipeline` / página Pipeline / `POST /api/v1/pipeline` (transcripción → limpieza → analytics → QA → traducción opcional → QA final → exportación → burn-in opcional), con errores por etapa y cancelación cooperativa (best-effort): los jobs en cola se descartan y los que están en ejecución terminan; su resultado se descarta.
 - CLI headless: Limpieza, traducción y conversión por lotes; incluye análisis de métricas y QA determinista con exportación JSON/CSV, sin iniciar PyQt6.
 - Ejecución multihilo: Traducción simultánea de bloques de subtítulos para acelerar el procesamiento.
@@ -142,7 +142,6 @@ uv run python -m application.cli process input.srt --output output.srt --clean
 
 ```bash
 uv sync --extra api            # API REST local: srt4u serve (/api/v1, OpenAPI; localhost por defecto, sin auth)
-uv sync --extra transcription  # Whisper local: srt4u transcribe / pipeline
 uv sync --extra dev            # pytest + ruff para contribuir
 ```
 
@@ -151,10 +150,12 @@ uv sync --extra dev            # pytest + ruff para contribuir
 > además de analytics, QA, traducción, historial y pipeline
 > para archivos de subtítulos. Las dependencias se declaran en
 > `pyproject.toml` y se fijan, con hashes, en `uv.lock`; no hay
-> `requirements.txt` ni flujo pip. Los extras `[api]`, `[transcription]` y `[dev]`
-> añaden FastAPI, `faster-whisper` y herramientas de desarrollo. Los modelos
-> Whisper no se empaquetan: se descargan al primer uso con aviso previo
-> (`SRT4U_WHISPER_MODEL_DIR` permite reubicar la caché). Burn-in necesita FFmpeg;
+> `requirements.txt` ni flujo pip. Los extras `[api]` y `[dev]`
+> añaden FastAPI y herramientas de desarrollo. La transcripción no necesita
+> extra: su runtime CrispASR es un binario compañero que se descarga. El runtime
+> y el modelo no se empaquetan: se descargan al primer uso con aviso previo,
+> fijados por versión y SHA-256
+> (`SRT4U_COHERE_DIR` permite reubicar la caché). Burn-in necesita FFmpeg;
 > las compilaciones de CI incluyen un ejecutable, mientras que una instalación
 > desde código fuente requiere FFmpeg disponible en `PATH` o en el paquete.
 
@@ -164,7 +165,7 @@ uv sync --extra dev            # pytest + ruff para contribuir
 uv run python -m application.cli analyze input.srt --json
 uv run python -m application.cli qa input.srt --strict
 uv run python -m application.cli process input.srt --clean --translate --target en
-uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli transcribe clip.mp4 --model cohere-transcribe-2-nano --language auto
 uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
 uv run python -m application.cli serve  # docs en http://127.0.0.1:8000/docs
 ```
@@ -212,11 +213,11 @@ Guías detalladas: [docs/providers.md](docs/providers.md), [docs/benchmarking.md
 La flota de tests evalúa parseo, limpieza, conversiones entre formatos, traducción gratuita, flujos de interfaz, regresión de layout (detección de texto recortado en 6 idiomas × 2 temas) e invariantes de geometría de diálogos:
 
 ```bash
-uv run --extra dev pytest tests/ -m "not network"  # sin red, claves ni modelos Whisper
+uv run --extra dev pytest tests/ -m "not network"  # sin red, claves ni modelos de transcripción
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # misma suite con cobertura (mínimo: 62 %, ver [tool.coverage.report])
 ```
 
-La suite por defecto es determinista: sin red, claves de API, modelos Whisper ni material multimedia. Las suites de integración opt-in (traducción gratuita de Google, Whisper real, e2e con media real) y sus variables de entorno están documentadas en [docs/testing.md](docs/testing.md).
+La suite por defecto es determinista: sin red, claves de API, modelos de transcripción ni material multimedia. Las suites de integración opt-in (traducción gratuita de Google, Cohere real, e2e con media real) y sus variables de entorno están documentadas en [docs/testing.md](docs/testing.md).
 
 ## Herramientas de desarrollo
 
@@ -256,7 +257,7 @@ Los mensajes propios de Qt también se enrutan ahí (`qWarning`/`qCritical`/`qFa
 
 ## Privacidad
 
-SRT4U se ejecuta en local. El texto de los subtítulos solo sale del equipo cuando se ejecuta una traducción: va al proveedor elegido para esa ejecución (Google Translate, DeepL o el endpoint compatible con OpenAI configurado en Ajustes). La transcripción con Whisper se ejecuta en el dispositivo; sus modelos se descargan en el primer uso. El historial de ejecuciones de la base de datos SQLite local guarda solo métricas agregadas: ni textos de subtítulos, ni claves API, ni archivos multimedia. La API REST opcional escucha en localhost por defecto y no tiene autenticación, así que mantenla en loopback o en una red de confianza.
+SRT4U se ejecuta en local. El texto de los subtítulos solo sale del equipo cuando se ejecuta una traducción: va al proveedor elegido para esa ejecución (Google Translate, DeepL o el endpoint compatible con OpenAI configurado en Ajustes). La transcripción se ejecuta en el dispositivo; su runtime y su modelo se descargan en el primer uso. El historial de ejecuciones de la base de datos SQLite local guarda solo métricas agregadas: ni textos de subtítulos, ni claves API, ni archivos multimedia. La API REST opcional escucha en localhost por defecto y no tiene autenticación, así que mantenla en loopback o en una red de confianza.
 
 ## Licencia
 
