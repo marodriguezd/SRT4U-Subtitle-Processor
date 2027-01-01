@@ -25,6 +25,19 @@ TWO_PAIRS_SRT = (
 
 LAYOUT_SRT = "1\n00:00:01,000 --> 00:00:03,000\nOne.\nTwo.\nThree.\n"
 
+EMPTY_BLOCK_SRT = (
+    "1\n00:00:01,000 --> 00:00:02,000\nOne.\n\n"
+    "2\n00:00:03,000 --> 00:00:04,000\n\n"
+    "3\n00:00:05,000 --> 00:00:06,000\nThree.\n"
+)
+
+SOURCE_AND_OVERLAP_SRT = (
+    "1\n00:00:01,000 --> 00:00:03,000\nFirst line here.\n\n"
+    "2\n00:00:02,500 --> 00:00:04,000\nSecond line here.\n\n"
+    "3\n00:00:05,000 --> 00:00:06,000\n\n"
+    "4\n00:00:07,000 --> 00:00:08,000\nFourth line here.\n"
+)
+
 
 @pytest.fixture
 def window(qtbot, qapp):
@@ -137,6 +150,31 @@ def test_set_completed_qa_feeds_the_findings_section(window, tmp_path):
     window._set_completed_qa(0, 2, 12.5, 1)
     assert len(_rows(window)) == 2
     assert window.qa_context_path == str(source)
+
+
+def test_source_level_row_shows_its_reason_without_a_button(window, tmp_path):
+    _feed(window, tmp_path, "movie.srt", EMPTY_BLOCK_SRT)
+    rows = _rows(window)
+    assert len(rows) == 1
+    assert _row_button(rows[0]) is None
+    assert (
+        "Not repaired: the block never becomes a cue, and repairs work on cues."
+        in _row_labels(rows[0])
+    )
+
+
+def test_source_row_has_no_button_beside_item_level_rows(window, tmp_path):
+    _feed(window, tmp_path, "movie.srt", SOURCE_AND_OVERLAP_SRT)
+    rows = _rows(window)
+    assert len(rows) == 3
+    source_rows = [
+        row for row in rows if "contains no text" in " ".join(_row_labels(row))
+    ]
+    assert len(source_rows) == 1
+    assert _row_button(source_rows[0]) is None
+    for row in rows:
+        if row is not source_rows[0]:
+            assert _row_button(row) is not None
 
 
 def test_failed_repair_surfaces_the_refusal(window, tmp_path, qapp, warnings):

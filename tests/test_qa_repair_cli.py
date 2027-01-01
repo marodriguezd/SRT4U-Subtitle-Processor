@@ -144,3 +144,34 @@ def test_plain_qa_writes_no_repaired_file(tmp_path):
     result = run_cli(source, config_home=tmp_path)
     assert result.returncode == 0
     assert not (tmp_path / "movie_repaired.srt").exists()
+
+
+EMPTY_BLOCK_SRT = (
+    "1\n00:00:01,000 --> 00:00:02,000\nOne.\n\n"
+    "2\n00:00:03,000 --> 00:00:04,000\n\n"
+    "3\n00:00:05,000 --> 00:00:06,000\nThree.\n"
+)
+
+REVERSED_SRT = (
+    "1\n00:00:03,000 --> 00:00:01,000\nBackwards cue.\n\n"
+    "2\n00:00:05,000 --> 00:00:06,500\nKept cue.\n"
+)
+
+
+def test_qa_repair_finding_for_a_source_block_is_named_with_its_reason(tmp_path):
+    source = _write(tmp_path, "movie.srt", EMPTY_BLOCK_SRT)
+    result = run_cli(
+        source, "--repair-finding", "empty_subtitle", "2", config_home=tmp_path
+    )
+    assert result.returncode == 0
+    assert (
+        "NOT REPAIRED [empty_subtitle] cue 2: source_block_not_in_cues" in result.stdout
+    )
+
+
+def test_qa_repair_human_report_lists_dropped_blocks(tmp_path):
+    source = _write(tmp_path, "movie.srt", REVERSED_SRT)
+    result = run_cli(source, "--repair", config_home=tmp_path)
+    assert result.returncode == 0
+    assert "DROPPED [reversed_timing] line 2:" in result.stdout
+    assert "precedes the start" in result.stdout

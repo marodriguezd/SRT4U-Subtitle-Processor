@@ -322,3 +322,108 @@ def test_repair_file_fixes_a_zero_duration_cue(tmp_path):
     )
     result = QARepairService().repair_file(str(source))
     assert [(i.start_ms, i.end_ms) for i in result.items] == [(1000, 2000)]
+
+
+MIXED_SOURCE_SRT = """1
+00:00:01,000 --> 00:00:03,000
+One.
+Two.
+Three.
+
+2
+00:00:04,000 --> 00:00:05,000
+
+3
+not a timecode
+Absorbed by the cue above.
+
+4
+00:00:09,000 --> 00:00:08,000
+Backwards.
+
+5
+00:00:10,000 --> 00:00:12,000
+Last one.
+"""
+
+GAP_SRT = """1
+00:00:01,000 --> 00:00:02,000
+One.
+
+2
+00:00:03,000 --> 00:00:04,000
+Two.
+
+4
+00:00:05,000 --> 00:00:06,000
+Four.
+"""
+
+
+def _accounted_keys(result):
+    keys = {(action.rule, action.subtitle_index) for action in result.actions}
+    keys |= {(skip.rule, skip.subtitle_index) for skip in result.skipped}
+    return keys
+
+
+def test_repair_file_accounts_for_every_source_finding(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(MIXED_SOURCE_SRT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    before = {(f.rule, f.subtitle_index) for f in result.report_before.findings}
+    assert before  # the fixture really exercises the accounting
+    assert before <= _accounted_keys(result)
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert ("empty_subtitle", 2, "source_block_not_in_cues") in triples
+    assert ("invalid_timecode", 3, "source_block_not_in_cues") in triples
+    assert ("invalid_timecode", 4, "source_block_not_in_cues") in triples
+    assert [block["kind"] for block in result.dropped_blocks] == ["reversed_timing"]
+
+
+def test_repair_file_accounts_for_the_numbering_gap(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(GAP_SRT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    assert result.actions == []
+    assert {(f.rule, f.subtitle_index) for f in result.report_before.findings} == {
+        ("invalid_format", 3)
+    }
+    assert {(s.rule, s.subtitle_index, s.reason) for s in result.skipped} == {
+        ("invalid_format", 3, "source_structure")
+    }
+    assert result.report_after.findings == []
+
+
+def test_repair_file_one_source_finding_answers_with_its_reason(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(MIXED_SOURCE_SRT, encoding="utf-8")
+    service = QARepairService()
+    for rule, index in (("empty_subtitle", 2), ("invalid_timecode", 3)):
+        result = service.repair_file(str(source), only_finding=(rule, index))
+        assert result.actions == []
+        triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+        assert (rule, index, "source_block_not_in_cues") in triples
+
+
+def test_repair_file_one_gap_finding_answers_with_its_reason(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(GAP_SRT, encoding="utf-8")
+    result = QARepairService().repair_file(
+        str(source), only_finding=("invalid_format", 3)
+    )
+    assert result.actions == []
+    assert {(s.rule, s.subtitle_index, s.reason) for s in result.skipped} == {
+        ("invalid_format", 3, "source_structure")
+    }
+
+
+def test_repair_file_one_absent_finding_still_raises(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(SRT_WITH_ISSUES, encoding="utf-8")
+    service = QARepairService()
+    with pytest.raises(QARepairError) as excinfo:
+        service.repair_file(str(source), only_finding=("overlap", 99))
+    assert excinfo.value.error_type == "finding_not_found"
+    with pytest.raises(QARepairError) as excinfo:
+        service.repair_file(str(source), only_finding=("bogus", 1))
+    assert excinfo.value.error_type == "unknown_rule"

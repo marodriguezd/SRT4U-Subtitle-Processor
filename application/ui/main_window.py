@@ -55,10 +55,13 @@ from ..services.merge_split_service import (
     parse_split_time,
 )
 from ..services.qa_repair_service import (
+    REPORT_ONLY_REASONS,
     SAFE_RULES,
+    SOURCE_LEVEL_REASON,
     FileRepairResult,
     QARepairError,
     QARepairService,
+    finding_key,
     reason_for,
 )
 from ..services.studio_edit_service import CueMatch, StudioEditError
@@ -4797,6 +4800,7 @@ class MainWindow(QMainWindow):
                 self.btn_repair_all.setEnabled(False)
                 return
             self.qa_context_path = path
+        self._qa_source_keys = self._source_keys_for(self.qa_context_path)
         self._build_qa_finding_rows(report)
         self.btn_repair_all.setEnabled(
             any(
@@ -4804,6 +4808,16 @@ class MainWindow(QMainWindow):
                 for finding in report.findings
             )
         )
+
+    def _source_keys_for(self, path: Optional[str]) -> set:
+        """Source-level finding keys for a file, empty when unreadable."""
+        if not path:
+            return set()
+        try:
+            return self.qa_repair_service.source_finding_keys(path)
+        except Exception:
+            logger.exception("Could not classify the QA findings by level")
+            return set()
 
     def _clear_qa_findings(self) -> None:
         while self.qa_findings_layout.count():
@@ -4845,7 +4859,14 @@ class MainWindow(QMainWindow):
         message.setWordWrap(True)
         message.setStyleSheet(f"font-size: 11.5px; color: {Styles.TEXT};")
         layout.addWidget(message, stretch=1)
-        if finding.rule in SAFE_RULES and finding.subtitle_index is not None:
+        # Source-level findings never reach the cue model the repair works
+        # on: they get their reason, not a button that cannot repair them.
+        is_source = finding_key(finding) in getattr(self, "_qa_source_keys", set())
+        if (
+            finding.rule in SAFE_RULES
+            and finding.subtitle_index is not None
+            and not is_source
+        ):
             button = LameButton(t("repair.btn_one"))
             button.set_role("neutral")
             button.setProperty("class", "btn-sm")
@@ -4858,7 +4879,11 @@ class MainWindow(QMainWindow):
             )
             layout.addWidget(button)
         else:
-            reason = QLabel(t(f"repair.reason.{reason_for(finding)}"))
+            if is_source and finding.rule not in REPORT_ONLY_REASONS:
+                reason_text = SOURCE_LEVEL_REASON
+            else:
+                reason_text = reason_for(finding)
+            reason = QLabel(t(f"repair.reason.{reason_text}"))
             reason.setStyleSheet(f"font-size: 11.5px; color: {Styles.TEXT_FAINT};")
             layout.addWidget(reason)
         return row

@@ -124,7 +124,7 @@ python -m application.cli qa input.srt --repair-rule overlap
 python -m application.cli qa input.srt --repair-finding overlap 4
 ```
 
-`--repair` aplica todo lo seguro; `--repair-rule` (repetible) restringe a las reglas nombradas; `--repair-finding REGLA ÍNDICE` aplica un solo hallazgo. El informe JSON añade la sección `repair` (archivo escrito, arreglos aplicados y hallazgos no reparados con su motivo) y `qa_after` con el informe sobre el archivo reparado; el informe humano añade las líneas `REPAIRED` / `NOT REPAIRED` y el resumen posterior. El código de salida y el registro en el historial siguen al informe posterior a la reparación. El formato CSV sigue conteniendo el informe original. La lógica vive en el motor compañero (`srt4u-tools repair`) con la implementación Python como referencia y respaldo, bajo la misma disciplina de paridad que el resto de utilidades migradas.
+`--repair` aplica todo lo seguro; `--repair-rule` (repetible) restringe a las reglas nombradas; `--repair-finding REGLA ÍNDICE` aplica un solo hallazgo. El informe JSON añade la sección `repair` (archivo escrito, arreglos aplicados y hallazgos no reparados con su motivo) y `qa_after` con el informe sobre el archivo reparado; el informe humano añade las líneas `REPAIRED` / `NOT REPAIRED` / `DROPPED` y el resumen posterior. El código de salida y el registro en el historial siguen al informe posterior a la reparación. El formato CSV sigue conteniendo el informe original. La lógica vive en el motor compañero (`srt4u-tools repair`) con la implementación Python como referencia y respaldo, bajo la misma disciplina de paridad que el resto de utilidades migradas.
 
 ## Arquitectura y alcance
 

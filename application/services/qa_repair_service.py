@@ -9,9 +9,11 @@ Python implementation here is the readable reference and the fallback.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -51,6 +53,10 @@ REPORT_ONLY_REASONS: Dict[str, str] = {
 
 # A safe-rule finding can survive only through its guard; name that guard.
 _GUARD_FALLBACK_REASONS: Dict[str, str] = {"overlap": "simultaneous_start"}
+
+# Source validation reports findings the cue model never carries; repairs
+# work on cues, so those are accounted with this reason, never repaired.
+SOURCE_LEVEL_REASON = "source_block_not_in_cues"
 
 _INDEX_RULES = frozenset({"invalid_index", "duplicate_index"})
 
@@ -430,6 +436,16 @@ def reason_for(finding: QAFinding) -> str:
     return _GUARD_FALLBACK_REASONS.get(finding.rule, "no_unique_fix")
 
 
+def finding_key(finding: QAFinding) -> Tuple[str, str, Optional[int], str]:
+    """Finding identity, matching the key QA deduplication itself uses."""
+    metadata_key = (
+        json.dumps(finding.metadata, sort_keys=True, ensure_ascii=False)
+        if finding.metadata
+        else ""
+    )
+    return (finding.severity, finding.rule, finding.subtitle_index, metadata_key)
+
+
 def _assemble_result(
     items_after: List[SubtitleItem],
     actions: List[RepairAction],
@@ -607,6 +623,115 @@ class QARepairService:
             f"cue {subtitle_index} has no {rule} finding to repair",
         )
 
+    @staticmethod
+    def _source_findings(
+        items: Sequence[SubtitleItem], report_before: QAReport, rules: QARules
+    ) -> List[QAFinding]:
+        """Findings of the file report that the cue model never carried."""
+        item_keys: Counter[Tuple[str, str, Optional[int], str]] = Counter(
+            finding_key(finding)
+            for finding in SubtitleQA(rules).validate(items).findings
+        )
+        source: List[QAFinding] = []
+        for finding in report_before.findings:
+            key = finding_key(finding)
+            if item_keys[key] > 0:
+                item_keys[key] -= 1
+            else:
+                source.append(finding)
+        return source
+
+    def _reconcile_source_skips(
+        self,
+        items: Sequence[SubtitleItem],
+        report_before: QAReport,
+        skipped: List[SkippedFinding],
+        rules: QARules,
+    ) -> List[SkippedFinding]:
+        """Account every source-level finding the cue passes never touched.
+
+        Without this, a finding that only source validation can see (an
+        empty block, an unparseable timecode, a numbering gap the render
+        normalizes away) vanishes from the result with no trace.
+        """
+        covered = {(skip.rule, skip.subtitle_index) for skip in skipped}
+        reconciled = list(skipped)
+        for finding in self._source_findings(items, report_before, rules):
+            marker = (finding.rule, finding.subtitle_index)
+            if marker in covered:
+                continue
+            covered.add(marker)
+            reason = REPORT_ONLY_REASONS.get(finding.rule, SOURCE_LEVEL_REASON)
+            reconciled.append(
+                SkippedFinding(
+                    finding.rule, finding.subtitle_index, reason, finding.message
+                )
+            )
+        return reconciled
+
+    def _repair_one_in_file(
+        self,
+        items: Sequence[SubtitleItem],
+        report_before: QAReport,
+        only_finding: Tuple[str, int],
+        rules: QARules,
+        started: float,
+    ) -> QARepairResult:
+        """Repair one finding of a file report, source-level ones included.
+
+        A finding the report shows but the cue model does not carry is
+        answered with its finding and its reason, never with a false
+        ``finding_not_found``; anything else defers to ``repair_one``.
+        """
+        rule, subtitle_index = only_finding
+        item_report = SubtitleQA(rules).validate(items)
+        in_items = any(
+            finding.rule == rule and finding.subtitle_index == subtitle_index
+            for finding in item_report.findings
+        )
+        if not in_items:
+            for finding in report_before.findings:
+                if finding.rule == rule and finding.subtitle_index == subtitle_index:
+                    result = _assemble_result(
+                        [_copy(item) for item in items],
+                        [],
+                        [],
+                        rules,
+                        set(),
+                        int((time.perf_counter() - started) * 1000),
+                    )
+                    result.skipped.append(
+                        SkippedFinding(
+                            rule,
+                            subtitle_index,
+                            REPORT_ONLY_REASONS.get(rule, SOURCE_LEVEL_REASON),
+                            finding.message,
+                        )
+                    )
+                    self.last_tools_used = False
+                    return result
+        return self.repair_one(items, rule, subtitle_index, rules=rules)
+
+    def source_finding_keys(
+        self, path: str
+    ) -> Set[Tuple[str, str, Optional[int], str]]:
+        """Identity keys of the findings that live only in a file's source."""
+        try:
+            content = read_subtitle_file(path)
+        except OSError:
+            return set()
+        fmt = self._subtitles.detect_format(content, path)
+        items = self._subtitles.parse_subtitles(content, fmt)
+        report = self._subtitles.qa_subtitles(
+            items, file_format=fmt, source_content=content
+        )
+        return {
+            finding_key(finding)
+            for finding in self._source_findings(
+                items, report, self._subtitles.qa_service.rules
+            )
+        }
+
     def repair_file(
         self,
         path: str,
@@ -622,6 +747,7 @@ class QARepairService:
         the product's own writers from the repaired cue model.
         """
         started = time.perf_counter()
+        active_rules = rules or QARules()
         items, fmt = self._load(path)
         report_before = self._subtitles.qa_file(path)
         dropped_blocks = [
@@ -629,8 +755,8 @@ class QARepairService:
             for issue in self._subtitles.last_parse_issues
         ]
         if only_finding is not None:
-            result = self.repair_one(
-                items, only_finding[0], only_finding[1], rules=rules
+            result = self._repair_one_in_file(
+                items, report_before, only_finding, active_rules, started
             )
         else:
             result = self.repair_items(items, rules=rules, only_rules=only_rules)
@@ -643,13 +769,16 @@ class QARepairService:
             destination, self._subtitles.format_output(result.items, fmt)
         )
         report_after = self._subtitles.qa_file(destination)
+        skipped = self._reconcile_source_skips(
+            items, report_before, result.skipped, active_rules
+        )
         return FileRepairResult(
             input_path=path,
             output_path=destination,
             output_format=fmt,
             items=result.items,
             actions=result.actions,
-            skipped=result.skipped,
+            skipped=skipped,
             report_before=report_before,
             report_after=report_after,
             dropped_blocks=dropped_blocks,

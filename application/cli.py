@@ -987,6 +987,10 @@ def _human_report(command: str, payload: Dict[str, Any], strict: bool = False) -
                 f"{skip['reason']}"
                 for skip in repair["skipped"]
             )
+            lines.extend(
+                f"DROPPED [{block['kind']}] line {block['line']}: {block['reason']}"
+                for block in repair["dropped_blocks"]
+            )
             after = payload["qa_after"]
             after_passed = after["strict_passed"] if strict else after["passed"]
             lines.append(
