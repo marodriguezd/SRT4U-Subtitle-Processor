@@ -1,0 +1,8 @@
+Package {
+    name: "d2extract"
+    version: "0.1.0"
+    entry: "d2extract.main"
+    deps: [
+        Dep { name: "regex", source: .Blood }
+    ]
+}

@@ -1,0 +1,39 @@
+namespace d2extract
+
+priv const MKV_STDERR: str = "Input #0, matroska,webm, from 'multi.mkv':\n  Metadata:\n    ENCODER         : Lavf63.16.100\n  Duration: 00:00:04.02, start: 0.000000, bitrate: 106 kb/s\n  Stream #0:0: Video: h264 (High), yuv420p(tv, progressive), 320x240, 10 fps\n  Stream #0:1: Audio: aac (LC), 44100 Hz, mono, fltp\n  Stream #0:2(spa): Subtitle: subrip (srt) (default)\n    Metadata:\n      title           : Spanish (Main)\n      DURATION        : 00:00:03.000000000\n  Stream #0:3(eng): Subtitle: ass (ssa)\n    Metadata:\n      DURATION        : 00:00:03.000000000\n"
+
+test "parse mkv stderr reads language title and default" {
+    let re = d2extract.probe.ProbeRe.new()?
+    let probe = re.parse(MKV_STDERR)
+    assert probe.tracks.len() == 2
+    let first = probe.tracks[0]
+    assert first.stream_index == 2 && first.codec == "subrip"
+    assert first.language == "spa" && first.title == "Spanish (Main)"
+    assert first.is_default && !first.is_forced
+    assert d2extract.probe.track_kind(first) == "text"
+    assert d2extract.probe.native_format(first) == "srt"
+    assert d2extract.probe.describe(first) == "subrip · spa · \"Spanish (Main)\" · default"
+    assert d2extract.probe.default_text_track(probe) == 0
+    assert d2extract.probe.render_start(probe.start_text) == "0.0"
+}
+
+test "negative container start and offset formatting" {
+    let re = d2extract.probe.ProbeRe.new()?
+    let probe = re.parse("Input #0, matroska,webm, from 'primed.mkv':\n  Duration: 00:00:04.02, start: -0.023000, bitrate: 106 kb/s\n  Stream #0:1(spa): Subtitle: subrip (srt) (default)\n")
+    assert probe.start_text == "-0.023000"
+    assert d2extract.probe.start_is_negative(probe.start_text)
+    assert d2extract.probe.render_start(probe.start_text) == "-0.023"
+    assert d2extract.probe.format_offset6(probe.start_text) == "-0.023000"
+    assert !d2extract.probe.start_is_negative("0.000000")
+    assert !d2extract.probe.start_is_negative("-0.000000")
+    assert d2extract.probe.format_offset6("5.0") == "5.000000"
+    assert d2extract.probe.render_start("5.000000") == "5.0"
+}
+
+test "image and unsupported classification" {
+    let re = d2extract.probe.ProbeRe.new()?
+    let probe = re.parse("Input #0, matroska,webm, from 'bluray.mkv':\n  Duration: 00:01:00.00, start: 0.000000, bitrate: 8000 kb/s\n  Stream #0:2(eng): Subtitle: hdmv_pgs_subtitle (pgssub), 1920x1080 (default)\n  Stream #0:3(jpn): Subtitle: arib_caption\n")
+    assert d2extract.probe.track_kind(probe.tracks[0]) == "image"
+    assert d2extract.probe.track_kind(probe.tracks[1]) == "unsupported"
+    assert d2extract.probe.default_text_track(probe) == -1
+}

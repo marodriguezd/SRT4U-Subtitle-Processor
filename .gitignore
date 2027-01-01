@@ -72,6 +72,8 @@ engine/job/job.exe
 engine/core/pkg/
 engine/retime/d1retime
 engine/retime/d1retime.exe
+engine/extract/d2extract
+engine/extract/d2extract.exe
 engine/mergesplit/d3merge
 engine/mergesplit/d3merge.exe
 engine/qarepair/d5repair
