@@ -19,6 +19,7 @@ from .transcription_providers import (
     TranscriptionError,
     TranscriptionFormatError,
     TranscriptionInvalidFileError,
+    TranscriptionProvider,
     TranscriptionRegistry,
 )
 
@@ -107,7 +108,7 @@ class TranscriptionService:
         name = (provider_name or self.default_provider()).strip() or DEFAULT_PROVIDER
         provider = TranscriptionRegistry.get(name, self.config_service)
         config = TranscriptionConfig(
-            model=model or self._default_model(),
+            model=model or self._default_model(provider),
             language=language or "auto",
             device=device or "auto",
             beam_size=beam_size,
@@ -136,7 +137,12 @@ class TranscriptionService:
             )
         return self.subtitle_service.format_output(self.to_subtitle_items(result), fmt)
 
-    def _default_model(self) -> str:
+    def _default_model(self, provider: Optional[TranscriptionProvider] = None) -> str:
+        # A single-model provider (Cohere) has exactly one possible default.
+        if provider is not None:
+            models = provider.supported_models()
+            if len(models) == 1:
+                return models[0]
         if self.config_service is not None:
             try:
                 value = str(

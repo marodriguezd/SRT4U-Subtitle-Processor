@@ -29,6 +29,7 @@ from .subtitle_service import (
     SubtitleService,
     read_subtitle_file,
 )
+from .transcription_cohere import COHERE_MODELS
 from .transcription_models import TranscriptionResult
 from .transcription_providers import (
     TranscriptionCancelledError,
@@ -100,6 +101,7 @@ class PipelineConfig:
     input_media: str
     output_subtitle: Optional[str] = None
     transcription_enabled: bool = True
+    transcription_provider: str = "whisper"
     transcription_model: str = "small"
     transcription_language: str = "auto"
     transcription_device: str = "auto"
@@ -153,14 +155,24 @@ class PipelineConfig:
             raise PipelineConfigError("source_language cannot be empty")
         if not (self.provider or "").strip():
             raise PipelineConfigError("provider cannot be empty")
+        if self.transcription_provider not in ("whisper", "cohere"):
+            raise PipelineConfigError(
+                "unsupported transcription provider: "
+                f"{self.transcription_provider} (supported: whisper, cohere)"
+            )
+        catalogue = (
+            WHISPER_MODELS
+            if self.transcription_provider == "whisper"
+            else COHERE_MODELS
+        )
         if (
             self.transcription_enabled
             and is_media
-            and self.transcription_model not in WHISPER_MODELS
+            and self.transcription_model not in catalogue
         ):
             raise PipelineConfigError(
                 "unsupported transcription model: "
-                f"{self.transcription_model} (supported: {', '.join(WHISPER_MODELS)})"
+                f"{self.transcription_model} (supported: {', '.join(catalogue)})"
             )
         # L8: strict QA with QA disabled looks like a gate but is skipped;
         # reject the combination consistently across CLI/API/GUI.
@@ -479,6 +491,7 @@ class MediaPipeline:
         try:
             transcription = self.transcription_service.transcribe_file(
                 config.input_media,
+                provider_name=config.transcription_provider,
                 model=config.transcription_model,
                 language=config.transcription_language,
                 device=config.transcription_device,
