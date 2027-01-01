@@ -171,6 +171,7 @@ _KNOWN_HISTORY_OPS = {
 }
 
 _KNOWN_PROVIDERS = {
+    "pipeline.provider_marian",
     "pipeline.provider_google",
     "pipeline.provider_deepl",
     "pipeline.provider_openai",
@@ -225,7 +226,7 @@ class ProcessWorker(QThread):
         # that call site from passing arguments the service would never use.
         target_lang: str = "es",
         source_lang: str = "auto",
-        engine: str = "google",
+        engine: str = "marian",
         target_format: Optional[str] = None,
         parallel: bool = True,
         shift_ms: int = 0,
@@ -1298,6 +1299,7 @@ class MainWindow(QMainWindow):
             f"font-size: 11.5px; font-weight: 600; color: {Styles.FIELD_LABEL_DARK};"
         )
         self.cb_engine = LameComboBox()
+        self.cb_engine.addItem(t("home.engine_marian"), "marian")
         self.cb_engine.addItem(t("home.engine_deepl"), "deepl")
         self.cb_engine.addItem(t("home.engine_google"), "google")
         self.cb_engine.addItem(t("home.engine_openai"), "openai")
@@ -2797,6 +2799,7 @@ class MainWindow(QMainWindow):
         self.cb_pipeline_provider = LameComboBox()
         self.cb_pipeline_provider.set_status_dot(True)
         for name_key, code in [
+            ("pipeline.provider_marian", "marian"),
             ("pipeline.provider_google", "google"),
             ("pipeline.provider_deepl", "deepl"),
             ("pipeline.provider_openai", "openai"),
@@ -3047,7 +3050,7 @@ class MainWindow(QMainWindow):
                 qa_strict=self.toggle_pipeline_strict.isChecked(),
                 translation_enabled=do_translate,
                 target_language=target,
-                provider=str(self.cb_pipeline_provider.currentData() or "google"),
+                provider=str(self.cb_pipeline_provider.currentData() or "marian"),
                 output_format=output_format,
                 burn_in_enabled=do_burn,
                 output_video=self.pipeline_video_output,
@@ -3685,6 +3688,32 @@ class MainWindow(QMainWindow):
         o_layout.addLayout(openai_grid)
 
         layout.addWidget(openai_card)
+
+        marian_card = LameFrame(card_spec)
+        m_layout = QVBoxLayout(marian_card)
+        m_layout.setContentsMargins(20, 16, 20, 16)
+        m_layout.setSpacing(12)
+
+        self.lbl_marian_title = _make_kicker(t("settings.kicker_marian"))
+        m_layout.addWidget(self.lbl_marian_title)
+        self.lbl_marian_desc = QLabel(t("settings.marian_desc"))
+        self.lbl_marian_desc.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        )
+        self.lbl_marian_desc.setWordWrap(True)
+        m_layout.addWidget(self.lbl_marian_desc)
+
+        self.lbl_marian_unit_label = QLabel(t("settings.marian_unit_label"))
+        self.lbl_marian_unit_label.setStyleSheet(field_style)
+        m_layout.addWidget(self.lbl_marian_unit_label)
+        self.cb_marian_unit = LameComboBox()
+        for unit_size in (1, 2, 3):
+            self.cb_marian_unit.addItem(
+                t(f"settings.marian_unit_{unit_size}"), unit_size
+            )
+        m_layout.addWidget(self.cb_marian_unit)
+
+        layout.addWidget(marian_card)
 
         save_row = QHBoxLayout()
         save_row.setSpacing(14)
@@ -5444,6 +5473,10 @@ class MainWindow(QMainWindow):
         self.txt_openai_model.setText(
             self.config_service.get("openai_model", "gpt-4o-mini")
         )
+        self._select_combo_data(
+            self.cb_marian_unit,
+            int(self.config_service.get("marian_unit_size", 3) or 3),
+        )
 
         self._select_combo_data(
             self.cb_source_lang, self.config_service.get("source_lang", "auto")
@@ -5452,7 +5485,7 @@ class MainWindow(QMainWindow):
             self.cb_target_lang, self.config_service.get("target_lang", "es")
         )
         self._select_combo_data(
-            self.cb_engine, self.config_service.get("preferred_engine", "google")
+            self.cb_engine, self.config_service.get("preferred_engine", "marian")
         )
         self.toggle_clean.setChecked(bool(self.config_service.get("auto_clean", True)))
         self.toggle_preserve.setChecked(
@@ -5510,6 +5543,9 @@ class MainWindow(QMainWindow):
             ),
             self.config_service.set(
                 "openai_model", self.txt_openai_model.text().strip()
+            ),
+            self.config_service.set(
+                "marian_unit_size", int(self.cb_marian_unit.currentData() or 1)
             ),
         ]
         if not all(saved):
@@ -6189,9 +6225,10 @@ class MainWindow(QMainWindow):
         if hasattr(self, "cb_source_lang"):
             self.cb_source_lang.setItemText(0, t("home.lang_auto"))
         if hasattr(self, "cb_engine"):
-            self.cb_engine.setItemText(0, t("home.engine_deepl"))
-            self.cb_engine.setItemText(1, t("home.engine_google"))
-            self.cb_engine.setItemText(2, t("home.engine_openai"))
+            self.cb_engine.setItemText(0, t("home.engine_marian"))
+            self.cb_engine.setItemText(1, t("home.engine_deepl"))
+            self.cb_engine.setItemText(2, t("home.engine_google"))
+            self.cb_engine.setItemText(3, t("home.engine_openai"))
         if hasattr(self, "nav_group_labels"):
             for label_widget, group_key in self.nav_group_labels:
                 label_widget.setText(t(group_key).upper())
@@ -6411,6 +6448,7 @@ class MainWindow(QMainWindow):
                 self.cb_pipeline_model.setItemText(i, t(key))
             for i, key in enumerate(
                 [
+                    "pipeline.provider_marian",
                     "pipeline.provider_google",
                     "pipeline.provider_deepl",
                     "pipeline.provider_openai",
@@ -6475,6 +6513,13 @@ class MainWindow(QMainWindow):
             self.txt_openai_model.setPlaceholderText(
                 t("settings.openai_model_placeholder")
             )
+            self.lbl_marian_title.setText(t("settings.kicker_marian").upper())
+            self.lbl_marian_desc.setText(t("settings.marian_desc"))
+            self.lbl_marian_unit_label.setText(t("settings.marian_unit_label"))
+            for unit_index, unit_size in enumerate((1, 2, 3)):
+                self.cb_marian_unit.setItemText(
+                    unit_index, t(f"settings.marian_unit_{unit_size}")
+                )
             self._refresh_api_key_toggles()
             self._refresh_deepl_chrome()
             self.btn_save_settings.setText(t("settings.btn_save"))

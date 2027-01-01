@@ -87,8 +87,13 @@ def test_no_emojis_in_ui_sources():
 
 
 def test_faster_whisper_is_not_part_of_the_product():
-    """Whisper was removed (P1b): no product module may import it back."""
-    banned = {"faster_whisper", "ctranslate2"}
+    """Whisper stays removed (P1b): no product module may import it back.
+
+    P4 amendment: CTranslate2 and SentencePiece return as the declared
+    Marian runtime, importable only inside translation_marian.py.
+    """
+    banned = {"faster_whisper"}
+    marian_only = {"ctranslate2", "sentencepiece"}
     offenders = []
     for path in sorted((ROOT / "application").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -100,8 +105,19 @@ def test_faster_whisper_is_not_part_of_the_product():
                     for alias in node.names
                     if alias.name.split(".")[0] in banned
                 )
+                if path.name != "translation_marian.py":
+                    leaked.update(
+                        alias.name.split(".")[0]
+                        for alias in node.names
+                        if alias.name.split(".")[0] in marian_only
+                    )
             elif isinstance(node, ast.ImportFrom) and node.module:
                 if node.module.split(".")[0] in banned:
+                    leaked.add(node.module.split(".")[0])
+                if (
+                    path.name != "translation_marian.py"
+                    and node.module.split(".")[0] in marian_only
+                ):
                     leaked.add(node.module.split(".")[0])
         if leaked:
             offenders.append(f"{path.relative_to(ROOT)}: {sorted(leaked)}")
@@ -109,9 +125,15 @@ def test_faster_whisper_is_not_part_of_the_product():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "faster-whisper" not in pyproject
     assert "faster_whisper" not in pyproject
+    assert "ctranslate2" in pyproject
 
 
-_CONCRETE_PROVIDERS = {"GoogleProvider", "DeepLProvider", "OpenAICompatibleProvider"}
+_CONCRETE_PROVIDERS = {
+    "GoogleProvider",
+    "DeepLProvider",
+    "OpenAICompatibleProvider",
+    "MarianProvider",
+}
 
 
 def _imported_names(path):

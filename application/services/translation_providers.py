@@ -8,7 +8,7 @@ import urllib.request
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
 from http.client import HTTPMessage
-from typing import IO, Any, Callable, Dict, Iterable, Optional, Tuple
+from typing import IO, Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -198,6 +198,23 @@ class TranslationProvider(ABC):
             ),
             model=self.model,
         )
+
+    # Group-capable providers (Marian) override this to translate a whole
+    # cue list with sentence-unit context; the default stays cue by cue.
+    supports_groups = False
+
+    def translate_group(
+        self,
+        texts: List[str],
+        source_language: str,
+        target_language: str,
+        *,
+        progress_callback: Optional[Callable[[str, object], None]] = None,
+    ) -> List[str]:
+        """Translate a list of texts, one result per input, in order."""
+        return [
+            self.translate(text, source_language, target_language) for text in texts
+        ]
 
 
 @dataclass

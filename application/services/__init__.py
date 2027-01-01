@@ -1,4 +1,5 @@
 from . import transcription_cohere as transcription_cohere  # noqa: F401
+from . import translation_marian as translation_marian  # noqa: F401
 from .subtitle_analytics import (
     ContentMetrics,
     ProcessingMetrics,
@@ -66,4 +67,5 @@ __all__ = [
     "TranscriptionUnknownError",
     "VIDEO_EXTENSIONS",
     "transcription_cohere",
+    "translation_marian",
 ]

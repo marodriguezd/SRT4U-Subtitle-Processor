@@ -101,7 +101,7 @@ class TranslationService:
         text: str,
         target_language: str,
         source_language: str = "auto",
-        engine: str = "google",
+        engine: str = "marian",
         progress_callback: Optional[Callable] = None,
     ) -> str:
         """Translate a fragment and preserve the legacy string-returning API."""
@@ -123,7 +123,7 @@ class TranslationService:
         text: str,
         target_language: str,
         source_language: str = "auto",
-        provider: str = "google",
+        provider: str = "marian",
         *,
         context: Optional[str] = None,
     ) -> TranslationResult:
@@ -344,6 +344,192 @@ class TranslationService:
                 fallback_used,
             )
         return result
+
+    def supports_groups(self, provider: str) -> bool:
+        """True when the named provider translates whole cue groups at once."""
+        try:
+            resolved = ProviderRegistry.get(provider, self.config_service)
+        except Exception:  # noqa: BLE001
+            return False
+        return bool(getattr(resolved, "supports_groups", False))
+
+    def translate_batch(
+        self,
+        texts: List[str],
+        target_language: str,
+        source_language: str = "auto",
+        provider: str = "marian",
+        *,
+        progress_callback: Optional[Callable] = None,
+    ) -> List[TranslationResult]:
+        """Translate a list of texts through the provider chain, group first.
+
+        Mirrors :meth:`translate_with_metrics` semantics per text — same
+        chain, retries and visible fallbacks — but a group-capable
+        provider receives the whole list in one call so it can translate
+        sentence units instead of isolated cues. Every input gets exactly
+        one result, in input order.
+        """
+        requested = provider.casefold() if isinstance(provider, str) else str(provider)
+        if not texts:
+            return []
+        started = time.perf_counter()
+        try:
+            candidates = self._provider_chain(requested)
+        except ProviderConfigurationError as error:
+            return [
+                self._failure_result(
+                    text=text,
+                    provider=requested,
+                    source_language=source_language,
+                    target_language=target_language,
+                    started=started,
+                    error=error,
+                    requested_provider=requested,
+                )
+                for text in texts
+            ]
+        original_error: Optional[TranslationProviderError] = None
+        last_error: Optional[TranslationProviderError] = None
+        for position, candidate in enumerate(candidates):
+            if position:
+                # Same visibility rule as the per-text path: never silent.
+                logger.warning(
+                    "Translation fallback activated: requested=%s "
+                    "fallback_provider=%s error_type=%s",
+                    requested,
+                    candidate,
+                    original_error.error_type if original_error else "unknown",
+                )
+            try:
+                active = ProviderRegistry.get(candidate, self.config_service)
+            except TranslationProviderError as exc:
+                last_error = exc
+                if position == 0:
+                    original_error = exc
+                continue
+            attempts = 0
+            outputs: Optional[List[str]] = None
+            while True:
+                try:
+                    outputs = active.translate_group(
+                        list(texts),
+                        source_language,
+                        target_language,
+                        progress_callback=progress_callback,
+                    )
+                    if (
+                        not isinstance(outputs, list)
+                        or len(outputs) != len(texts)
+                        or any(
+                            not isinstance(item, str) or not item.strip()
+                            for item in outputs
+                        )
+                    ):
+                        raise ProviderResponseError(
+                            "provider returned an invalid group translation"
+                        )
+                    break
+                except Exception as raw_error:  # noqa: BLE001
+                    normalized_error = (
+                        raw_error
+                        if isinstance(raw_error, TranslationProviderError)
+                        else ProviderUnknownError(
+                            f"{candidate}: provider error ({type(raw_error).__name__})"
+                        )
+                    )
+                    last_error = normalized_error
+                    if position == 0:
+                        original_error = normalized_error
+                    if normalized_error.retryable and attempts < self.max_retries:
+                        attempts += 1
+                        if self.retry_backoff > 0:
+                            time.sleep(
+                                min(5.0, self.retry_backoff * (2 ** (attempts - 1)))
+                            )
+                        continue
+                    outputs = None
+                    break
+            if outputs is None:
+                continue
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            fallback_notice = None
+            if position:
+                fallback_notice = (
+                    f"Provider fallback used: requested '{requested}' but the "
+                    f"translation was provided by '{candidate}'."
+                )
+            results = []
+            for index, (source_text, translated) in enumerate(
+                zip(texts, outputs, strict=True)
+            ):
+                results.append(
+                    TranslationResult(
+                        translated,
+                        TranslationMetrics.for_text(
+                            provider=candidate,
+                            model=getattr(active, "model", None),
+                            source_language=source_language,
+                            target_language=target_language,
+                            source_text=source_text,
+                            translated_text=translated,
+                            duration_ms=duration_ms if index == 0 else 0,
+                            success=True,
+                            retry_count=attempts,
+                            fallback_used=bool(position),
+                            requested_provider=requested,
+                            providers_used=[candidate],
+                            fallback_error_type=(
+                                original_error.error_type
+                                if position and original_error
+                                else None
+                            ),
+                            fallback_notice=fallback_notice,
+                        ),
+                    )
+                )
+            self._set_result(results[-1])
+            return results
+        # Every candidate failed: one failure result per input text, with
+        # the requested provider's error category in front.
+        final_error = (
+            original_error
+            or last_error
+            or ProviderConfigurationError(f"could not resolve provider: {requested}")
+        )
+        attempted = ", ".join(f"'{name}'" for name in candidates[1:])
+        fallback_notice = None
+        if len(candidates) > 1:
+            fallback_notice = (
+                f"Provider fallback attempted: requested '{requested}' "
+                f"failed and fallback provider(s) {attempted} "
+                "did not complete the translation."
+            )
+        results = [
+            TranslationResult(
+                text,
+                TranslationMetrics.for_text(
+                    provider=requested,
+                    model=None,
+                    source_language=source_language,
+                    target_language=target_language,
+                    source_text=text,
+                    translated_text=text,
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    success=False,
+                    error_type=final_error.error_type,
+                    retry_count=final_error.retry_count,
+                    requested_provider=requested,
+                    providers_used=list(candidates),
+                    error_message=None,
+                    fallback_error_type=final_error.error_type,
+                    fallback_notice=fallback_notice,
+                ),
+            )
+            for text in texts
+        ]
+        self._set_result(results[-1])
+        return results
 
     def _provider_chain(self, requested: str) -> tuple[str, ...]:
         """Resolve a bounded, deterministic fallback chain and reject cycles."""

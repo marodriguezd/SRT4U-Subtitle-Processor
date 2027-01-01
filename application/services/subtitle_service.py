@@ -913,7 +913,7 @@ class SubtitleService:
         items: List[SubtitleItem],
         target_language: str,
         source_language: str = "auto",
-        engine: str = "google",
+        engine: str = "marian",
         parallel: bool = True,
         progress_callback: Optional[Callable[[str, object], None]] = None,
         cancel_event: Optional["threading.Event"] = None,
@@ -1068,7 +1068,17 @@ class SubtitleService:
         completed = 0
         cancelled_early = False
 
-        if parallel:
+        supports_groups = getattr(self.translation_service, "supports_groups", None)
+        if supports_groups is not None and supports_groups(engine):
+            records, cancelled_early = self._translate_records_grouped(
+                items,
+                target_language=target_language,
+                source_language=source_language,
+                engine=engine,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+            )
+        elif parallel:
             with concurrent.futures.ThreadPoolExecutor(
                 max_workers=self.max_workers
             ) as executor:
@@ -1176,6 +1186,81 @@ class SubtitleService:
 
         return [record.item for record in ordered]
 
+    # Cues per batch call on the group path: bounds the cancellation
+    # latency while staying far above sentence-unit scale.
+    _GROUP_CHUNK = 64
+
+    def _translate_records_grouped(
+        self,
+        items: List[SubtitleItem],
+        *,
+        target_language: str,
+        source_language: str,
+        engine: str,
+        progress_callback: Optional[Callable[[str, object], None]],
+        cancel_event: Optional["threading.Event"],
+    ) -> tuple[List[Optional["_CueTranslation"]], bool]:
+        """Group path: a group-capable provider translates the file in chunks.
+
+        Records keep the per-cue shape of the per-cue path (one metric per
+        cue, failures keep the original text), so the shared aggregation
+        tail of :meth:`translate_subtitles` applies unchanged.
+        """
+        records: List[Optional[_CueTranslation]] = [None] * len(items)
+        positions: List[int] = []
+        for index, item in enumerate(items):
+            if item.text.strip():
+                positions.append(index)
+            else:
+                records[index] = _CueTranslation(
+                    position=index,
+                    item=item,
+                    metrics=None,
+                    failed=False,
+                    error_type=None,
+                    fallback_error_type=None,
+                    providers_used=[],
+                )
+        completed = 0
+        cancelled_early = False
+        for start in range(0, len(positions), self._GROUP_CHUNK):
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled_early = True
+                break
+            chunk = positions[start : start + self._GROUP_CHUNK]
+            texts = [items[index].text.strip() for index in chunk]
+            results = self.translation_service.translate_batch(
+                texts,
+                target_language=target_language,
+                source_language=source_language,
+                provider=engine,
+                progress_callback=progress_callback,
+            )
+            for position, result in zip(chunk, results, strict=True):
+                metric = result.metrics
+                failed = not metric.success
+                source_item = items[position]
+                records[position] = _CueTranslation(
+                    position=position,
+                    item=SubtitleItem(
+                        index=source_item.index,
+                        start_ms=source_item.start_ms,
+                        end_ms=source_item.end_ms,
+                        text=result.text,
+                        style=source_item.style,
+                        extra=source_item.extra,
+                    ),
+                    metrics=metric,
+                    failed=failed,
+                    error_type=metric.error_type if failed else None,
+                    fallback_error_type=metric.fallback_error_type,
+                    providers_used=list(metric.providers_used or [metric.provider]),
+                )
+            completed += len(chunk)
+            if progress_callback:
+                progress_callback("step_translating", (completed, len(positions)))
+        return records, cancelled_early
+
     def format_output(
         self,
         items: List[SubtitleItem],
@@ -1258,7 +1343,7 @@ class SubtitleService:
         do_translate: bool = False,
         target_language: Optional[str] = None,
         source_language: str = "auto",
-        engine: str = "google",
+        engine: str = "marian",
         target_format: Optional[str] = None,
         parallel: bool = True,
         shift_ms: int = 0,
