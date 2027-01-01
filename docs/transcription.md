@@ -82,10 +82,51 @@ oscilación queda registrada en el resultado (`language_switches`,
 `language_spans`, `language_oscillation_warning` en los metadatos; la API
 expone cambios y aviso) — es la limitación declarada del code-switching.
 Con un idioma fijado por el usuario no hay detección ni rescate: las
-ventanas se decodifican con ese idioma y la anotación es la suya. La
-reconciliación fina de las costuras dentro de un mismo idioma es trabajo
-de una pieza posterior. Los 15 idiomas del modelo están soportados;
-cualquier otro se rechaza antes de descargar nada.
+ventanas se decodifican con ese idioma y la anotación es la suya. Los 15
+idiomas del modelo están soportados; cualquier otro se rechaza antes de
+descargar nada.
+
+El post-proceso (pieza P3, `transcription_post.py`) convierte el flujo
+de palabras enrutado en los segmentos finales, en tres pasos. Primero
+**reconcilia** los puntos donde dos unidades se tocan — fronteras de
+ventana y de idioma y los tramos de rescate — con la propiedad que el
+estudio de formato largo fijó como defecto a retirar (la costura como
+concentrador de error por duplicación): cada palabra hablada aparece
+exactamente una vez y el orden temporal se conserva. Donde dos unidades
+se solapan, la zona de solape es de la unidad posterior y las palabras
+de la anterior centradas en ella se descartan, salvo que la posterior
+no tenga palabras centradas en la zona (una copia vacía no borra nada);
+y una palabra que repite a otra ya conservada de otra unidad — mismo
+texto normalizado y solape temporal mayor que la mitad del tramo
+corto — se descarta, quedándose la copia centrada dentro de su propio
+tramo. Sobre el material grabado del estudio, esta regla mide densidad
+de error en la costura ×1,00 (EN) / ×1,19 (ES) frente al ×3,6 / ×2,7
+del cosido del estudio, con WER global mejor que el de ese cosido
+(3,75 % frente a 4,82 %; 15,63 % frente a 17,78 %); el balance de
+palabras en la zona queda en el suelo de una sola copia (−2,9 % EN,
++9,1 % ES: cada copia por separado ya trae ese exceso contra la
+referencia automática), y a nivel de fichero completo en 0,984 / 1,017.
+Después **formatea los dígitos** por palabra según el idioma de su
+tramo, y solo donde la lectura es inequívoca: el separador decimal de
+un decimal suelto (uno o dos dígitos de fracción) pasa al del idioma
+(coma en es/de/fr/it, punto en en/zh) y el signo de porcentaje se
+separa solo en español («100 %»). Los grupos de miles conservan el
+formato del motor («2,500», «2.500») y el post nunca inventa un
+separador ni un signo: las dos pérdidas medidas en el reconocimiento
+(«dos coma cinco por ciento» → «2 5» y «veintinueve euros con noventa
+y cinco céntimos» → «29 95 euros») quedan como limitación declarada
+del motor, porque el formato no puede recuperar información que el
+reconocimiento no emitió. Por último **segmenta** cada tramo de idioma
+en cues: corte tras puntuación final de frase, corte ante una pausa
+mayor de 700 ms, y techos de 7 s y 84 caracteres; cuando un techo
+fuerza el corte, este cae en la última puntuación de cláusula (, ; :)
+que deje una cabeza sustancial, en vez de partir a mitad de cláusula.
+Ningún cue cruza un cambio de idioma. El contrato vive en
+`tests/test_transcription_post.py`; la certificación de formato largo
+de la cadena enrutada completa es opt-in en
+`tests/test_transcription_cohere_real.py` (puertas de WER por vídeo
+del estudio y balance global) y queda pendiente de la sesión del
+portátil junto a la medición P0.
 
 La certificación del proveedor en la suite usa un binario stub con salidas
 `-ojf` reales grabadas en el estudio (`tests/test_transcription_cohere.py`)

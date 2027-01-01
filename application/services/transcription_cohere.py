@@ -36,6 +36,10 @@ from .transcription_models import (
     TranscriptionResult,
     TranscriptionSegment,
 )
+from .transcription_post import PostUnit, PostWord
+from .transcription_post import assemble_units as _post_assemble_units
+from .transcription_post import reconcile_units as _post_reconcile_units
+from .transcription_post import stream_groups as _post_stream_groups
 from .transcription_pre_asr import (
     OSCILLATION_SWITCH_THRESHOLD,
     WINDOW_CAP_MS,
@@ -99,7 +103,7 @@ COHERE_LANGUAGES = (
     "zh",
 )
 
-# Fragment loop: 60 s chunks, 5 s overlap (study design); seam policy is P3.
+# Fragment loop: 60 s chunks, 5 s overlap (study design).
 CHUNK_SECONDS = 60
 OVERLAP_SECONDS = 5
 
@@ -108,12 +112,6 @@ OVERLAP_SECONDS = 5
 VRAM_PER_INSTANCE_MIB = 1200
 MAX_PARALLEL_WIDTH = 3
 
-# Segmentation ceilings for the direct P1 grouping of words into cues.
-MAX_SEGMENT_MS = 7000
-MAX_SEGMENT_CHARS = 84
-GAP_BREAK_MS = 700
-
-_SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]]*$")
 _BACKEND_TOKEN = re.compile(r"backend\s+([A-Za-z]+)\d*")
 _LOAD_BACKEND = re.compile(r"load_backend: loaded\s+([A-Za-z]+)\s+backend")
 _DURATION = re.compile(r"Duration:\s*(\d+):(\d+):(\d+)\.(\d+)")
@@ -454,57 +452,21 @@ def chunk_bounds(duration_ms: int) -> List[Tuple[int, int]]:
 def assemble_segments(
     chunk_words: List[List[_Word]], bounds: List[Tuple[int, int]]
 ) -> List[TranscriptionSegment]:
-    """Merge per-chunk words into cues with the direct P1 grouping policy.
+    """Merge per-chunk words into cues through the post stage (P3).
 
-    Each chunk owns the words starting before the next chunk starts, so the
-    overlap is never double-counted; grouping breaks on sentence-final
-    punctuation, long pauses and the safety ceilings above.
+    The chunks become post units with no language, so the direct path
+    shares the routed chain's reconciliation and segmentation policy.
     """
-    owned: List[_Word] = []
-    for index, words in enumerate(chunk_words):
-        if index + 1 < len(bounds):
-            limit = bounds[index + 1][0]
-            owned.extend(word for word in words if word.start_ms < limit)
-        else:
-            owned.extend(words)
-    owned.sort(key=lambda word: (word.start_ms, word.end_ms))
-    return _group_words_into_segments(owned)
-
-
-def _group_words_into_segments(words: List[_Word]) -> List[TranscriptionSegment]:
-    """Group time-ordered words into cues (sentence end, pause, ceilings)."""
-    segments: List[TranscriptionSegment] = []
-    current: List[_Word] = []
-
-    def flush() -> None:
-        if not current:
-            return
-        text = " ".join(word.text for word in current).strip()
-        if text:
-            segments.append(
-                TranscriptionSegment(
-                    index=len(segments) + 1,
-                    start_ms=current[0].start_ms,
-                    end_ms=max(word.end_ms for word in current),
-                    text=text,
-                )
-            )
-        current.clear()
-
-    for word in words:
-        if current:
-            gap = word.start_ms - current[-1].end_ms
-            span = word.end_ms - current[0].start_ms
-            chars = (
-                sum(len(item.text) for item in current) + len(current) + len(word.text)
-            )
-            if gap > GAP_BREAK_MS or span > MAX_SEGMENT_MS or chars > MAX_SEGMENT_CHARS:
-                flush()
-        current.append(word)
-        if _SENTENCE_END.search(word.text):
-            flush()
-    flush()
-    return segments
+    units = [
+        PostUnit(
+            start,
+            end,
+            None,
+            tuple(PostWord(word.start_ms, word.end_ms, word.text) for word in words),
+        )
+        for words, (start, end) in zip(chunk_words, bounds, strict=True)
+    ]
+    return _post_assemble_units(units)
 
 
 # One decoded span of the routed timeline: (start, end, language, words).
@@ -512,60 +474,37 @@ def _group_words_into_segments(words: List[_Word]) -> List[TranscriptionSegment]
 RoutedUnit = Tuple[int, int, Optional[str], List[_Word]]
 
 
-def _word_stream(units: List[RoutedUnit]) -> List[Tuple[_Word, Optional[str]]]:
-    """Every decoded word with its unit's language, in timeline order."""
-    stream = [(word, unit[2]) for unit in units for word in unit[3]]
-    stream.sort(key=lambda item: (item[0].start_ms, item[0].end_ms))
-    return stream
+def _to_post_units(units: List[RoutedUnit]) -> List[PostUnit]:
+    return [
+        PostUnit(
+            start,
+            end,
+            language,
+            tuple(PostWord(word.start_ms, word.end_ms, word.text) for word in words),
+        )
+        for start, end, language, words in units
+    ]
 
 
 def assemble_routed_units(units: List[RoutedUnit]) -> List[TranscriptionSegment]:
-    """Assemble cues per language run; no cue ever crosses a language change.
+    """Assemble cues through the post stage; no cue crosses a language.
 
-    The word stream is cut wherever the language changes — a rescue
-    inside a window splits the window's run around it — and each run is
-    assembled on its own and annotated with its language.
+    The post reconciles the units where they touch (window and rescue
+    seams), formats digits per run language and segments each run, so
+    the P2 invariant holds on the reconciled stream.
     """
-    segments: List[TranscriptionSegment] = []
-    run_words: List[_Word] = []
-    run_language: Optional[str] = None
-
-    def flush() -> None:
-        if run_words:
-            for segment in _group_words_into_segments(run_words):
-                segment.language = run_language
-                segments.append(segment)
-        run_words.clear()
-
-    for word, language in _word_stream(units):
-        if run_words and language != run_language:
-            flush()
-        run_language = language
-        run_words.append(word)
-    flush()
-    segments.sort(key=lambda segment: (segment.start_ms, segment.end_ms))
-    for position, segment in enumerate(segments, 1):
-        segment.index = position
-    return segments
+    return _post_assemble_units(_to_post_units(units))
 
 
 def language_groups(
     units: List[RoutedUnit],
 ) -> List[Tuple[Optional[str], int, int, int]]:
-    """(language, start, end, word count) per maximal same-language run."""
-    groups: List[Tuple[Optional[str], int, int, int]] = []
-    for word, language in _word_stream(units):
-        if groups and groups[-1][0] == language:
-            prev = groups[-1]
-            groups[-1] = (
-                language,
-                prev[1],
-                max(prev[2], word.end_ms),
-                prev[3] + 1,
-            )
-        else:
-            groups.append((language, word.start_ms, word.end_ms, 1))
-    return groups
+    """(language, start, end, word count) per maximal same-language run.
+
+    Computed on the reconciled stream, so a dropped duplicate never
+    leaves a phantom language span behind.
+    """
+    return _post_stream_groups(_post_reconcile_units(_to_post_units(units)))
 
 
 def _sha256_of(path: Path) -> str:
