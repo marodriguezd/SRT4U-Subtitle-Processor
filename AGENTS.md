@@ -394,6 +394,27 @@ without it, the Python implementation computes the same results
   history only ever show the error type or the generic message.
   Enforcement:
   `tests/test_transcription_cohere.py::test_stub_failure_tail_is_bounded_and_never_reaches_safe_detail`.
+- The Silero silence map comes from a separate `--vad`-only run of the
+  pinned binary, never combined with a transcription run (with
+  `cohere_v2` the flag ends the run without transcribing); the parsed
+  segment lines must agree with the run's own final count, or the stage
+  fails typed instead of returning an unverified map. Enforcement:
+  `tests/test_transcription_pre_asr.py::test_vad_log_parsing_rejects_unverifiable_output`.
+- Routing cuts fall only in silences: windows group consecutive speech
+  up to the engine's 35 s internal chunk, each segment carries its
+  routed language, and in auto mode speech the engine dropped inside a
+  committed window is re-decoded on its own, so a foreign-language
+  insert is recovered instead of lost. Enforcement:
+  `tests/test_transcription_pre_asr.py::test_mixed_insert_in_the_middle_is_rescued`
+  and
+  `tests/test_transcription_pre_asr.py::test_monolingual_dense_speech_never_splits`.
+- Language oscillation is a declared limitation, not a silent one: at
+  four or more detected language switches the run warns on every surface
+  and records the switches and spans in the result; a user-fixed
+  language disables detection and rescue entirely. Enforcement:
+  `tests/test_transcription_pre_asr.py::test_oscillation_warns_and_is_recorded`
+  and
+  `tests/test_transcription_pre_asr.py::test_fixed_language_disables_routing_detection`.
 - Upload caps are centralized and distinct: subtitle uploads 5 MB, media
   uploads 500 MB, enforced from `application/api/deps.py` constants and
   their route-level counterparts. Enforcement:

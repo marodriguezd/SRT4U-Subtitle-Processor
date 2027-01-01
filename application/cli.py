@@ -1384,6 +1384,14 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                 file=sys.stderr,
             )
             return
+        if step == "language_oscillation":
+            print(
+                f"... language warning: the audio switches language "
+                f"{payload.get('language_switches')} times; short inserts "
+                "in another language may be missed",
+                file=sys.stderr,
+            )
+            return
         if "segments" in payload:
             ratio = payload.get("ratio")
             suffix = f" ({ratio * 100:.0f}%)" if isinstance(ratio, float) else ""
@@ -1789,7 +1797,14 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         if isinstance(payload, dict) and payload.get("state") == "started":
             print(f"... etapa: {stage}", file=sys.stderr)
         elif stage == "transcription" and isinstance(payload, dict):
-            if payload.get("backend_diverged"):
+            if payload.get("language_oscillation"):
+                print(
+                    f"... transcription language warning: "
+                    f"{payload.get('language_switches')} language switches; "
+                    "short inserts in another language may be missed",
+                    file=sys.stderr,
+                )
+            elif payload.get("backend_diverged"):
                 print(
                     f"... transcription backend diverged: {payload.get('backend')} "
                     f"(probe declared {payload.get('probe_backend')})",

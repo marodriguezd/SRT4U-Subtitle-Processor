@@ -2515,6 +2515,18 @@ class MainWindow(QMainWindow):
                 ),
             )
             return
+        if step_name == "language_oscillation" and isinstance(payload, dict):
+            modal.update_step(
+                0,
+                done=False,
+                text_override=t(
+                    "transcribe.language_oscillation",
+                    "Warning: the audio switches language {switches} "
+                    "times; short inserts in another language may be missed",
+                    switches=str(payload.get("language_switches", "")),
+                ),
+            )
+            return
         if step_name == "backend" and isinstance(payload, dict):
             modal.update_step(
                 0,
@@ -3108,6 +3120,11 @@ class MainWindow(QMainWindow):
                     text = f"{stage_name} ({int(intra * 100)}%)"
                 elif isinstance(payload.get("segments"), int):
                     text = f"{stage_name} ({payload['segments']} cues)"
+                elif payload.get("language_oscillation"):
+                    text = (
+                        f"{stage_name} ({payload['language_switches']} "
+                        "language switches)"
+                    )
                 elif payload.get("backend_diverged"):
                     text = (
                         f"{stage_name} ({payload['backend']}, "

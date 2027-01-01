@@ -36,6 +36,14 @@ from .transcription_models import (
     TranscriptionResult,
     TranscriptionSegment,
 )
+from .transcription_pre_asr import (
+    OSCILLATION_SWITCH_THRESHOLD,
+    WINDOW_CAP_MS,
+    SpeechSegment,
+    build_routing_windows,
+    parse_vad_segments,
+    uncovered_speech,
+)
 from .transcription_providers import (
     ProgressCallback,
     TranscriptionCancelledError,
@@ -460,7 +468,11 @@ def assemble_segments(
         else:
             owned.extend(words)
     owned.sort(key=lambda word: (word.start_ms, word.end_ms))
+    return _group_words_into_segments(owned)
 
+
+def _group_words_into_segments(words: List[_Word]) -> List[TranscriptionSegment]:
+    """Group time-ordered words into cues (sentence end, pause, ceilings)."""
     segments: List[TranscriptionSegment] = []
     current: List[_Word] = []
 
@@ -479,7 +491,7 @@ def assemble_segments(
             )
         current.clear()
 
-    for word in owned:
+    for word in words:
         if current:
             gap = word.start_ms - current[-1].end_ms
             span = word.end_ms - current[0].start_ms
@@ -493,6 +505,67 @@ def assemble_segments(
             flush()
     flush()
     return segments
+
+
+# One decoded span of the routed timeline: (start, end, language, words).
+# The language is None when the decode carried no detection at all.
+RoutedUnit = Tuple[int, int, Optional[str], List[_Word]]
+
+
+def _word_stream(units: List[RoutedUnit]) -> List[Tuple[_Word, Optional[str]]]:
+    """Every decoded word with its unit's language, in timeline order."""
+    stream = [(word, unit[2]) for unit in units for word in unit[3]]
+    stream.sort(key=lambda item: (item[0].start_ms, item[0].end_ms))
+    return stream
+
+
+def assemble_routed_units(units: List[RoutedUnit]) -> List[TranscriptionSegment]:
+    """Assemble cues per language run; no cue ever crosses a language change.
+
+    The word stream is cut wherever the language changes — a rescue
+    inside a window splits the window's run around it — and each run is
+    assembled on its own and annotated with its language.
+    """
+    segments: List[TranscriptionSegment] = []
+    run_words: List[_Word] = []
+    run_language: Optional[str] = None
+
+    def flush() -> None:
+        if run_words:
+            for segment in _group_words_into_segments(run_words):
+                segment.language = run_language
+                segments.append(segment)
+        run_words.clear()
+
+    for word, language in _word_stream(units):
+        if run_words and language != run_language:
+            flush()
+        run_language = language
+        run_words.append(word)
+    flush()
+    segments.sort(key=lambda segment: (segment.start_ms, segment.end_ms))
+    for position, segment in enumerate(segments, 1):
+        segment.index = position
+    return segments
+
+
+def language_groups(
+    units: List[RoutedUnit],
+) -> List[Tuple[Optional[str], int, int, int]]:
+    """(language, start, end, word count) per maximal same-language run."""
+    groups: List[Tuple[Optional[str], int, int, int]] = []
+    for word, language in _word_stream(units):
+        if groups and groups[-1][0] == language:
+            prev = groups[-1]
+            groups[-1] = (
+                language,
+                prev[1],
+                max(prev[2], word.end_ms),
+                prev[3] + 1,
+            )
+        else:
+            groups.append((language, word.start_ms, word.end_ms, 1))
+    return groups
 
 
 def _sha256_of(path: Path) -> str:
@@ -919,6 +992,76 @@ class CohereProvider(TranscriptionProvider):
         if proc.returncode != 0 or not dest.is_file():
             raise TranscriptionFFmpegError("FFmpeg could not extract an audio chunk")
 
+    def _extract_audio(self, ffmpeg: str, media_path: str, dest: Path) -> None:
+        """The whole media as one 16 kHz mono WAV, the pre-ASR working copy."""
+        argv = [
+            ffmpeg,
+            "-y",
+            "-i",
+            media_path,
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            str(dest),
+        ]
+        try:
+            proc = subprocess.run(
+                argv, capture_output=True, text=True, timeout=600, check=False
+            )
+        except OSError, subprocess.SubprocessError:
+            raise TranscriptionFFmpegError(
+                "FFmpeg could not extract the audio track"
+            ) from None
+        if proc.returncode != 0 or not dest.is_file():
+            raise TranscriptionFFmpegError("FFmpeg could not extract the audio track")
+
+    def _run_vad_stage(
+        self,
+        binary: Path,
+        env: Dict[str, str],
+        model_path: Path,
+        wav_path: Path,
+        cancel_event: Optional[threading.Event],
+        work_dir: Path,
+    ) -> List[SpeechSegment]:
+        """Silero silence map from a separate ``--vad``-only run of the binary.
+
+        The flag is never combined with a transcription run (with
+        ``cohere_v2`` it ends rc=0 without transcribing); as its own
+        stage that is the point — only the VAD segment lines are read,
+        and output that cannot be verified whole fails typed.
+        """
+        returncode, stderr = self._run_process(
+            [
+                str(binary),
+                "-m",
+                str(model_path),
+                "-f",
+                str(wav_path),
+                "--vad",
+                "--vad-export",
+                str(work_dir / "vad-bounds.json"),
+                "-of",
+                str(work_dir / "vad"),
+            ],
+            env,
+            cancel_event,
+            timeout_s=1800,
+        )
+        if returncode != 0:
+            tail = stderr.strip()[-300:]
+            raise TranscriptionUnknownError(
+                f"CrispASR VAD stage exited with code {returncode}: {tail}"
+            )
+        try:
+            return parse_vad_segments(stderr)
+        except ValueError as exc:
+            raise TranscriptionUnknownError(
+                f"CrispASR VAD stage output could not be verified: {exc}"
+            ) from exc
+
     def transcribe(
         self,
         media_path: str,
@@ -979,7 +1122,6 @@ class CohereProvider(TranscriptionProvider):
         model_path = self._ensure_model(progress_callback)
         ffmpeg = self._ffmpeg()
         duration_ms = self._media_duration_ms(ffmpeg, media_path)
-        bounds = chunk_bounds(duration_ms)
 
         with tempfile.TemporaryDirectory(prefix="srt4u-cohere-") as tmp:
             work_dir = Path(tmp)
@@ -1005,91 +1147,178 @@ class CohereProvider(TranscriptionProvider):
                 )
             width = parallel_width(declared, self._vram_mib)
 
-            def work(
-                index: int, start_ms: int, end_ms: int
-            ) -> Tuple[int, List[_Word], str, Optional[str]]:
+            # Pre-ASR: one working WAV, the Silero map, routing windows.
+            audio_wav = work_dir / "audio.wav"
+            self._extract_audio(ffmpeg, media_path, audio_wav)
+            speech = self._run_vad_stage(
+                binary, env, model_path, audio_wav, cancel_event, work_dir
+            )
+            windows = build_routing_windows(speech, duration_ms)
+            declarations = {declared}
+            work_backends: set[str] = set()
+            signalled: set[str] = set()
+
+            def note_backend(unit_backend: str, label: str) -> None:
+                declarations.add(unit_backend)
+                work_backends.add(unit_backend)
+                if unit_backend != declared and unit_backend not in signalled:
+                    # A unit fell off the probe's backend: say so now,
+                    # not only in the finished result's metadata.
+                    signalled.add(unit_backend)
+                    logger.warning(
+                        "CrispASR %s declared backend %s, "
+                        "the startup probe declared %s",
+                        label,
+                        unit_backend,
+                        declared,
+                    )
+                    if progress_callback is not None:
+                        progress_callback(
+                            "backend_diverged",
+                            {
+                                "backend": unit_backend,
+                                "probe_backend": declared,
+                                "expected": expected,
+                                "backend_diverged": True,
+                            },
+                        )
+
+            def decode(
+                tag: str, start_ms: int, end_ms: int, run_language: Optional[str]
+            ) -> Tuple[List[_Word], str, Optional[str]]:
                 if cancel_event is not None and cancel_event.is_set():
                     raise TranscriptionCancelledError("transcription cancelled")
-                wav = work_dir / f"chunk-{index}.wav"
-                self._extract_chunk(ffmpeg, media_path, start_ms, end_ms, wav)
-                payload, chunk_backend = self._run_crispasr(
+                wav = work_dir / f"{tag}.wav"
+                self._extract_chunk(ffmpeg, str(audio_wav), start_ms, end_ms, wav)
+                payload, unit_backend = self._run_crispasr(
                     binary,
                     env,
                     model_path,
                     wav,
-                    work_dir / f"chunk-{index}",
-                    language,
+                    work_dir / tag,
+                    run_language,
                     cancel_event,
                 )
                 words, detected = parse_ojf_words(payload)
                 shifted = [
-                    _Word(
-                        word.start_ms + start_ms,
-                        word.end_ms + start_ms,
-                        word.text,
-                    )
+                    _Word(word.start_ms + start_ms, word.end_ms + start_ms, word.text)
                     for word in words
                 ]
-                return index, shifted, chunk_backend, detected
+                return shifted, unit_backend, detected
 
-            results: Dict[int, Tuple[List[_Word], str]] = {}
-            declarations = {declared}
-            signalled: set[str] = set()
-            detected_language: Optional[str] = None
-            with ThreadPoolExecutor(max_workers=width) as pool:
-                futures = {
-                    pool.submit(work, index, start, end): index
-                    for index, (start, end) in enumerate(bounds)
-                }
-                completed = 0
-                for future in as_completed(futures):
-                    index, words, chunk_backend, detected = future.result()
-                    results[index] = (words, chunk_backend)
-                    declarations.add(chunk_backend)
-                    if chunk_backend != declared and chunk_backend not in signalled:
-                        # A chunk fell off the probe's backend: say so now,
-                        # not only in the finished result's metadata.
-                        signalled.add(chunk_backend)
-                        logger.warning(
-                            "CrispASR chunk %d declared backend %s, "
-                            "the startup probe declared %s",
-                            index,
-                            chunk_backend,
-                            declared,
-                        )
+            def unit_language(
+                detected: Optional[str], fallback: Optional[str]
+            ) -> Optional[str]:
+                # No detection and no legitimate fallback means the
+                # annotation stays None; a language is never invented.
+                if language is not None:
+                    return language
+                if detected:
+                    return detected.split("-")[0].casefold()
+                return fallback
+
+            units: List[RoutedUnit] = []
+            window_languages: Dict[int, Optional[str]] = {}
+            if windows:
+                with ThreadPoolExecutor(max_workers=width) as pool:
+                    futures = {
+                        pool.submit(
+                            decode,
+                            f"window-{index}",
+                            window.start_ms,
+                            window.end_ms,
+                            language,
+                        ): index
+                        for index, window in enumerate(windows)
+                    }
+                    completed = 0
+                    for future in as_completed(futures):
+                        index = futures[future]
+                        words, unit_backend, detected = future.result()
+                        note_backend(unit_backend, f"window {index}")
+                        window = windows[index]
+                        resolved = unit_language(detected, None)
+                        window_languages[index] = resolved
+                        units.append((window.start_ms, window.end_ms, resolved, words))
+                        completed += 1
                         if progress_callback is not None:
                             progress_callback(
-                                "backend_diverged",
+                                "transcribing",
                                 {
-                                    "backend": chunk_backend,
-                                    "probe_backend": declared,
-                                    "expected": expected,
-                                    "backend_diverged": True,
+                                    "segments": len(assemble_routed_units(units)),
+                                    "ratio": completed / len(windows),
                                 },
                             )
-                    if detected_language is None:
-                        detected_language = detected
-                    completed += 1
-                    if progress_callback is not None:
-                        partial = [
-                            results.get(i, ([], ""))[0] for i in range(len(bounds))
-                        ]
-                        progress_callback(
-                            "transcribing",
-                            {
-                                "segments": len(assemble_segments(partial, bounds)),
-                                "ratio": completed / len(bounds),
-                            },
-                        )
 
-        chunk_words = [results[index][0] for index in range(len(bounds))]
-        segments = assemble_segments(chunk_words, bounds)
-        final_language = language or detected_language or "en"
+            # Coverage rescue (auto language only): speech the engine
+            # dropped inside a committed window is decoded on its own.
+            rescued = 0
+            if language is None and units:
+                word_spans = [
+                    (word.start_ms, word.end_ms) for unit in units for word in unit[3]
+                ]
+                gaps = uncovered_speech(speech, word_spans)
+                if gaps:
+                    with ThreadPoolExecutor(max_workers=width) as pool:
+                        rescue_futures = {
+                            pool.submit(
+                                decode,
+                                f"rescue-{index}",
+                                gap.start_ms,
+                                gap.end_ms,
+                                None,
+                            ): gap
+                            for index, gap in enumerate(gaps)
+                        }
+                        for future in as_completed(rescue_futures):
+                            gap = rescue_futures[future]
+                            words, unit_backend, detected = future.result()
+                            note_backend(unit_backend, "rescue")
+                            if not words:
+                                continue
+                            owner = next(
+                                (
+                                    window_languages[index]
+                                    for index, window in enumerate(windows)
+                                    if window.start_ms <= gap.start_ms
+                                    and gap.end_ms <= window.end_ms
+                                ),
+                                None,
+                            )
+                            resolved = unit_language(detected, owner)
+                            units.append((gap.start_ms, gap.end_ms, resolved, words))
+                            rescued += 1
+
+        segments = assemble_routed_units(units)
+        groups = language_groups(units)
+        switches = len(groups) - 1 if groups else 0
+        oscillation = language is None and switches >= OSCILLATION_SWITCH_THRESHOLD
+        if groups:
+            dominant = max(groups, key=lambda group: group[3])[0] or "en"
+        else:
+            dominant = "en"
+        final_language = language or dominant
+        if oscillation:
+            logger.warning(
+                "Language detection switched %d times in one file; "
+                "short inserts in another language may be missed",
+                switches,
+            )
+            if progress_callback is not None:
+                progress_callback(
+                    "language_oscillation",
+                    {
+                        "language_oscillation": True,
+                        "language_switches": switches,
+                        "languages": sorted(
+                            {group[0] for group in groups if group[0] is not None}
+                        ),
+                    },
+                )
         processing_ms = int((time.perf_counter() - started) * 1000)
         all_declarations = sorted(declarations)
         # The headline backend is the one the work ran on, never the probe's
-        # when the chunks diverged from it ("mixed" when they split).
-        work_backends = {results[index][1] for index in range(len(bounds))}
+        # when the units diverged from it ("mixed" when they split).
         headline = declared
         if work_backends and work_backends != {declared}:
             mismatch = True
@@ -1122,8 +1351,19 @@ class CohereProvider(TranscriptionProvider):
                 "runtime": f"crispasr {CRISPASR_VERSION}",
                 "runtime_variant": asset.variant if asset else "external",
                 "parallel_width": width,
-                "chunk_seconds": CHUNK_SECONDS,
-                "overlap_seconds": OVERLAP_SECONDS,
+                "window_seconds": WINDOW_CAP_MS // 1000,
+                "vad_speech_segments": len(speech),
+                "routed_windows": len(windows),
+                "rescued_spans": rescued,
+                "languages": sorted(
+                    {group[0] for group in groups if group[0] is not None}
+                ),
+                "language_spans": [
+                    {"language": group[0], "start_ms": group[1], "end_ms": group[2]}
+                    for group in groups
+                ],
+                "language_switches": switches,
+                "language_oscillation_warning": oscillation,
             },
         )
 

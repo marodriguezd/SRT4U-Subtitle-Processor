@@ -16,6 +16,15 @@ the word error rate against it must stay under ``SRT4U_TEST_MAX_WER``
 corpus and 5.44 % ES / 4.18 % EN on the maintainer's own clips).
 ``SRT4U_TEST_EXPECT_BACKEND`` pins the declared-backend evidence rule: a
 run that lands on any other backend fails here instead of passing quietly.
+
+The pre-ASR router is certified here too: on a monolingual corpus clip
+with ``SRT4U_TEST_LANGUAGE=auto`` the run must report
+``language_switches == 0`` (no false splits) and annotate every segment
+with the clip's language. For a mixed-language clip from the hot-words
+study's battery, set ``SRT4U_TEST_EXPECT_SWITCHES`` to the number of
+language runs minus one and the rescued insert must appear in the
+transcript (covered by the WER/reference check when the reference
+contains it).
 """
 
 import os
@@ -88,6 +97,18 @@ def test_real_cohere_transcribes_media(tmp_path):
     assert result.success
     assert result.segments, "no segments transcribed"
     assert result.metadata.get("backend"), "the run must declare its backend"
+    if language == "auto":
+        expected_switches = os.environ.get("SRT4U_TEST_EXPECT_SWITCHES", "")
+        if expected_switches:
+            assert result.metadata["language_switches"] == int(expected_switches), (
+                result.metadata
+            )
+        else:
+            # Monolingual corpus clip: the router must not invent splits.
+            assert result.metadata["language_switches"] == 0, result.metadata
+            assert all(
+                segment.language == result.language for segment in result.segments
+            )
     expected_backend = os.environ.get("SRT4U_TEST_EXPECT_BACKEND", "")
     if expected_backend:
         assert result.metadata["backend"] == expected_backend, result.metadata

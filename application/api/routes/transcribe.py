@@ -125,6 +125,10 @@ async def transcribe(
                 ),
                 backend_mismatch=result.metadata.get("backend_mismatch"),
                 backend_declarations=result.metadata.get("backend_declarations"),
+                language_switches=result.metadata.get("language_switches"),
+                language_oscillation_warning=result.metadata.get(
+                    "language_oscillation_warning"
+                ),
             )
             return payload.model_dump(mode="json")
         except TranscriptionError as exc:
