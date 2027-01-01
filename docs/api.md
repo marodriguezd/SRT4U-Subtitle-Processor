@@ -39,8 +39,8 @@ no server paths, no stderr contents in client messages).
 | `POST /api/v1/qa` | File upload → deterministic QA (`strict` form flag; 409 on strict failure) |
 | `POST /api/v1/translate` | File + options → **job** (202 `{job_id}`) |
 | `POST /api/v1/process` | File + clean/translate options → **job** (202) |
-| `POST /api/v1/transcribe` | Media + model/language → **job** (202; Whisper `[transcription]` extra) |
-| `POST /api/v1/pipeline` | Media/subtitle + pipeline options → **job** (202; full chain) |
+| `POST /api/v1/transcribe` | Media + provider/model/language → **job** (202; `provider=whisper` needs the `[transcription]` extra, `provider=cohere` downloads its pinned CrispASR runtime and model on first use and reports the declared backend in the result metrics) |
+| `POST /api/v1/pipeline` | Media/subtitle + pipeline options → **job** (202; full chain; transcription provider via `transcription_provider`) |
 | `GET /api/v1/jobs` | Local in-memory jobs |
 | `GET /api/v1/jobs/{id}` | Status + `result` / `error` |
 | `DELETE /api/v1/jobs/{id}` | Best-effort cancel: queued jobs are dropped; a **running job is not interrupted** — it finishes in the background and only its result is discarded (409 when already terminal). The OpenAPI documents `result` per operation (`process` → `ProcessResultModel` with `parse_issues`, `translate` → `TranslationResultModel`, `transcription` → `TranscriptionResultModel`). |

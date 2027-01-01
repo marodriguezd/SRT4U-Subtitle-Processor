@@ -1,4 +1,4 @@
-# Transcripción audiovisual con Whisper (local, opcional)
+# Transcripción audiovisual local (Whisper y Cohere)
 
 SRT4U convierte audio/vídeo en subtítulos que entran directamente al flujo
 existente: Analytics → QA → limpieza → traducción → exportación → burn-in.
@@ -7,9 +7,10 @@ existente: Analytics → QA → limpieza → traducción → exportación → bu
 
 ```
 TranscriptionProvider (ABC, application/services/transcription_providers.py)
-        │ registry TranscriptionRegistry ("whisper")
+        │ registry TranscriptionRegistry ("whisper", "cohere")
         ▼
 WhisperProvider (transcription_whisper.py, faster-whisper perezoso)
+CohereProvider (transcription_cohere.py, binario compañero CrispASR)
         │ TranscriptionResult + TranscriptionMetrics (transcription_models.py)
         ▼
 TranscriptionService (coordinador: valida medio, resuelve backend, renderiza)
@@ -33,6 +34,44 @@ otro motor se añade implementando `TranscriptionProvider` y registrándolo.
 `faster-whisper` nunca se importa en el arranque: el import es perezoso y su
 ausencia produce `provider_not_installed` con la instrucción de instalación.
 Sin GPU todo funciona en CPU (`int8`); con CUDA disponible se usa `float16`.
+
+## Proveedor Cohere: CrispASR fijado y backend declarado
+
+El proveedor `cohere` ejecuta el binario compañero CrispASR 0.8.61 con el
+modelo Cohere Transcribe 2.0 Nano (GGUF q8_0, Apache-2.0). Nada se empaqueta:
+el runtime y el modelo se descargan en el primer uso, fijados por versión y
+SHA-256 por plataforma (en Linux x86_64 con CUDA, también las ruedas CUDA 13
+de PyPI que traen `libcudart`/`libcublas`, porque la tarball de CrispASR no
+las incluye). Todo queda en la carpeta `cohere` del directorio de
+configuración (variables `SRT4U_COHERE_DIR`, `SRT4U_COHERE_BIN` y
+`SRT4U_COHERE_MODEL` para reubicar o sustituir piezas).
+
+La escalera de backend es CUDA (ancho por VRAM sondeada: una instancia por
+cada ~1200 MiB, máximo 3) → Vulkan en GPU integrada → CPU. Ningún escalón es
+silencioso: al primer uso, una sonda de arranque (1 s de silencio) obliga al
+runtime a declarar su backend en su propio log; esa declaración — no la
+esperada — es la que viaja en `TranscriptionResult.metadata`
+(`backend`, `backend_expected`, `backend_mismatch`) y en
+`TranscriptionMetrics.device`, visible en CLI, API y GUI. Las cifras
+definitivas de la escalera se fijan con la medición P0 en el portátil de
+referencia; hasta entonces la regla de ancho es la medida en el estudio de
+ASR de escritorio (ancho 3 con pico de 3,4 GB en una tarjeta de 4 GB).
+
+El audio se trocea en fragmentos de 60 s con 5 s de solape (extraídos como
+WAV 16 kHz mono con el FFmpeg del producto) y cada fragmento se transcribe
+con `-ojf`: los segmentos nacen de los tiempos por palabra, nunca del bloque
+único de la salida por defecto, y el `--vad` integrado de CrispASR 0.8.61 no
+se usa (con `cohere_v2` termina sin transcribir). Cada fragmento aporta las
+palabras cuyo inicio cae en su ventana propia; la reconciliación fina de las
+costuras entre fragmentos es trabajo de una pieza posterior. Los 15 idiomas
+del modelo están soportados; cualquier otro se rechaza antes de descargar
+nada.
+
+La certificación del proveedor en la suite usa un binario stub con salidas
+`-ojf` reales grabadas en el estudio (`tests/test_transcription_cohere.py`).
+La corrida real de extremo a extremo es opt-in
+(`tests/test_transcription_cohere_real.py`, ver `docs/testing.md`) y queda
+pendiente de la sesión de medición en el portátil.
 
 ## Instalación
 

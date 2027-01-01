@@ -72,6 +72,35 @@ A GPU is optional: with `device=auto` a failed CUDA initialization falls back
 to CPU. Without the extra or the opt-in switch the test is skipped, never
 passed.
 
+## Real Cohere inference (opt-in)
+
+Prerequisites: a local media file with a human-verified reference (subtitle
+or plain text) and network access for the one-time download of the pinned
+CrispASR runtime and the Cohere model (~740 MB; more on Linux with CUDA).
+The run is the declared-backend evidence check as much as a quality check:
+it fails unless the runtime declares the expected backend.
+
+```bash
+SRT4U_TEST_REAL_COHERE=1 SRT4U_TEST_MEDIA=/path/clip.wav \
+  SRT4U_TEST_REFERENCE=/path/reference.srt \
+  SRT4U_TEST_EXPECT_BACKEND=cuda \
+  python -m pytest tests/test_transcription_cohere_real.py -q -s
+```
+
+Environment variables:
+
+- `SRT4U_TEST_REAL_COHERE=1` — required opt-in switch.
+- `SRT4U_TEST_MEDIA` — local audio/video file.
+- `SRT4U_TEST_REFERENCE` — verified `.srt`/`.vtt`/`.txt` reference for the WER.
+- `SRT4U_TEST_MAX_WER` — word-error-rate ceiling, default `0.08` (the desktop
+  ASR study measured 1.99 % ES / 4.08 % EN on its reference corpus).
+- `SRT4U_TEST_EXPECT_BACKEND` — optional; the declared backend must match.
+- `SRT4U_TEST_LANGUAGE`, `SRT4U_TEST_DEVICE` — optional run settings.
+
+Without the opt-in switch the test is skipped, never passed. The first
+execution of this check is pending the measurement session on the reference
+laptop (piece P0 of the ASR chain).
+
 ## Real-media end-to-end (opt-in)
 
 Prerequisites: the external `ffmpeg` and `ffprobe` executables on `PATH`
@@ -101,5 +130,7 @@ is network-marked (free Google translation).
 | DeepL / OpenAI-compatible / Ollama live calls | — | not covered | manual run with real credentials |
 | Whisper provider wiring (fake backend) | yes | — | default suite |
 | Real Whisper inference | — | `SRT4U_TEST_REAL_WHISPER=1` | manual run (model download) |
+| Cohere provider wiring (stub binary) | yes | — | default suite |
+| Real Cohere inference | — | `SRT4U_TEST_REAL_COHERE=1` | manual run (runtime + model download) |
 | Real media pipeline + burn-in | — | `SRT4U_E2E_MEDIA` | manual run (media fixture) |
 | Windows/Linux/macOS packaging + launch smoke | CI builds | — | `Build & Release Multiplatform` |
