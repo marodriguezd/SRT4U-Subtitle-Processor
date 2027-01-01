@@ -1,10 +1,11 @@
-"""Transcribe endpoint: slow local Whisper work runs as a JobManager job."""
+"""Transcribe endpoint: slow local transcription runs as a JobManager job."""
 
 from typing import Annotated, Optional, cast
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from ...services.history_store import HistoryStore
+from ...services.transcription_cohere import COHERE_MODELS
 from ...services.transcription_providers import TranscriptionError
 from ...services.transcription_service import MEDIA_EXTENSIONS, TranscriptionService
 from ...services.transcription_whisper import WHISPER_MODELS
@@ -17,8 +18,10 @@ router = APIRouter(tags=["transcribe"])
 TRANSCRIBE_MAX_BYTES = 500 * 1024 * 1024
 
 _transcribe_note = (
-    "Local Whisper transcription can take time: queues a local job "
-    "polled at /jobs/{id}. Requires the 'transcription' optional extra. "
+    "Local transcription can take time: queues a local job "
+    "polled at /jobs/{id}. The whisper provider requires the 'transcription' "
+    "optional extra; the cohere provider downloads its pinned CrispASR "
+    "runtime and model once on first use. "
     "The 202 response announces the requested model and its approximate "
     "one-time download size (model/model_size) before any download; the "
     "model is downloaded once from Hugging Face if it is not cached. "
@@ -54,6 +57,9 @@ async def transcribe(
     file: UploadFile = File(  # noqa: B008
         description="Audio or video file (mp4, mkv, mp3, wav, ...)"
     ),
+    provider: Annotated[
+        str, Form(description="Transcription provider: whisper or cohere")
+    ] = "whisper",  # noqa: B008
     model: Annotated[
         str, Form(description="tiny, base, small, medium, large-v3, turbo")
     ] = "small",  # noqa: B008
@@ -62,10 +68,16 @@ async def transcribe(
     device: Annotated[str, Form(description="auto, cpu, or cuda")] = "auto",  # noqa: B008
 ) -> JobCreatedResponse:
     suffix = _validate_media_extension(file.filename)
-    if model not in WHISPER_MODELS:
+    if provider not in ("whisper", "cohere"):
         raise HTTPException(
             status_code=422,
-            detail=f"unsupported model: {model} (supported: {', '.join(WHISPER_MODELS)})",
+            detail=f"unsupported provider: {provider} (supported: whisper, cohere)",
+        )
+    catalogue = WHISPER_MODELS if provider == "whisper" else COHERE_MODELS
+    if model not in catalogue:
+        raise HTTPException(
+            status_code=422,
+            detail=f"unsupported model: {model} (supported: {', '.join(catalogue)})",
         )
     if output_format not in {"srt", "vtt", "ass"}:
         raise HTTPException(
@@ -80,7 +92,7 @@ async def transcribe(
         try:
             service = TranscriptionService()
             try:
-                service.check_available("whisper")
+                service.check_available(provider)
             except TranscriptionError as exc:
                 raise JobError(safe_detail(exc)) from exc
 
@@ -88,7 +100,7 @@ async def transcribe(
             # backend runs without a callback instead of discarding payloads.
             result = service.transcribe_file(
                 str(tmp_path),
-                provider_name="whisper",
+                provider_name=provider,
                 model=model,
                 language=language,
                 device=device,
@@ -115,6 +127,8 @@ async def transcribe(
                     if result.metrics is not None
                     else None
                 ),
+                backend_mismatch=result.metadata.get("backend_mismatch"),
+                backend_declarations=result.metadata.get("backend_declarations"),
             )
             return payload.model_dump(mode="json")
         except TranscriptionError as exc:
@@ -131,7 +145,7 @@ async def transcribe(
     except Exception:
         remove_temp(tmp_path)
         raise
-    model_size, _description = WHISPER_MODELS[model]
+    model_size, _description = catalogue[model]
     return JobCreatedResponse(
         job_id=job_id, status="queued", model=model, model_size=model_size
     )

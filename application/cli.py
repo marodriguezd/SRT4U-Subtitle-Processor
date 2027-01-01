@@ -297,7 +297,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     transcribe = subparsers.add_parser(
-        "transcribe", help="transcribe audio/video to subtitles using local Whisper"
+        "transcribe", help="transcribe audio/video to subtitles with a local model"
     )
     transcribe.add_argument("input", help="audio or video input file")
     transcribe.add_argument(
@@ -306,10 +306,24 @@ def _build_parser() -> argparse.ArgumentParser:
         help="output subtitle file (.srt/.vtt/.ass; default: *_transcribed)",
     )
     transcribe.add_argument(
+        "--provider",
+        default="whisper",
+        choices=("whisper", "cohere"),
+        help="transcription provider (default: whisper)",
+    )
+    transcribe.add_argument(
         "--model",
-        default="small",
-        choices=("tiny", "base", "small", "medium", "large-v3", "turbo"),
-        help="Whisper model (default: small)",
+        default=None,
+        choices=(
+            "tiny",
+            "base",
+            "small",
+            "medium",
+            "large-v3",
+            "turbo",
+            "cohere-transcribe-2-nano",
+        ),
+        help="model for the chosen provider (default: small / the Cohere model)",
     )
     transcribe.add_argument(
         "--language",
@@ -470,10 +484,24 @@ def _build_parser() -> argparse.ArgumentParser:
         help="transcribe media input (default: auto based on input file)",
     )
     pipeline.add_argument(
+        "--transcription-provider",
+        default="whisper",
+        choices=("whisper", "cohere"),
+        help="transcription provider (default: whisper)",
+    )
+    pipeline.add_argument(
         "--model",
-        default="small",
-        choices=("tiny", "base", "small", "medium", "large-v3", "turbo"),
-        help="Whisper model (default: small)",
+        default=None,
+        choices=(
+            "tiny",
+            "base",
+            "small",
+            "medium",
+            "large-v3",
+            "turbo",
+            "cohere-transcribe-2-nano",
+        ),
+        help="transcription model (default: small / the Cohere model)",
     )
     pipeline.add_argument(
         "--language",
@@ -1307,33 +1335,59 @@ def _run_history(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
 
 
 def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    from .services.transcription_cohere import COHERE_MODELS, MODEL_ID
     from .services.transcription_providers import TranscriptionError
     from .services.transcription_service import TranscriptionService
     from .services.transcription_whisper import WHISPER_MODELS
 
+    provider = args.provider
+    model = args.model or ("small" if provider == "whisper" else MODEL_ID)
     source = Path(args.input).expanduser()
     service = TranscriptionService()
     try:
-        service.check_available("whisper")
+        service.check_available(provider)
     except TranscriptionError as exc:
-        from .services.transcription_whisper import INSTALL_HINT
+        message = f"transcription provider unavailable ({exc.error_type})"
+        if provider == "whisper":
+            from .services.transcription_whisper import INSTALL_HINT
 
-        message = (
-            INSTALL_HINT
-            if INSTALL_HINT in str(exc)
-            else f"transcription provider unavailable ({exc.error_type})"
-        )
+            if INSTALL_HINT in str(exc):
+                message = INSTALL_HINT
         print(f"ERROR: {message}", file=sys.stderr)
         return 2
-    size, description = WHISPER_MODELS.get(args.model, ("?", ""))
+    catalogue = WHISPER_MODELS if provider == "whisper" else COHERE_MODELS
+    size, description = catalogue.get(model, ("?", ""))
     print(
-        f"Model whisper/{args.model} ({size}, {description}): "
+        f"Model {provider}/{model} ({size}, {description}): "
         "downloaded once if not cached.",
         file=sys.stderr,
     )
+    download_marks: dict = {}
 
     def _progress(step: str, payload: object) -> None:
-        if isinstance(payload, dict) and "segments" in payload:
+        if not isinstance(payload, dict):
+            return
+        if step == "downloading":
+            pct = payload.get("pct")
+            item = str(payload.get("item", ""))
+            if isinstance(pct, int) and pct // 10 != download_marks.get(item, -1):
+                download_marks[item] = pct // 10
+                print(f"... downloading {item}: {pct}%", file=sys.stderr)
+            return
+        if step == "backend":
+            note = f"... backend: {payload.get('backend')}"
+            if payload.get("mismatch"):
+                note += f" (expected {payload.get('expected')})"
+            print(note, file=sys.stderr)
+            return
+        if step == "backend_diverged":
+            print(
+                f"... backend diverged: chunks running on {payload.get('backend')} "
+                f"(probe declared {payload.get('probe_backend')})",
+                file=sys.stderr,
+            )
+            return
+        if "segments" in payload:
             ratio = payload.get("ratio")
             suffix = f" ({ratio * 100:.0f}%)" if isinstance(ratio, float) else ""
             print(f"... {payload['segments']} segments{suffix}", file=sys.stderr)
@@ -1341,8 +1395,8 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
     try:
         result = service.transcribe_file(
             str(source),
-            provider_name="whisper",
-            model=args.model,
+            provider_name=provider,
+            model=model,
             language=args.language,
             device=args.device,
             progress_callback=_progress,
@@ -1355,9 +1409,9 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                 args.db,
                 file_path=str(source),
                 file_format=args.target_format,
-                provider="whisper",
-                requested_provider="whisper",
-                model=args.model,
+                provider=provider,
+                requested_provider=provider,
+                model=model,
                 source_language=args.language,
                 success=0,
                 error_type=getattr(exc, "error_type", "unknown"),
@@ -1371,9 +1425,9 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                 args.db,
                 file_path=str(source),
                 file_format=args.target_format,
-                provider="whisper",
-                requested_provider="whisper",
-                model=args.model,
+                provider=provider,
+                requested_provider=provider,
+                model=model,
                 source_language=args.language,
                 success=0,
                 error_type="unknown",
@@ -1697,12 +1751,16 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         PipelineConfigError,
         record_pipeline_result,
     )
+    from .services.transcription_cohere import MODEL_ID
 
     source = str(Path(args.input).expanduser())
     transcribe = args.transcribe
     if transcribe is None:
         suffix = Path(source).suffix.lower()
         transcribe = suffix not in {".srt", ".vtt", ".ass", ".ssa", ".txt"}
+    transcription_model = args.model or (
+        "small" if args.transcription_provider == "whisper" else MODEL_ID
+    )
     try:
         config = PipelineConfig(
             input_media=source,
@@ -1710,7 +1768,8 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
             if args.output
             else None,
             transcription_enabled=transcribe,
-            transcription_model=args.model,
+            transcription_provider=args.transcription_provider,
+            transcription_model=transcription_model,
             transcription_language=args.language,
             transcription_device=args.device,
             clean_enabled=args.clean,
@@ -1735,6 +1794,17 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         if isinstance(payload, dict) and payload.get("state") == "started":
             print(f"... etapa: {stage}", file=sys.stderr)
         elif stage == "transcription" and isinstance(payload, dict):
+            if payload.get("backend_diverged"):
+                print(
+                    f"... transcription backend diverged: {payload.get('backend')} "
+                    f"(probe declared {payload.get('probe_backend')})",
+                    file=sys.stderr,
+                )
+            elif payload.get("backend"):
+                print(
+                    f"... transcription backend: {payload['backend']}",
+                    file=sys.stderr,
+                )
             count = payload.get("segments")
             if count:
                 print(f"... transcription: {count} segments", file=sys.stderr)
