@@ -359,6 +359,47 @@ Two.
 Four.
 """
 
+ZERO_DURATION_SRT = """1
+00:00:01,000 --> 00:00:02,000
+One.
+
+2
+00:00:03,000 --> 00:00:03,000
+Zero length.
+"""
+
+ZERO_DURATION_VTT = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+One.
+
+00:00:03.000 --> 00:00:03.000
+Zero length.
+"""
+
+ZERO_DURATION_GUARDED_VTT = """WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+One.
+
+00:00:03.000 --> 00:00:03.000
+Zero length.
+"""
+
+ZERO_DURATION_ASS = """[Script Info]
+Title: Zero duration
+ScriptType: v4.00+
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,20,&H00FFFFFF,&H0000FFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,One.
+Dialogue: 0,0:00:03.00,0:00:03.00,Default,,0,0,0,,Zero length.
+"""
+
 
 def _accounted_keys(result):
     keys = {(action.rule, action.subtitle_index) for action in result.actions}
@@ -392,6 +433,59 @@ def test_repair_file_accounts_for_the_numbering_gap(tmp_path):
         ("invalid_format", 3, "source_structure")
     }
     assert result.report_after.findings == []
+
+
+def test_repair_file_vtt_zero_duration_twin_is_covered_by_the_fix(tmp_path):
+    source = tmp_path / "movie.vtt"
+    source.write_text(ZERO_DURATION_VTT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    twins = [f for f in result.report_before.findings if f.rule == "invalid_timecode"]
+    assert len(twins) == 2  # the cue finding and its source-level twin
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 2)
+    ]
+    assert _skipped(result, "invalid_timecode") == []
+    before = {(f.rule, f.subtitle_index) for f in result.report_before.findings}
+    assert before <= _accounted_keys(result)
+
+
+def test_repair_file_ass_zero_duration_twin_is_covered_by_the_fix(tmp_path):
+    source = tmp_path / "movie.ass"
+    source.write_text(ZERO_DURATION_ASS, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    twins = [f for f in result.report_before.findings if f.rule == "invalid_timecode"]
+    assert len(twins) == 2  # the cue finding and its source-level twin
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 2)
+    ]
+    assert _skipped(result, "invalid_timecode") == []
+    before = {(f.rule, f.subtitle_index) for f in result.report_before.findings}
+    assert before <= _accounted_keys(result)
+
+
+def test_repair_file_srt_zero_duration_has_no_source_twin(tmp_path):
+    source = tmp_path / "movie.srt"
+    source.write_text(ZERO_DURATION_SRT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    findings = [
+        f for f in result.report_before.findings if f.rule == "invalid_timecode"
+    ]
+    assert len(findings) == 1  # SRT source validation suppresses the twin
+    assert [(a.rule, a.kind, a.subtitle_index) for a in result.actions] == [
+        ("invalid_timecode", "fix_interval", 2)
+    ]
+    assert _skipped(result, "invalid_timecode") == []
+
+
+def test_repair_file_vtt_zero_duration_guarded_fix_reports_the_guard_once(tmp_path):
+    source = tmp_path / "movie.vtt"
+    source.write_text(ZERO_DURATION_GUARDED_VTT, encoding="utf-8")
+    result = QARepairService().repair_file(str(source))
+    assert result.actions == []
+    triples = {(s.rule, s.subtitle_index, s.reason) for s in result.skipped}
+    assert triples == {("invalid_timecode", 2, "would_overlap_previous")}
+    before = {(f.rule, f.subtitle_index) for f in result.report_before.findings}
+    assert before <= _accounted_keys(result)
 
 
 def test_repair_file_one_source_finding_answers_with_its_reason(tmp_path):

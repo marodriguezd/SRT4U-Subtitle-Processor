@@ -646,6 +646,7 @@ class QARepairService:
         self,
         items: Sequence[SubtitleItem],
         report_before: QAReport,
+        actions: Sequence[RepairAction],
         skipped: List[SkippedFinding],
         rules: QARules,
     ) -> List[SkippedFinding]:
@@ -653,13 +654,25 @@ class QARepairService:
 
         Without this, a finding that only source validation can see (an
         empty block, an unparseable timecode, a numbering gap the render
-        normalizes away) vanishes from the result with no trace.
+        normalizes away) vanishes from the result with no trace. A source
+        finding an action repaired is covered by that action instead:
+        VTT and ASS source validation twins the cue finding of a parsed
+        zero-duration cue, and the twin must not be reported as beyond
+        repair once its cue is fixed.
         """
         covered = {(skip.rule, skip.subtitle_index) for skip in skipped}
+        repaired = {
+            (action.rule, action.subtitle_index)
+            for action in actions
+            if action.subtitle_index is not None
+        }
+        renumbered = any(action.kind == "renumber" for action in actions)
         reconciled = list(skipped)
         for finding in self._source_findings(items, report_before, rules):
             marker = (finding.rule, finding.subtitle_index)
-            if marker in covered:
+            if marker in covered or marker in repaired:
+                continue
+            if renumbered and finding.rule in _INDEX_RULES:
                 continue
             covered.add(marker)
             reason = REPORT_ONLY_REASONS.get(finding.rule, SOURCE_LEVEL_REASON)
@@ -771,7 +784,7 @@ class QARepairService:
         )
         report_after = self._subtitles.qa_file(destination)
         skipped = self._reconcile_source_skips(
-            items, report_before, result.skipped, active_rules
+            items, report_before, result.actions, result.skipped, active_rules
         )
         return FileRepairResult(
             input_path=path,
