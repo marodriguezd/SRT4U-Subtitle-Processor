@@ -641,10 +641,11 @@ def test_d5_pipeline_route_returns_useful_422_detail(client):
     response = client.post(
         "/api/v1/pipeline",
         files={"file": ("clip.mp4", b"not-a-video", "video/mp4")},
-        data={"output_format": "ass"},
+        data={"output_format": "docx"},
     )
     assert response.status_code == 422
-    assert "srt" in response.json()["detail"] and "vtt" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "srt" in detail and "vtt" in detail and "ass" in detail
     assert "Traceback" not in response.text
 
 
