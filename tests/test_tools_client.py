@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from application.services import tools_client
+from application.services.merge_split_service import MergeSplitService
 from application.services.subtitle_service import SubtitleItem, SubtitleService
 
 TOOLS_DIR = Path(__file__).resolve().parents[1] / "engine" / "tools"
@@ -176,3 +177,90 @@ def test_service_falls_back_when_tools_cue_count_differs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
     _assert_python_fallback(monkeypatch, _fake_tools(tmp_path, "echo '1500 3000'"))
+
+
+SRT_A = (
+    "1\n00:00:01,000 --> 00:00:02,000\nFirst A.\n\n"
+    "2\n00:00:03,000 --> 00:00:04,000\nSecond A.\n"
+)
+SRT_B = "1\n00:00:01,500 --> 00:00:02,500\nFirst B.\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_merge_with_a_missing_reported_output_falls_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    # The stub claims success but never writes the file it names:
+    # the client must disbelieve it and let Python do the merge.
+    fake = _fake_tools(
+        tmp_path,
+        "echo 'OK format=srt cues=3 issues=0 kinds=- out=/nonexistent/merged.srt'",
+    )
+    monkeypatch.setenv("SRT4U_TOOLS", str(fake))
+    first = tmp_path / "a.srt"
+    first.write_text(SRT_A, encoding="utf-8")
+    second = tmp_path / "b.srt"
+    second.write_text(SRT_B, encoding="utf-8")
+    assert tools_client.run_merge_files([str(first), str(second)], None) is None
+    service = MergeSplitService()
+    result = service.merge([str(first), str(second)])
+    assert service.last_tools_used is False
+    assert Path(result.output_path).is_file()
+    assert result.cue_count == 3
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_split_with_missing_reported_outputs_falls_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    fake = _fake_tools(
+        tmp_path,
+        "echo 'OK format=srt part1=1 part2=1 cut_offset=2000 issues=0 "
+        "kinds=- p1=/nonexistent/a_part1.srt p2=/nonexistent/a_part2.srt'",
+    )
+    monkeypatch.setenv("SRT4U_TOOLS", str(fake))
+    source = tmp_path / "a.srt"
+    source.write_text(SRT_A, encoding="utf-8")
+    outcome = tools_client.run_split_file(
+        str(source),
+        at_ms=None,
+        cue_count=1,
+        part1_path=None,
+        part2_path=None,
+    )
+    assert outcome is None
+    service = MergeSplitService()
+    result = service.split(str(source), cue_count=1)
+    assert service.last_tools_used is False
+    assert Path(result.part1_path).is_file()
+    assert Path(result.part2_path).is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_run_repair_with_corrupt_output_returns_none(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    fake = _fake_tools(tmp_path, "echo 'banana repair'")
+    monkeypatch.setenv("SRT4U_TOOLS", str(fake))
+    cues = [(1, 1000, 3000, "First."), (2, 2500, 4000, "Second.")]
+    assert (
+        tools_client.run_repair(
+            cues, min_duration_ms=1000, only_rules=None, target=None
+        )
+        is None
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell stub")
+def test_run_repair_with_a_typed_refusal_returns_none(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    fake = _fake_tools(tmp_path, "printf 'ERROR broken\\n'")
+    monkeypatch.setenv("SRT4U_TOOLS", str(fake))
+    cues = [(1, 1000, 3000, "First."), (2, 2500, 4000, "Second.")]
+    assert (
+        tools_client.run_repair(
+            cues, min_duration_ms=1000, only_rules=None, target=None
+        )
+        is None
+    )

@@ -1,0 +1,160 @@
+namespace d5repair
+
+// The D5 QA repair implementation: mirrors
+// application/services/qa_repair_service.py. It runs as the
+// "repair" subcommand of the companion tools binary (engine/tools)
+// and stays buildable standalone as d5repair, the form the parity
+// battery is verified against.
+//   repair all <min-duration-ms>
+//   repair some <min-duration-ms> <rule,rule,...|->
+//   repair one <min-duration-ms> <rule> <position>
+// stdin: a cue count line, then per cue a "<index> <start> <end>"
+// line plus its framed text (a byte-count line, then the exact
+// UTF-8 bytes). stdout: "OK", the repaired cue count, the repaired
+// cues in the same framing, then one "A" line per applied repair
+// and one "S" line per guard refusal.
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        dispatch(std.os.args()) catch { e => { let _ = dbg(e); 1 } }
+    }
+}
+
+priv fn out(s: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { e => { let _ = dbg(e); () } }
+}
+
+priv fn parse_i64(s: str) -> Option<i64> {
+    let v = std.num.parse_i64(s) catch { e => return .None }
+    .Some(v)
+}
+
+priv fn parse_u64(s: str) -> Option<u64> {
+    let v = std.num.parse_u64(s) catch { e => return .None }
+    .Some(v)
+}
+
+/// One line of ``data`` from ``pos``: the bytes before the newline
+/// and the position just past it (end of data when none remains).
+priv fn read_line(data: Vec<u8>, pos: u64) -> (Vec<u8>, u64) {
+    let line: Vec<u8> = []
+    let i = pos
+    while i < data.len() {
+        let b = data.get_cloned(i) ?? 0
+        if b == 10 {
+            return (line, i + 1)
+        }
+        line.push(b)
+        i += 1
+    }
+    (line, i)
+}
+
+priv fn line_str(line: Vec<u8>) -> Option<str> {
+    let s = line.to_str() catch { e => return .None }
+    .Some(s)
+}
+
+/// The cue records of a payload: a count line, then per cue a
+/// "<index> <start> <end>" line plus one framed text.
+priv fn read_cues(data: Vec<u8>) -> Option<Vec<d5repair.repair.Cue>> {
+    let (count_line, p) = read_line(data.clone(), 0)
+    let .Some(count_text) = line_str(count_line) else { return .None }
+    let .Some(count) = parse_u64(count_text.trim()) else { return .None }
+    let cues: Vec<d5repair.repair.Cue> = []
+    let k: u64 = 0
+    while k < count {
+        let (head, after_head) = read_line(data.clone(), p)
+        let .Some(head_text) = line_str(head) else { return .None }
+        let parts = head_text.trim().split(" ")
+        if parts.len() != 3 {
+            return .None
+        }
+        let .Some(index) = parse_i64(parts.get_cloned(0) ?? "") else { return .None }
+        let .Some(start) = parse_i64(parts.get_cloned(1) ?? "") else { return .None }
+        let .Some(end) = parse_i64(parts.get_cloned(2) ?? "") else { return .None }
+        let (size_line, after_size) = read_line(data.clone(), after_head)
+        let .Some(size_text) = line_str(size_line) else { return .None }
+        let .Some(size) = parse_u64(size_text.trim()) else { return .None }
+        if after_size + size > data.len() {
+            return .None
+        }
+        let bytes: Vec<u8> = []
+        let j: u64 = 0
+        while j < size {
+            bytes.push(data.get_cloned(after_size + j) ?? 0)
+            j += 1
+        }
+        let .Some(text) = line_str(bytes) else { return .None }
+        cues.push(d5repair.repair.Cue {
+            index: index,
+            start: start,
+            end: end,
+            text: text,
+        })
+        p = after_size + size
+        k += 1
+    }
+    .Some(cues)
+}
+
+priv fn print_outcome(outcome: d5repair.repair.Outcome) -> () needs { std.sys.Stdio } {
+    let result = "OK\n"
+    result.push("${outcome.cues.len()}\n")
+    for cue in outcome.cues {
+        result.push("${cue.index} ${cue.start} ${cue.end}\n")
+        result.push("${cue.text.len()}\n")
+        result.push(cue.text)
+    }
+    for action in outcome.actions {
+        result.push("A ${action.rule} ${action.position} ${action.kind} ${action.detail}\n")
+    }
+    for skip in outcome.skips {
+        result.push("S ${skip.rule} ${skip.position} ${skip.reason}\n")
+    }
+    out(result)
+}
+
+/// The mode dispatch, shared by the standalone main above and by
+/// the tools binary's "repair" subcommand: args are the mode words
+/// that follow the program (or subcommand) name.
+pub fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if args.len() < 2 {
+        out("usage: d5repair all|some|one <min-duration-ms> ...\n")
+        return 2
+    }
+    let mode = args.get_cloned(0) ?? ""
+    let .Some(min_duration) = parse_i64(args.get_cloned(1) ?? "") else { return 2 }
+    let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+    let data = raw.into_vec()
+    let .Some(cues) = read_cues(data) else { return 2 }
+    if mode == "all" {
+        print_outcome(d5repair.repair.plan_all(cues, min_duration, false, []))
+        return 0
+    }
+    if mode == "some" {
+        if args.len() < 3 {
+            return 2
+        }
+        let word = args.get_cloned(2) ?? ""
+        let only: Vec<str> = []
+        if word != "-" {
+            for part in word.split(",") {
+                only.push(part.clone())
+            }
+        }
+        print_outcome(d5repair.repair.plan_all(cues, min_duration, true, only))
+        return 0
+    }
+    if mode == "one" {
+        if args.len() < 4 {
+            return 2
+        }
+        let rule = args.get_cloned(2) ?? ""
+        let .Some(position) = parse_i64(args.get_cloned(3) ?? "") else { return 2 }
+        print_outcome(d5repair.repair.plan_one(cues, min_duration, rule, position))
+        return 0
+    }
+    out("unknown mode\n")
+    2
+}

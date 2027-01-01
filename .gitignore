@@ -74,6 +74,8 @@ engine/retime/d1retime
 engine/retime/d1retime.exe
 engine/mergesplit/d3merge
 engine/mergesplit/d3merge.exe
+engine/qarepair/d5repair
+engine/qarepair/d5repair.exe
 engine/tools/tools
 engine/tools/tools.exe
 

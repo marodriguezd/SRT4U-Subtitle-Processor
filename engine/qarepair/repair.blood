@@ -1,0 +1,554 @@
+namespace d5repair.repair
+
+// Port of the QA repair logic in
+// application/services/qa_repair_service.py: the fixes whose answer
+// is fully determined by the QA rules themselves (an empty cue goes,
+// an impossible interval is corrected by convention (its end takes
+// the rules' minimum duration),
+// the earlier cue yields at an overlap, indices are renumbered by
+// position). Anything else is reported, never guessed.
+//
+// A cue is empty when no visible text survives the tag stripping
+// the Python QA applies. That stripping is replicated here by hand
+// (this package carries no regex): formatting tags are consumed
+// exactly where Python's pattern matches, and the whitespace test
+// uses Python's own str.split() code-point set.
+
+pub struct Cue {
+    pub index: i64
+    pub start: i64
+    pub end: i64
+    pub text: str
+}
+
+pub struct Action {
+    pub rule: str
+    pub position: i64
+    pub kind: str
+    pub detail: str
+}
+
+pub struct Skip {
+    pub rule: str
+    pub position: i64
+    pub reason: str
+}
+
+pub struct Outcome {
+    pub cues: Vec<Cue>
+    pub actions: Vec<Action>
+    pub skips: Vec<Skip>
+}
+
+priv struct Work {
+    pub indices: Vec<i64>
+    pub starts: Vec<i64>
+    pub ends: Vec<i64>
+    pub texts: Vec<str>
+    pub removed: Vec<bool>
+    pub actions: Vec<Action>
+    pub skips: Vec<Skip>
+}
+
+priv fn is_python_space(cp: u64) -> bool {
+    if cp >= 0x09 && cp <= 0x0D {
+        return true
+    }
+    if cp == 0x1C || cp == 0x1D || cp == 0x1E || cp == 0x1F {
+        return true
+    }
+    if cp == 0x20 || cp == 0x85 || cp == 0xA0 || cp == 0x1680 {
+        return true
+    }
+    if cp >= 0x2000 && cp <= 0x200A {
+        return true
+    }
+    if cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F {
+        return true
+    }
+    cp == 0x3000
+}
+
+/// The code point at byte ``i`` and its width in bytes.
+priv fn decode_at(s: str, i: u64) -> (u64, u64) {
+    let b0 = s.byte(i).to_u64()
+    if b0 < 0x80 {
+        return (b0, 1)
+    }
+    if b0 >= 0xC0 && b0 <= 0xDF {
+        let b1 = s.byte(i + 1).to_u64()
+        return ((b0 - 0xC0) * 64 + (b1 - 0x80), 2)
+    }
+    if b0 >= 0xE0 && b0 <= 0xEF {
+        let b1 = s.byte(i + 1).to_u64()
+        let b2 = s.byte(i + 2).to_u64()
+        return ((b0 - 0xE0) * 4096 + (b1 - 0x80) * 64 + (b2 - 0x80), 3)
+    }
+    let b1 = s.byte(i + 1).to_u64()
+    let b2 = s.byte(i + 2).to_u64()
+    let b3 = s.byte(i + 3).to_u64()
+    ((b0 - 0xF0) * 262144 + (b1 - 0x80) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80), 4)
+}
+
+/// Python's re.IGNORECASE fold for the letters the tag names use.
+priv fn fold_name_cp(cp: u64) -> u64 {
+    if cp >= 0x41 && cp <= 0x5A {
+        return cp + 0x20
+    }
+    if cp == 0x130 || cp == 0x131 {
+        return 0x69
+    }
+    if cp == 0x17F {
+        return 0x73
+    }
+    cp
+}
+
+priv fn tag_names() -> Vec<str> {
+    // The Python pattern's alternation order: backtracking tries
+    // them in this sequence, so a shorter name whose terminator
+    // fails still leaves room for a longer one ("<br>" via "br").
+    ["b", "i", "u", "s", "strike", "em", "strong", "font", "br", "ruby", "rt", "c"]
+}
+
+/// Whether ``name`` matches at byte ``j`` under the name fold;
+/// returns the byte just past the name.
+priv fn name_end(s: str, j: u64, name: str) -> Option<u64> {
+    let p = j
+    let k: u64 = 0
+    while k < name.len() {
+        if p >= s.len() {
+            return .None
+        }
+        let (cp, width) = decode_at(s, p)
+        if fold_name_cp(cp) != name.byte(k).to_u64() {
+            return .None
+        }
+        p += width
+        k += 1
+    }
+    .Some(p)
+}
+
+/// The byte just past the closing ``>`` when a tag body starting at
+/// ``j`` (just past the name) completes; mirrors the Python tail
+/// ``(?:\s[^<>]*)?/?>`` exactly.
+priv fn tag_tail_end(s: str, j: u64) -> Option<u64> {
+    if j >= s.len() {
+        return .None
+    }
+    let (cp, width) = decode_at(s, j)
+    if cp == 0x3E {
+        return .Some(j + width)
+    }
+    if cp == 0x2F {
+        if j + 1 < s.len() && s.byte(j + 1) == 0x3E {
+            return .Some(j + 2)
+        }
+        return .None
+    }
+    if is_python_space(cp) {
+        let k = j + width
+        while k < s.len() {
+            let b = s.byte(k).to_u64()
+            if b == 0x3E {
+                return .Some(k + 1)
+            }
+            if b == 0x3C {
+                return .None
+            }
+            k += 1
+        }
+    }
+    .None
+}
+
+/// The byte just past a formatting tag opening at ``i`` (a ``<``).
+priv fn tag_end(s: str, i: u64) -> Option<u64> {
+    let j = i + 1
+    if j < s.len() && s.byte(j) == 0x2F {
+        j += 1
+    }
+    for name in tag_names() {
+        let .Some(after) = name_end(s, j, name) else { continue }
+        let .Some(end) = tag_tail_end(s, after) else { continue }
+        return .Some(end)
+    }
+    .None
+}
+
+/// The byte just past an ASS override block opening at ``i``.
+priv fn ass_block_end(s: str, i: u64) -> Option<u64> {
+    if i + 1 >= s.len() || s.byte(i + 1) != 0x5C {
+        return .None
+    }
+    let k = i + 2
+    while k < s.len() {
+        if s.byte(k) == 0x7D {
+            return .Some(k + 1)
+        }
+        k += 1
+    }
+    .None
+}
+
+/// True when nothing visible remains after tag stripping.
+pub fn is_empty_text(text: str) -> bool {
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i).to_u64()
+        if b == 0x3C {
+            let .Some(end) = tag_end(text, i) else { return false }
+            i = end
+            continue
+        }
+        if b == 0x7B {
+            let .Some(end) = ass_block_end(text, i) else { return false }
+            i = end
+            continue
+        }
+        let (cp, width) = decode_at(text, i)
+        if !is_python_space(cp) {
+            return false
+        }
+        i += width
+    }
+    true
+}
+
+priv fn is_invalid_interval(start: i64, end: i64) -> bool {
+    start < 0 || end <= start
+}
+
+priv fn contains(rules: Vec<str>, rule: str) -> bool {
+    for candidate in rules {
+        if candidate == rule {
+            return true
+        }
+    }
+    false
+}
+
+priv fn replace_i64(values: Vec<i64>, position: u64, value: i64) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let k: u64 = 0
+    while k < values.len() {
+        out.push(if k == position { value } else { values.get_cloned(k) ?? 0 })
+        k += 1
+    }
+    out
+}
+
+priv fn replace_bool(values: Vec<bool>, position: u64, value: bool) -> Vec<bool> {
+    let out: Vec<bool> = []
+    let k: u64 = 0
+    while k < values.len() {
+        out.push(if k == position { value } else { values.get_cloned(k) ?? false })
+        k += 1
+    }
+    out
+}
+
+priv fn previous_alive(removed: Vec<bool>, position: u64) -> i64 {
+    let candidate = position
+    while candidate > 0 {
+        candidate -= 1
+        if !(removed.get_cloned(candidate) ?? true) {
+            return candidate.to_i64()
+        }
+    }
+    -1
+}
+
+priv fn next_alive(removed: Vec<bool>, position: u64) -> i64 {
+    let candidate = position + 1
+    while candidate < removed.len() {
+        if !(removed.get_cloned(candidate) ?? true) {
+            return candidate.to_i64()
+        }
+        candidate += 1
+    }
+    -1
+}
+
+priv fn try_remove_empty(move w: Work, position: u64) -> Work {
+    if is_empty_text(w.texts.get_cloned(position) ?? "") {
+        let index = w.indices.get_cloned(position) ?? 0
+        w.removed = replace_bool(w.removed.clone(), position, true)
+        w.actions.push(Action {
+            rule: "empty_subtitle",
+            position: position.to_i64(),
+            kind: "remove_cue",
+            detail: "index=${index}",
+        })
+    }
+    w
+}
+
+priv fn try_fix_interval(move w: Work, position: u64, min_duration: i64) -> Work {
+    let start = w.starts.get_cloned(position) ?? 0
+    let end = w.ends.get_cloned(position) ?? 0
+    if !is_invalid_interval(start, end) {
+        return w
+    }
+    // Correct only the broken coordinate; the end takes the rules'
+    // minimum duration by convention, so re-analysis passes it.
+    let new_start = if start < 0 { 0 } else { start }
+    let floor = if min_duration < 1 { 1 } else { min_duration }
+    let new_end = if end > new_start { end } else { new_start + floor }
+    let index = w.indices.get_cloned(position) ?? 0
+    let previous = previous_alive(w.removed.clone(), position)
+    if previous >= 0 && new_start < (w.ends.get_cloned(previous.to_u64()) ?? 0) {
+        w.skips.push(Skip {
+            rule: "invalid_timecode",
+            position: position.to_i64(),
+            reason: "would_overlap_previous",
+        })
+        return w
+    }
+    let following = next_alive(w.removed.clone(), position)
+    if following >= 0 && new_end > (w.starts.get_cloned(following.to_u64()) ?? 0) {
+        w.skips.push(Skip {
+            rule: "invalid_timecode",
+            position: position.to_i64(),
+            reason: "would_overlap_next",
+        })
+        return w
+    }
+    w.starts = replace_i64(w.starts.clone(), position, new_start)
+    w.ends = replace_i64(w.ends.clone(), position, new_end)
+    w.actions.push(Action {
+        rule: "invalid_timecode",
+        position: position.to_i64(),
+        kind: "fix_interval",
+        detail: "old_start=${start} old_end=${end} new_start=${new_start} new_end=${new_end}",
+    })
+    w
+}
+
+priv fn sweep_overlaps(move w: Work, only_position: i64) -> Work {
+    // Selection over the QA timing order (start, end, position):
+    // unprocessed cues never change, so picking the smallest
+    // remaining cue each round replays the sorted sweep exactly.
+    let total = w.starts.len()
+    let processed = fresh_flags(total)
+    let keeper: i64 = -1
+    let rounds: u64 = 0
+    while rounds < total {
+        let best: i64 = -1
+        let p: u64 = 0
+        while p < total {
+            let done = processed.get_cloned(p) ?? true
+            let gone = w.removed.get_cloned(p) ?? true
+            let p_start = w.starts.get_cloned(p) ?? 0
+            let p_end = w.ends.get_cloned(p) ?? 0
+            let usable = !done && !gone && !is_invalid_interval(p_start, p_end)
+            if usable {
+                if best < 0 {
+                    best = p.to_i64()
+                } else {
+                    let b = best.to_u64()
+                    let bs = w.starts.get_cloned(b) ?? 0
+                    let be = w.ends.get_cloned(b) ?? 0
+                    if p_start < bs
+                        || (p_start == bs && (p_end < be || (p_end == be && p < b))) {
+                        best = p.to_i64()
+                    }
+                }
+            }
+            p += 1
+        }
+        if best < 0 {
+            break
+        }
+        processed = replace_bool(processed, best.to_u64(), true)
+        rounds += 1
+        let position = best.to_u64()
+        if keeper < 0 {
+            keeper = best
+            continue
+        }
+        let holder = keeper.to_u64()
+        let h_start = w.starts.get_cloned(holder) ?? 0
+        let h_end = w.ends.get_cloned(holder) ?? 0
+        let c_start = w.starts.get_cloned(position) ?? 0
+        let c_end = w.ends.get_cloned(position) ?? 0
+        if c_start >= h_end {
+            keeper = best
+            continue
+        }
+        let involved = only_position < 0 || only_position == keeper || only_position == best
+        if h_start == c_start {
+            if involved {
+                w.skips.push(Skip {
+                    rule: "overlap",
+                    position: best,
+                    reason: "simultaneous_start",
+                })
+            }
+            if c_end > h_end {
+                keeper = best
+            }
+            continue
+        }
+        if involved {
+            // The cue that starts owns the instant: the earlier cue yields.
+            let c_index = w.indices.get_cloned(position) ?? 0
+            w.actions.push(Action {
+                rule: "overlap",
+                position: keeper,
+                kind: "trim_end",
+                detail: "old_end=${h_end} new_end=${c_start} overlaps_with=${c_index}",
+            })
+            w.ends = replace_i64(w.ends.clone(), holder, c_start)
+        }
+        keeper = best
+    }
+    w
+}
+
+priv fn try_renumber(move w: Work) -> Work {
+    let alive: Vec<u64> = []
+    let p: u64 = 0
+    while p < w.indices.len() {
+        if !(w.removed.get_cloned(p) ?? true) {
+            alive.push(p)
+        }
+        p += 1
+    }
+    let well_formed = true
+    let k: u64 = 0
+    while k < alive.len() {
+        let at = alive.get_cloned(k) ?? 0
+        if (w.indices.get_cloned(at) ?? 0) != (k + 1).to_i64() {
+            well_formed = false
+        }
+        k += 1
+    }
+    if well_formed {
+        return w
+    }
+    // The index is positional metadata: its correct value is the position.
+    let rebuilt: Vec<i64> = []
+    let q: u64 = 0
+    while q < w.indices.len() {
+        rebuilt.push(w.indices.get_cloned(q) ?? 0)
+        q += 1
+    }
+    let n: u64 = 0
+    while n < alive.len() {
+        let at = alive.get_cloned(n) ?? 0
+        rebuilt = replace_i64(rebuilt, at, (n + 1).to_i64())
+        n += 1
+    }
+    w.indices = rebuilt
+    w.actions.push(Action {
+        rule: "renumber",
+        position: -1,
+        kind: "renumber",
+        detail: "count=${alive.len()}",
+    })
+    w
+}
+
+priv fn fresh_flags(count: u64) -> Vec<bool> {
+    let flags: Vec<bool> = []
+    let p: u64 = 0
+    while p < count {
+        flags.push(false)
+        p += 1
+    }
+    flags
+}
+
+priv fn start_work(cues: Vec<Cue>) -> Work {
+    let indices: Vec<i64> = []
+    let starts: Vec<i64> = []
+    let ends: Vec<i64> = []
+    let texts: Vec<str> = []
+    for cue in cues {
+        indices.push(cue.index)
+        starts.push(cue.start)
+        ends.push(cue.end)
+        texts.push(cue.text.clone())
+    }
+    Work {
+        indices: indices,
+        starts: starts,
+        ends: ends,
+        texts: texts,
+        removed: fresh_flags(cues.len()),
+        actions: [],
+        skips: [],
+    }
+}
+
+priv fn finish(move w: Work) -> Outcome {
+    let cues: Vec<Cue> = []
+    let p: u64 = 0
+    while p < w.indices.len() {
+        if !(w.removed.get_cloned(p) ?? true) {
+            cues.push(Cue {
+                index: w.indices.get_cloned(p) ?? 0,
+                start: w.starts.get_cloned(p) ?? 0,
+                end: w.ends.get_cloned(p) ?? 0,
+                text: w.texts.get_cloned(p) ?? "",
+            })
+        }
+        p += 1
+    }
+    Outcome { cues: cues, actions: w.actions, skips: w.skips }
+}
+
+/// Every safe repair, in the oracle's pass order:
+/// removals, interval fixes, the overlap sweep, renumbering.
+pub fn plan_all(cues: Vec<Cue>, min_duration: i64, restricted: bool, only: Vec<str>) -> Outcome {
+    let w = start_work(cues.clone())
+    let total = cues.len()
+    if !restricted || contains(only.clone(), "empty_subtitle") {
+        let p: u64 = 0
+        while p < total {
+            w = try_remove_empty(move w, p)
+            p += 1
+        }
+    }
+    if !restricted || contains(only.clone(), "invalid_timecode") {
+        let p: u64 = 0
+        while p < total {
+            if !(w.removed.get_cloned(p) ?? true) {
+                w = try_fix_interval(move w, p, min_duration)
+            }
+            p += 1
+        }
+    }
+    if !restricted || contains(only.clone(), "overlap") {
+        w = sweep_overlaps(move w, -1)
+    }
+    let renumber = !restricted
+        || contains(only.clone(), "invalid_index")
+        || contains(only.clone(), "duplicate_index")
+        || contains(only.clone(), "invalid_format")
+    if renumber {
+        w = try_renumber(move w)
+    }
+    finish(move w)
+}
+
+/// The single safe repair behind one finding at one position.
+pub fn plan_one(cues: Vec<Cue>, min_duration: i64, rule: str, position: i64) -> Outcome {
+    let w = start_work(cues.clone())
+    if position < 0 || position >= cues.len().to_i64() {
+        return finish(move w)
+    }
+    let at = position.to_u64()
+    if rule == "invalid_index" || rule == "duplicate_index" {
+        w = try_renumber(move w)
+    } else if rule == "empty_subtitle" {
+        w = try_remove_empty(move w, at)
+    } else if rule == "invalid_timecode" {
+        w = try_fix_interval(move w, at, min_duration)
+    } else if rule == "overlap" {
+        w = sweep_overlaps(move w, position)
+    }
+    finish(move w)
+}

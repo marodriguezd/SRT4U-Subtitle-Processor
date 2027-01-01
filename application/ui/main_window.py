@@ -54,7 +54,18 @@ from ..services.merge_split_service import (
     SplitResult,
     parse_split_time,
 )
+from ..services.qa_repair_service import (
+    REPORT_ONLY_REASONS,
+    SAFE_RULES,
+    SOURCE_LEVEL_REASON,
+    FileRepairResult,
+    QARepairError,
+    QARepairService,
+    finding_key,
+    reason_for,
+)
 from ..services.studio_edit_service import CueMatch, StudioEditError
+from ..services.subtitle_qa import QAFinding, QAReport
 from ..services.subtitle_service import (
     ProcessingResult,
     SubtitleCancelledError,
@@ -421,6 +432,32 @@ class MergeSplitWorker(QThread):
             self.failed.emit(exc)
 
 
+class QARepairWorker(QThread):
+    """QA repair of the completed file off the UI thread."""
+
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(object)
+
+    def __init__(
+        self,
+        service: QARepairService,
+        path: str,
+        only_finding: Optional[Tuple[str, int]] = None,
+    ) -> None:
+        super().__init__()
+        self.service = service
+        self.path = path
+        self.only_finding = only_finding
+
+    def run(self) -> None:
+        try:
+            result = self.service.repair_file(self.path, only_finding=self.only_finding)
+            self.completed.emit(result)
+        except Exception as exc:
+            logger.exception("QA repair failed")
+            self.failed.emit(exc)
+
+
 class TranscribeWorker(QThread):
     """Whisper transcription off the UI thread with graceful cancellation."""
 
@@ -645,6 +682,8 @@ class MainWindow(QMainWindow):
         self.extract_probe: Optional[EmbeddedProbe] = None
         self.embedded_service = EmbeddedSubtitleService()
         self.mergesplit_service = MergeSplitService()
+        self.qa_repair_service = QARepairService()
+        self.qa_context_path: Optional[str] = None
         self.mergesplit_second_path: Optional[str] = None
         self.pipeline_video_output: Optional[str] = None
         self.pipeline_cancelled = False
@@ -3788,6 +3827,29 @@ class MainWindow(QMainWindow):
             band_layout.addWidget(stat, stretch=1)
             self._band_stats.append((stat_value, stat_label, band_key))
         qa_layout.addWidget(band)
+
+        self.lbl_repair_title = _make_kicker(t("repair.findings_title"))
+        qa_layout.addWidget(self.lbl_repair_title)
+        self.qa_findings_box = QWidget()
+        self.qa_findings_layout = QVBoxLayout(self.qa_findings_box)
+        self.qa_findings_layout.setContentsMargins(0, 0, 0, 0)
+        self.qa_findings_layout.setSpacing(6)
+        qa_layout.addWidget(self.qa_findings_box)
+        repair_row = QHBoxLayout()
+        self.btn_repair_all = LameButton(t("repair.btn_all"))
+        self.btn_repair_all.set_role("primary")
+        self.btn_repair_all.setProperty("class", "btn-sm")
+        self.btn_repair_all.setEnabled(False)
+        self.btn_repair_all.clicked.connect(self._on_repair_all_clicked)
+        repair_row.addWidget(self.btn_repair_all)
+        repair_row.addStretch()
+        qa_layout.addLayout(repair_row)
+        self.lbl_repair_status = QLabel("")
+        self.lbl_repair_status.setStyleSheet(
+            f"font-size: 11.5px; color: {Styles.TEXT_FAINT};"
+        )
+        self.lbl_repair_status.setWordWrap(True)
+        qa_layout.addWidget(self.lbl_repair_status)
         layout.addWidget(qa_card)
 
         btn_row = QHBoxLayout()
@@ -4142,6 +4204,7 @@ class MainWindow(QMainWindow):
             self._band_stats, band_values, strict=True
         ):
             stat_value.setText(text)
+        self._refresh_qa_findings()
 
     def _on_processing_completed(self, result: ProcessingResult) -> None:
         modal = getattr(self, "modal", None)
@@ -4716,6 +4779,191 @@ class MainWindow(QMainWindow):
                 limit=str(exc.limit_bytes // (1024 * 1024)),
             ),
         )
+
+    def _refresh_qa_findings(self, report: Optional[QAReport] = None) -> None:
+        """Feed the Completed QA findings section from the saved file."""
+        if not hasattr(self, "qa_findings_layout"):
+            return
+        if report is None:
+            path = self.saved_output_path
+            if not path or not os.path.exists(path):
+                self.qa_context_path = None
+                self._clear_qa_findings()
+                self.btn_repair_all.setEnabled(False)
+                return
+            try:
+                report = self.subtitle_service.qa_file(path)
+            except Exception:
+                logger.exception("Could not analyze the completed file")
+                self.qa_context_path = None
+                self._clear_qa_findings()
+                self.btn_repair_all.setEnabled(False)
+                return
+            self.qa_context_path = path
+        self._qa_source_keys = self._source_keys_for(self.qa_context_path)
+        self._build_qa_finding_rows(report)
+        self.btn_repair_all.setEnabled(
+            any(
+                finding.rule in SAFE_RULES and finding.subtitle_index is not None
+                for finding in report.findings
+            )
+        )
+
+    def _source_keys_for(self, path: Optional[str]) -> set:
+        """Source-level finding keys for a file, empty when unreadable."""
+        if not path:
+            return set()
+        try:
+            return self.qa_repair_service.source_finding_keys(path)
+        except Exception:
+            logger.exception("Could not classify the QA findings by level")
+            return set()
+
+    def _clear_qa_findings(self) -> None:
+        while self.qa_findings_layout.count():
+            child = self.qa_findings_layout.takeAt(0)
+            if child is None:
+                break
+            widget = child.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+    def _build_qa_finding_rows(self, report: QAReport) -> None:
+        self._clear_qa_findings()
+        if not report.findings:
+            clear = QLabel(t("repair.none"))
+            clear.setStyleSheet(f"font-size: 11.5px; color: {Styles.TEXT_FAINT};")
+            self.qa_findings_layout.addWidget(clear)
+            return
+        for finding in report.findings:
+            self.qa_findings_layout.addWidget(self._qa_finding_row(finding))
+
+    def _qa_finding_row(self, finding: QAFinding) -> QWidget:
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        kind = {"error": "err", "warning": "warn"}.get(finding.severity, "info")
+        pill = LamePill(t(f"repair.severity_{finding.severity}"), kind)
+        layout.addWidget(pill)
+        if finding.subtitle_index is not None:
+            cue_text = t("repair.cue", index=finding.subtitle_index)
+        else:
+            cue_text = t("repair.file_level")
+        cue_label = QLabel(cue_text)
+        cue_label.setStyleSheet(
+            f"font-size: 11.5px; font-weight: 600; color: {Styles.TEXT_MUTED};"
+        )
+        layout.addWidget(cue_label)
+        message = QLabel(finding.message)
+        message.setWordWrap(True)
+        message.setStyleSheet(f"font-size: 11.5px; color: {Styles.TEXT};")
+        layout.addWidget(message, stretch=1)
+        # Source-level findings never reach the cue model the repair works
+        # on: they get their reason, not a button that cannot repair them.
+        is_source = finding_key(finding) in getattr(self, "_qa_source_keys", set())
+        if (
+            finding.rule in SAFE_RULES
+            and finding.subtitle_index is not None
+            and not is_source
+        ):
+            button = LameButton(t("repair.btn_one"))
+            button.set_role("neutral")
+            button.setProperty("class", "btn-sm")
+            rule = finding.rule
+            index = finding.subtitle_index
+            button.clicked.connect(
+                lambda _checked=False, r=rule, i=index: self._on_repair_one_clicked(
+                    r, i
+                )
+            )
+            layout.addWidget(button)
+        else:
+            if is_source and finding.rule not in REPORT_ONLY_REASONS:
+                reason_text = SOURCE_LEVEL_REASON
+            else:
+                reason_text = reason_for(finding)
+            reason = QLabel(t(f"repair.reason.{reason_text}"))
+            reason.setStyleSheet(f"font-size: 11.5px; color: {Styles.TEXT_FAINT};")
+            layout.addWidget(reason)
+        return row
+
+    def _on_repair_all_clicked(self) -> None:
+        self._start_qa_repair(None)
+
+    def _on_repair_one_clicked(self, rule: str, index: int) -> None:
+        self._start_qa_repair((rule, index))
+
+    def _start_qa_repair(self, only_finding: Optional[Tuple[str, int]]) -> None:
+        if not self.qa_context_path:
+            return
+        self._repair_worker = QARepairWorker(
+            self.qa_repair_service, self.qa_context_path, only_finding
+        )
+        self._repair_worker.completed.connect(self._on_qa_repair_completed)
+        self._repair_worker.failed.connect(self._on_qa_repair_failed)
+        self.btn_repair_all.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._repair_worker.start()
+
+    def _on_qa_repair_completed(self, result: object) -> None:
+        QApplication.restoreOverrideCursor()
+        repair = cast(FileRepairResult, result)
+        self.saved_output_path = repair.output_path
+        self.qa_context_path = repair.output_path
+        self._refresh_qa_findings(repair.report_after)
+        errors = repair.report_after.error_count
+        score = max(0, 100 - 10 * errors - 2 * repair.report_after.warning_count)
+        verdict = t("completed.qa_passed" if errors == 0 else "completed.qa_failed")
+        self.lbl_qa_score.setText(f"{verdict} · {score} / 100")
+        self.lbl_qa_score.set_kind("ok" if errors == 0 else "err")
+        self.pill_qa_errors.setText(t("completed.qa_errors", count=errors))
+        self.pill_qa_errors.set_kind("err" if errors else "ok")
+        if repair.actions:
+            status = t(
+                "repair.status_done",
+                name=os.path.basename(repair.output_path),
+                count=len(repair.actions),
+            )
+        else:
+            status = t("repair.status_none")
+        if repair.dropped_blocks:
+            kinds = ", ".join(
+                sorted({str(block["kind"]) for block in repair.dropped_blocks})
+            )
+            status += "\n" + t(
+                "repair.dropped_note", count=len(repair.dropped_blocks), kinds=kinds
+            )
+        self.lbl_repair_status.setText(status)
+
+    def _on_qa_repair_failed(self, exc: Exception) -> None:
+        QApplication.restoreOverrideCursor()
+        self._refresh_qa_findings()
+        if isinstance(exc, SubtitleFileTooLargeError):
+            self._show_file_too_large(exc)
+            return
+        ThemedMessageBox.warning(
+            self,
+            t("repair.failed_title"),
+            self._qa_repair_error_text(exc),
+        )
+
+    _QA_REPAIR_ERROR_KEYS = frozenset(
+        {
+            "finding_not_found",
+            "invalid_output",
+            "no_cues_found",
+            "empty_file",
+            "invalid_file",
+            "unknown_rule",
+        }
+    )
+
+    def _qa_repair_error_text(self, exc: Exception) -> str:
+        if isinstance(exc, QARepairError):
+            if exc.error_type in self._QA_REPAIR_ERROR_KEYS:
+                return t(f"repair.error.{exc.error_type}")
+        return t("repair.error.generic")
 
     def _on_subtitles_edited(self, edited_items: List[SubtitleItem]) -> None:
         if self.last_result:
@@ -6230,6 +6478,8 @@ class MainWindow(QMainWindow):
             self.btn_open_file.setText(t("completed.btn_open_file"))
             self.btn_open_folder.setText(t("completed.btn_open_folder"))
             self.btn_to_preview.setText(t("completed.btn_to_preview"))
+            self.lbl_repair_title.setText(t("repair.findings_title").upper())
+            self.btn_repair_all.setText(t("repair.btn_all"))
             self.lbl_completed_qa_title.setText(t("completed.qa_title").upper())
             if hasattr(self, "_completed_qa"):
                 self._set_completed_qa(
