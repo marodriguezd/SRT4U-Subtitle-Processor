@@ -220,6 +220,25 @@ def test_vad_log_parsing_rejects_unverifiable_output():
     )
 
 
+def test_vad_log_parsing_drops_degenerate_lines_after_the_count_agrees():
+    # A zero-length line the binary counted must not fail the run: it
+    # counts toward the agreement and is dropped only afterwards.
+    log = (
+        "whisper_vad_segments_from_probs: Final speech segments after "
+        "filtering: 3\n"
+        "whisper_vad_segments_from_probs: VAD segment 0: start = 0.26, "
+        "end = 0.64 (duration: 0.38)\n"
+        "whisper_vad_segments_from_probs: VAD segment 1: start = 2.00, "
+        "end = 2.00 (duration: 0.00)\n"
+        "whisper_vad_segments_from_probs: VAD segment 2: start = 5.70, "
+        "end = 6.46 (duration: 0.76)\n"
+    )
+    assert parse_vad_segments(log) == [
+        SpeechSegment(260, 640),
+        SpeechSegment(5700, 6460),
+    ]
+
+
 # Routing windows
 
 
@@ -618,6 +637,57 @@ def test_segment_language_defaults_to_none_and_serializes():
     assert segment.to_dict()["language"] is None
     segment.language = "es"
     assert segment.to_dict()["language"] == "es"
+
+
+@requires_ffmpeg
+def test_payload_without_language_annotates_none(stub_env, tmp_path, monkeypatch):
+    # A decode with no detected language annotates None instead of
+    # inventing one; the result language keeps its historical fallback.
+    window = _payload("en", [("No", 100, 400), ("detection.", 500, 1200)])
+    del window["crispasr"]["language"]
+    result, _events = _run(
+        stub_env,
+        tmp_path,
+        monkeypatch,
+        vad="0.50-12.00",
+        payloads=[window],
+        seconds=13,
+    )
+    assert result.segments
+    assert all(segment.language is None for segment in result.segments)
+    assert result.language == "en"
+    assert result.metadata["languages"] == []
+    assert result.metadata["language_spans"][0]["language"] is None
+
+
+@requires_ffmpeg
+def test_rescue_without_detection_inherits_the_window_language(
+    stub_env, tmp_path, monkeypatch
+):
+    # The rescue payload detects nothing: its words keep the language
+    # of the window that contained the dropped insert.
+    window = _payload(
+        "es",
+        [
+            ("Hola", 100, 600),
+            ("mundo.", 700, 1600),
+            ("Seguimos", 20_500, 21_100),
+            ("aquí.", 21_300, 22_000),
+        ],
+    )
+    rescue = _payload("en", [("Welcome", 100, 700), ("friends.", 800, 1600)])
+    del rescue["crispasr"]["language"]
+    result, _events = _run(
+        stub_env,
+        tmp_path,
+        monkeypatch,
+        vad="0.50-12.00,13.00-20.00,21.00-33.00",
+        payloads=[window, rescue],
+    )
+    by_text = {segment.text: segment for segment in result.segments}
+    assert by_text["Welcome friends."].language == "es"
+    assert result.metadata["rescued_spans"] == 1
+    assert result.metadata["language_switches"] == 0
 
 
 @requires_ffmpeg

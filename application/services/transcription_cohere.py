@@ -508,10 +508,11 @@ def _group_words_into_segments(words: List[_Word]) -> List[TranscriptionSegment]
 
 
 # One decoded span of the routed timeline: (start, end, language, words).
-RoutedUnit = Tuple[int, int, str, List[_Word]]
+# The language is None when the decode carried no detection at all.
+RoutedUnit = Tuple[int, int, Optional[str], List[_Word]]
 
 
-def _word_stream(units: List[RoutedUnit]) -> List[Tuple[_Word, str]]:
+def _word_stream(units: List[RoutedUnit]) -> List[Tuple[_Word, Optional[str]]]:
     """Every decoded word with its unit's language, in timeline order."""
     stream = [(word, unit[2]) for unit in units for word in unit[3]]
     stream.sort(key=lambda item: (item[0].start_ms, item[0].end_ms))
@@ -530,14 +531,14 @@ def assemble_routed_units(units: List[RoutedUnit]) -> List[TranscriptionSegment]
     run_language: Optional[str] = None
 
     def flush() -> None:
-        if run_words and run_language is not None:
+        if run_words:
             for segment in _group_words_into_segments(run_words):
                 segment.language = run_language
                 segments.append(segment)
         run_words.clear()
 
     for word, language in _word_stream(units):
-        if run_language is not None and language != run_language:
+        if run_words and language != run_language:
             flush()
         run_language = language
         run_words.append(word)
@@ -548,9 +549,11 @@ def assemble_routed_units(units: List[RoutedUnit]) -> List[TranscriptionSegment]
     return segments
 
 
-def language_groups(units: List[RoutedUnit]) -> List[Tuple[str, int, int, int]]:
+def language_groups(
+    units: List[RoutedUnit],
+) -> List[Tuple[Optional[str], int, int, int]]:
     """(language, start, end, word count) per maximal same-language run."""
-    groups: List[Tuple[str, int, int, int]] = []
+    groups: List[Tuple[Optional[str], int, int, int]] = []
     for word, language in _word_stream(units):
         if groups and groups[-1][0] == language:
             prev = groups[-1]
@@ -1203,15 +1206,19 @@ class CohereProvider(TranscriptionProvider):
                 ]
                 return shifted, unit_backend, detected
 
-            def unit_language(detected: Optional[str], fallback: Optional[str]) -> str:
+            def unit_language(
+                detected: Optional[str], fallback: Optional[str]
+            ) -> Optional[str]:
+                # No detection and no legitimate fallback means the
+                # annotation stays None; a language is never invented.
                 if language is not None:
                     return language
                 if detected:
                     return detected.split("-")[0].casefold()
-                return fallback or "en"
+                return fallback
 
             units: List[RoutedUnit] = []
-            window_languages: Dict[int, str] = {}
+            window_languages: Dict[int, Optional[str]] = {}
             if windows:
                 with ThreadPoolExecutor(max_workers=width) as pool:
                     futures = {
@@ -1287,7 +1294,7 @@ class CohereProvider(TranscriptionProvider):
         switches = len(groups) - 1 if groups else 0
         oscillation = language is None and switches >= OSCILLATION_SWITCH_THRESHOLD
         if groups:
-            dominant = max(groups, key=lambda group: group[3])[0]
+            dominant = max(groups, key=lambda group: group[3])[0] or "en"
         else:
             dominant = "en"
         final_language = language or dominant
@@ -1303,7 +1310,9 @@ class CohereProvider(TranscriptionProvider):
                     {
                         "language_oscillation": True,
                         "language_switches": switches,
-                        "languages": sorted({group[0] for group in groups}),
+                        "languages": sorted(
+                            {group[0] for group in groups if group[0] is not None}
+                        ),
                     },
                 )
         processing_ms = int((time.perf_counter() - started) * 1000)
@@ -1346,7 +1355,9 @@ class CohereProvider(TranscriptionProvider):
                 "vad_speech_segments": len(speech),
                 "routed_windows": len(windows),
                 "rescued_spans": rescued,
-                "languages": sorted({group[0] for group in groups}),
+                "languages": sorted(
+                    {group[0] for group in groups if group[0] is not None}
+                ),
                 "language_spans": [
                     {"language": group[0], "start_ms": group[1], "end_ms": group[2]}
                     for group in groups

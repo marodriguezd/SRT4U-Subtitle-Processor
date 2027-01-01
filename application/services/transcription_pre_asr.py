@@ -55,21 +55,22 @@ def parse_vad_segments(stderr_text: str) -> List[SpeechSegment]:
     The count line and the segment lines must agree: a run whose output
     cannot be read whole is an error, never an empty map in silence.
     """
-    segments: List[SpeechSegment] = []
+    parsed: List[SpeechSegment] = []
     for match in _VAD_SEGMENT.finditer(stderr_text):
         start_ms = int(round(float(match.group(1)) * 1000))
         end_ms = int(round(float(match.group(2)) * 1000))
-        if end_ms > start_ms:
-            segments.append(SpeechSegment(start_ms, end_ms))
+        parsed.append(SpeechSegment(start_ms, end_ms))
     count_match = _VAD_COUNT.search(stderr_text)
     if count_match is None:
         raise ValueError("VAD output carried no final segment count")
     declared = int(count_match.group(1))
-    if declared != len(segments):
+    if declared != len(parsed):
         raise ValueError(
-            f"VAD declared {declared} speech segments "
-            f"but {len(segments)} could be parsed"
+            f"VAD declared {declared} speech segments but {len(parsed)} could be parsed"
         )
+    # Degenerate lines count toward the agreement above but carry no
+    # speech: they are dropped only after the count has been verified.
+    segments = [segment for segment in parsed if segment.end_ms > segment.start_ms]
     segments.sort(key=lambda segment: segment.start_ms)
     return segments
 

@@ -61,6 +61,10 @@ mismo binario fijado con `--vad`: esa bandera nunca se combina con una
 corrida de transcripción (con `cohere_v2` termina sin transcribir), pero
 como etapa propia su log declara cada segmento de habla, y una salida que
 no se puede verificar entera es un error, nunca un mapa vacío en silencio.
+El modelo de Silero (v6.3.0) no lo descarga SRT4U: lo descarga el propio
+binario fijado en su primer uso, desde una URL con el commit completo
+(`baa429e…` de `cstr/silero-vad-GGUF`), así que su versión la determina el
+pin del binario; SRT4U no lo hashea.
 Sobre ese mapa, el enrutador agrupa el habla en **ventanas de hasta 35 s**
 (el chunk interno del motor, donde un solo idioma está garantizado) con
 todos los cortes en silencios — ya no hay cortes por reloj. Cada ventana
