@@ -139,6 +139,26 @@ def test_cli_choices_include_ass():
         parser.parse_args(["pipeline", "in.srt", "--format", "docx"])
 
 
+def test_cli_pipeline_output_help_uses_format_placeholder():
+    from application import cli
+
+    parser = cli._build_parser()
+    subparsers = next(
+        action
+        for action in parser._actions
+        if isinstance(getattr(action, "choices", None), dict)
+    )
+    pipeline_parser = subparsers.choices["pipeline"]
+    output_action = next(
+        action
+        for action in pipeline_parser._actions
+        if "--output" in action.option_strings
+    )
+    # The default output suffix follows --format, so the help names the placeholder.
+    assert "*_pipeline.<format>" in output_action.help
+    assert "srt/vtt" not in output_action.help
+
+
 def test_cli_pipeline_writes_ass(tmp_path):
     from application import cli
 

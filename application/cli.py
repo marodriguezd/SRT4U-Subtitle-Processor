@@ -461,7 +461,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     pipeline.add_argument("input", help="input audio, video, or subtitle file")
     pipeline.add_argument(
-        "-o", "--output", help="output subtitle path (default: *_pipeline.srt/vtt)"
+        "-o", "--output", help="output subtitle path (default: *_pipeline.<format>)"
     )
     pipeline.add_argument(
         "--transcribe",
