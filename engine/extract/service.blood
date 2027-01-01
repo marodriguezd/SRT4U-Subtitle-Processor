@@ -1,0 +1,337 @@
+namespace d2extract.service
+
+// Port of EmbeddedSubtitleService: input validation, the ffmpeg
+// probe run, output resolution and the extraction run, with the same
+// typed errors in the same order. ffmpeg stays an external process
+// (std.sys.Process), exactly like the Python subprocess calls.
+// The input validation mirrors os.path.isfile (stat, resolving a
+// symlink once) because the not-found message is user-visible
+// surface and must match the oracle word for word; the Python
+// os.path.getsize on the output is a read-back here — same
+// observable results on real files.
+
+pub struct ProbeOutcome {
+    pub ok: bool
+    pub error_kind: str
+    pub message: str
+    pub probe: d2extract.probe.Probe
+}
+
+pub struct ExtractOutcome {
+    pub ok: bool
+    pub error_kind: str
+    pub message: str
+    pub output_path: str
+    pub output_format: str
+    pub lossless: bool
+    pub track_pos: i64
+    pub argv: Vec<str>
+}
+
+priv fn probe_error(kind: str) -> ProbeOutcome {
+    ProbeOutcome { ok: false, error_kind: kind.clone(), message: "", probe: d2extract.probe.Probe { tracks: [], start_text: "" } }
+}
+
+priv fn probe_error_msg(kind: str, message: str) -> ProbeOutcome {
+    ProbeOutcome { ok: false, error_kind: kind.clone(), message: message.clone(), probe: d2extract.probe.Probe { tracks: [], start_text: "" } }
+}
+
+priv fn extract_error(kind: str, message: str) -> ExtractOutcome {
+    ExtractOutcome { ok: false, error_kind: kind.clone(), message: message.clone(), output_path: "", output_format: "", lossless: false, track_pos: -1, argv: [] }
+}
+
+priv fn ascii_lower(s: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn last_index_of(s: str, needle: u8) -> i64 {
+    let found: i64 = -1
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == needle {
+            found = i.to_i64()
+        }
+        i += 1
+    }
+    found
+}
+
+/// os.path.splitext (base, ext-with-dot); a leading dot is no ext.
+pub fn split_ext(path: str) -> (str, str) {
+    let slash = last_index_of(path, '/')
+    let start = if slash < 0 { 0 } else { (slash + 1).to_u64() }
+    let dot = last_index_of(path, '.')
+    if dot < 0 || dot.to_u64() <= start {
+        return (path.clone(), "")
+    }
+    let d = dot.to_u64()
+    (path[0..d].clone(), path[d..path.len()].clone())
+}
+
+/// Textual path normalization: absolutizes nothing, only collapses
+/// "." and ".." components. The fallback when Fs.resolve fails.
+pub fn normalize_path(path: str) -> str {
+    let absolute = path.starts_with("/")
+    let parts: Vec<str> = []
+    for component in path.split("/") {
+        if component.is_empty() || component == "." {
+            continue
+        }
+        if component == ".." {
+            if !parts.is_empty() && (parts.get_cloned(parts.len() - 1) ?? "") != ".." {
+                let _ = parts.pop() catch { e => "" }
+            } else if !absolute {
+                parts.push(component.clone())
+            }
+            continue
+        }
+        parts.push(component.clone())
+    }
+    let joined = std.text.join(parts, "/")
+    if absolute {
+        return "/${joined}"
+    }
+    if joined.is_empty() {
+        return "."
+    }
+    joined
+}
+
+/// os.path.realpath + normcase (normcase is the identity on POSIX):
+/// Blood's Fs.resolve absolutizes against the CWD, collapses "."
+/// and ".." and resolves symlinks in every component — file links,
+/// directory links and chains — and resolves the existing prefix
+/// of a path whose tail does not exist yet, like realpath. Verified
+/// empirically against Python's realpath on a link tree (the D3
+/// port's evidence), so the overwrite comparison below sees the
+/// same file the oracle sees, in relative/absolute mixes and
+/// through symlinks alike.
+priv fn canonical_path(path: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.resolve(path) catch { e => normalize_path(path) }
+}
+
+/// os.path.isfile: a regular file, following symlinks (stat is
+/// lstat-shaped here, so a symlink is resolved once and re-statted;
+/// a dangling link or a link to a directory is not a file).
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat(path) catch { e => return false }
+    if st.kind == std.sys.FileKind.File {
+        return true
+    }
+    if st.kind != std.sys.FileKind.Symlink {
+        return false
+    }
+    let resolved = std.sys.Fs.resolve(path) catch { e => return false }
+    let target = std.sys.Fs.stat(resolved) catch { e => return false }
+    target.kind == std.sys.FileKind.File
+}
+
+priv fn is_video_extension(path: str) -> bool {
+    let (_, ext_raw) = split_ext(path)
+    let ext = ascii_lower(ext_raw)
+    ext == ".mp4" || ext == ".mkv" || ext == ".webm" || ext == ".mov" || ext == ".avi" || ext == ".m4v" || ext == ".mpg" || ext == ".mpeg"
+}
+
+pub struct RunOutcome {
+    pub spawned: bool
+    pub timed_out: bool
+    pub code: i64
+    pub stderr: str
+}
+
+priv fn status_code(output: std.sys.Output) -> i64 {
+    match output.status {
+        Code(n) => n.to_i64(),
+        _ => -1,
+    }
+}
+
+/// Run one argv to completion, capturing stderr, with a timeout in
+/// nanoseconds (mirrors the Python subprocess timeouts). Every
+/// failure is folded into the outcome: spawn failure, timeout or a
+/// completed run with its exit code.
+pub fn run_ffmpeg(argv: Vec<str>, timeout_ns: u64) -> RunOutcome needs { std.sys.Process } {
+    let cmd = std.sys.argv_command(argv)
+    std.sys.timeout(mut cmd, timeout_ns)
+    let verdict: Option<Option<std.sys.Output>> = try {
+        .Some(.Some(std.sys.Process.run(cmd)?))
+    } catch {
+        std.sys.Nonzero { output } => .Some(.Some(output)),
+        std.sys.IoError { kind, .. } => if kind == std.sys.IoKind.TimedOut { .None } else { .Some(.None) },
+    }
+    let .Some(inner) = verdict else { return RunOutcome { spawned: true, timed_out: true, code: -1, stderr: "" } }
+    let .Some(output) = inner else { return RunOutcome { spawned: false, timed_out: false, code: -1, stderr: "" } }
+    RunOutcome { spawned: true, timed_out: false, code: status_code(output), stderr: output.stderr.clone() }
+}
+
+pub fn probe_tracks(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str) -> ProbeOutcome needs { std.sys.Fs, std.sys.Process } {
+    if media_path.is_empty() {
+        return probe_error_msg("invalid_file", "media file not found: (empty)")
+    }
+    if !is_file(media_path) {
+        return probe_error_msg("invalid_file", "media file not found: ${media_path}")
+    }
+    if !is_video_extension(media_path) {
+        let (_, ext) = split_ext(media_path)
+        let shown = if ext.is_empty() { "(no extension)" } else { ascii_lower(ext) }
+        return probe_error_msg("invalid_file", "unsupported container: ${shown} (supported: .avi, .m4v, .mkv, .mov, .mp4, .mpeg, .mpg, .webm)")
+    }
+    let run = run_ffmpeg([ffmpeg.clone(), "-hide_banner", "-i", media_path.clone()], 15000000000)
+    if !run.spawned {
+        return probe_error_msg("ffmpeg_unavailable", "FFmpeg could not be executed")
+    }
+    if run.timed_out {
+        return probe_error_msg("probe_failed", "FFmpeg took too long to probe the file")
+    }
+    if !run.stderr.contains("Input #0") {
+        return probe_error_msg("invalid_file", "FFmpeg could not read the file as media")
+    }
+    ProbeOutcome { ok: true, error_kind: "", message: "", probe: re.parse(run.stderr) }
+}
+
+pub fn describe_list(tracks: Vec<d2extract.probe.Track>, kind: str) -> str {
+    let parts: Vec<str> = []
+    for track in tracks {
+        if d2extract.probe.track_kind(track) == kind {
+            parts.push(d2extract.probe.describe(track))
+        }
+    }
+    std.text.join(parts, ", ")
+}
+
+/// The _no_text_message wording: each group named with its reason.
+pub fn no_text_message(probe: d2extract.probe.Probe) -> str {
+    let image = describe_list(probe.tracks.clone(), "image")
+    let unsupported = describe_list(probe.tracks.clone(), "unsupported")
+    if !image.is_empty() && !unsupported.is_empty() {
+        return "no extractable text tracks: the image-based ones (${image}) require OCR and the others (${unsupported}) use codecs that cannot be extracted yet"
+    }
+    if !unsupported.is_empty() {
+        return "only subtitle tracks with unsupported codecs were found (${unsupported}); those codecs cannot be extracted yet"
+    }
+    "only image-based subtitle tracks were found (${image}); extracting those requires OCR"
+}
+
+/// (format, encoder, lossless, error kind, error message) for one
+/// track and request. No request means native; an empty one is invalid.
+pub fn resolve_output(track: d2extract.probe.Track, requested: Option<str>) -> (str, str, bool, str, str) {
+    let .Some((native_ext, native_encoder)) = d2extract.probe.text_format(track.codec) else { return ("", "", false, "invalid_format", "") }
+    let .Some(wanted) = requested else { return (native_ext, native_encoder, d2extract.probe.is_copyable(track.codec), "", "") }
+    let lowered = ascii_lower(wanted)
+    // Python str.lstrip("."): every leading dot goes.
+    let fmt = lowered.clone()
+    while fmt.starts_with(".") {
+        fmt = fmt[1..fmt.len()].clone()
+    }
+    let .Some((ext, encoder)) = d2extract.probe.output_format(fmt) else { return ("", "", false, "invalid_format", "unsupported output format: ${wanted} (use ass, srt, vtt or native)") }
+    let lossless = d2extract.probe.is_copyable(track.codec) && ext == native_ext && encoder == native_encoder
+    (ext, encoder, lossless, "", "")
+}
+
+priv fn default_output(media_path: str, chosen_pos: u64, probe: d2extract.probe.Probe, fmt: str) -> str {
+    let (base, _) = split_ext(media_path)
+    let text_positions = d2extract.probe.text_track_positions(probe)
+    if text_positions.len() > 1 {
+        let ordinal: u64 = 0
+        let i: u64 = 0
+        while i < text_positions.len() {
+            if (text_positions.get_cloned(i) ?? 0) == chosen_pos {
+                ordinal = i
+            }
+            i += 1
+        }
+        return "${base}_extracted_${ordinal}.${fmt}"
+    }
+    "${base}_extracted.${fmt}"
+}
+
+/// Full extraction: probe, then extract_with_probe.
+pub fn extract(re: d2extract.probe.ProbeRe, ffmpeg: str, media_path: str, track_sel: i64, requested_format: Option<str>, output_path: str, stub_run: bool) -> ExtractOutcome needs { std.sys.Fs, std.sys.Process } {
+    let probed = probe_tracks(re, ffmpeg, media_path)
+    if !probed.ok {
+        return extract_error(probed.error_kind.clone(), probed.message.clone())
+    }
+    extract_with_probe(ffmpeg, media_path, probed.probe.clone(), track_sel, requested_format, output_path, stub_run)
+}
+
+/// The decision half of extraction, over an already-taken probe.
+/// With stub_run the ffmpeg run is skipped after the argv is built
+/// (the harness compares argv against the Python service's
+/// stubbed-subprocess captures).
+pub fn extract_with_probe(ffmpeg: str, media_path: str, probe: d2extract.probe.Probe, track_sel: i64, requested_format: Option<str>, output_path: str, stub_run: bool) -> ExtractOutcome needs { std.sys.Fs, std.sys.Process } {
+    if probe.tracks.is_empty() {
+        return extract_error("no_subtitle_tracks", "the file contains no embedded subtitle tracks")
+    }
+    let chosen_pos: i64 = -1
+    if track_sel >= 0 {
+        let i: u64 = 0
+        while i < probe.tracks.len() {
+            if probe.tracks[i].stream_index == track_sel.to_u64() {
+                chosen_pos = i.to_i64()
+            }
+            i += 1
+        }
+        if chosen_pos < 0 {
+            return extract_error("invalid_track", "")
+        }
+    } else {
+        chosen_pos = d2extract.probe.default_text_track(probe)
+        if chosen_pos < 0 {
+            return extract_error("no_text_tracks", no_text_message(probe))
+        }
+    }
+    let chosen = probe.tracks[chosen_pos.to_u64()]
+    let kind = d2extract.probe.track_kind(chosen)
+    if kind == "image" {
+        return extract_error("no_text_tracks", "track ${d2extract.probe.describe(chosen)} is not a text track; extracting it requires OCR")
+    }
+    if kind != "text" {
+        return extract_error("no_text_tracks", "track ${d2extract.probe.describe(chosen)} is not a text track; its codec cannot be extracted yet")
+    }
+    let (fmt, encoder, lossless, resolve_error, resolve_message) = resolve_output(chosen, requested_format)
+    if !resolve_error.is_empty() {
+        return extract_error(resolve_error, resolve_message)
+    }
+    let destination = if output_path.is_empty() {
+        default_output(media_path, chosen_pos.to_u64(), probe, fmt)
+    } else {
+        output_path.clone()
+    }
+    if canonical_path(destination) == canonical_path(media_path) {
+        return extract_error("invalid_output", "the output cannot overwrite the input file")
+    }
+    let codec_arg = if lossless { "copy" } else { encoder }
+    let argv: Vec<str> = [ffmpeg.clone(), "-hide_banner", "-v", "error", "-y", "-i", media_path.clone(), "-map", "0:${chosen.stream_index}", "-c:s", codec_arg]
+    if d2extract.probe.start_is_negative(probe.start_text) {
+        argv.push("-output_ts_offset")
+        argv.push(d2extract.probe.format_offset6(probe.start_text))
+    }
+    argv.push(destination.clone())
+    if stub_run {
+        return ExtractOutcome { ok: true, error_kind: "", message: "", output_path: destination.clone(), output_format: fmt, lossless, track_pos: chosen_pos, argv }
+    }
+    let run = run_ffmpeg(argv.clone(), 600000000000)
+    if !run.spawned {
+        return extract_error("ffmpeg_unavailable", "FFmpeg could not be executed")
+    }
+    if run.timed_out {
+        return extract_error("extraction_failed", "FFmpeg took too long to extract the track")
+    }
+    let produced = std.sys.Fs.read(destination) catch { e => [] }
+    if run.code != 0 || produced.is_empty() {
+        let _ = std.sys.Fs.remove(destination) catch { e => () }
+        return extract_error("extraction_failed", "FFmpeg could not extract the chosen track")
+    }
+    ExtractOutcome { ok: true, error_kind: "", message: "", output_path: destination.clone(), output_format: fmt, lossless, track_pos: chosen_pos, argv }
+}

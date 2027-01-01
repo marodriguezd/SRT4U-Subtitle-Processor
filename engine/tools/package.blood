@@ -4,6 +4,7 @@ Package {
     entry: "tools.main"
     deps: [
         Dep { name: "d1retime", source: .Path { path: "../retime" } },
+        Dep { name: "d2extract", source: .Path { path: "../extract" } },
         Dep { name: "d3merge", source: .Path { path: "../mergesplit" } },
         Dep { name: "d4edit", source: .Path { path: "../studioedit" } },
         Dep { name: "d5repair", source: .Path { path: "../qarepair" } }

@@ -31,6 +31,14 @@ FFMPEG = shutil.which("ffmpeg")
 requires_ffmpeg = pytest.mark.skipif(FFMPEG is None, reason="ffmpeg is not available")
 WAIT = 15.0
 
+
+@pytest.fixture(autouse=True)
+def _oracle_only(monkeypatch):
+    # The service delegates to the tools binary when one is present
+    # (CI builds it into assets/engine); these tests pin the oracle.
+    monkeypatch.setenv("SRT4U_TOOLS", "/nonexistent/srt4u-tools")
+
+
 SRT_ES = (
     "1\n00:00:01,000 --> 00:00:02,500\nHola mundo.\n\n"
     "2\n00:00:03,000 --> 00:00:04,000\nSegunda línea.\n"

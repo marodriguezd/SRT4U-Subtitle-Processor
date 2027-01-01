@@ -107,7 +107,7 @@ point the `SRT4U_ENGINE` environment variable at it; the tools
 binary has the analogous `SRT4U_TOOLS` variable.
 
 `srt4u-tools` is the companion binary: one subcommand per migrated
-utility (`retime`, `merge`, `split`, `edit` and `repair` today), each with its
+utility (`retime`, `extract`, `merge`, `split`, `edit` and `repair` today), each with its
 Python implementation kept as the reference and the fallback,
 under the same parity discipline as the engine. There is no Windows build of it: Blood publishes no
 Windows toolchain and the tools binary has no Rust twin, so on

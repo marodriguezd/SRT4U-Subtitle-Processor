@@ -56,6 +56,7 @@ def main() -> int:
     blood = find_blood()
     run([blood, "pkg", "lock"], ENGINE / "core")
     run([blood, "pkg", "lock"], ENGINE / "retime")
+    run([blood, "pkg", "lock"], ENGINE / "extract")
     run([blood, "pkg", "lock"], ENGINE / "mergesplit")
     run([blood, "pkg", "lock"], ENGINE / "studioedit")
     run([blood, "pkg", "lock"], ENGINE / "qarepair")
