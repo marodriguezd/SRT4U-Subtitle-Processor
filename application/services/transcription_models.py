@@ -12,12 +12,17 @@ from typing import Any, Dict, List, Optional
 
 @dataclass
 class TranscriptionSegment:
-    """One transcribed cue with millisecond timestamps."""
+    """One transcribed cue with millisecond timestamps.
+
+    ``language`` is the pre-ASR router's annotation for the span the cue
+    was decoded in; it stays ``None`` when no routing information exists.
+    """
 
     index: int
     start_ms: int
     end_ms: int
     text: str
+    language: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

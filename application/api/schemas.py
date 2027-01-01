@@ -290,6 +290,8 @@ class TranscriptionResultModel(BaseModel):
     metrics: Optional[TranscriptionMetricsModel] = None
     backend_mismatch: Optional[bool] = None
     backend_declarations: Optional[List[str]] = None
+    language_switches: Optional[int] = None
+    language_oscillation_warning: Optional[bool] = None
 
 
 class PipelineStageModel(BaseModel):

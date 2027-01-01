@@ -121,8 +121,43 @@ import os
 import sys
 
 
+def _vad_stage(args):
+    # A --vad-only run: speech segment lines on stderr, no JSON, and it
+    # must not consume the payload/backend counter of transcription runs.
+    import wave as _wave
+
+    spec = os.environ.get("STUB_VAD_SEGMENTS")
+    if spec is None:
+        media = args[args.index("-f") + 1]
+        with _wave.open(media) as handle:
+            duration = handle.getnframes() / handle.getframerate()
+        spans = [(0.1, max(0.2, duration - 0.1))]
+    elif spec == "none":
+        spans = []
+    else:
+        spans = [
+            tuple(float(part) for part in item.split("-"))
+            for item in spec.split(",")
+        ]
+    for index, (start, end) in enumerate(spans):
+        print(
+            "whisper_vad_segments_from_probs: VAD segment %d: "
+            "start = %.2f, end = %.2f (duration: %.2f)"
+            % (index, start, end, end - start),
+            file=sys.stderr,
+        )
+    print(
+        "whisper_vad_segments_from_probs: "
+        "Final speech segments after filtering: %d" % len(spans),
+        file=sys.stderr,
+    )
+    return 0
+
+
 def main():
     args = sys.argv[1:]
+    if "--vad" in args:
+        return _vad_stage(args)
     out_prefix = args[args.index("-of") + 1]
     counter_path = os.environ["STUB_COUNTER"]
     try:
@@ -363,23 +398,24 @@ def test_stub_run_single_chunk_declares_cpu(stub_env, tmp_path):
 
 
 @requires_ffmpeg
-def test_stub_run_overlap_ownership(stub_env, tmp_path):
-    from application.services.transcription_cohere import _Word  # noqa: F401
-
-    chunk0 = {
+def test_stub_run_routed_windows_keep_all_words(stub_env, tmp_path, monkeypatch):
+    # P2 supersedes the clock-chunk scenario: two speech segments split by
+    # a silence become two routing windows and every word survives the cut.
+    monkeypatch.setenv("STUB_VAD_SEGMENTS", "0.10-30.00,31.00-69.90")
+    window0 = {
         "crispasr": {"backend": "cohere_v2", "model": "stub", "language": "en"},
         "transcription": [
             {
                 "text": "Alpha stale",
-                "offsets": {"from": 100, "to": 59500},
+                "offsets": {"from": 100, "to": 29500},
                 "words": [
                     {"text": "Alpha", "offsets": {"from": 100, "to": 900}},
-                    {"text": "stale", "offsets": {"from": 59000, "to": 59500}},
+                    {"text": "stale", "offsets": {"from": 29000, "to": 29500}},
                 ],
             }
         ],
     }
-    chunk1 = {
+    window1 = {
         "crispasr": {"backend": "cohere_v2", "model": "stub", "language": "en"},
         "transcription": [
             {
@@ -389,11 +425,17 @@ def test_stub_run_overlap_ownership(stub_env, tmp_path):
             }
         ],
     }
-    stub_env(EMPTY_PAYLOAD, chunk0, chunk1)
+    stub_env(EMPTY_PAYLOAD, window0, window1)
     media = _write_wav(tmp_path / "long.wav", 70)
     result = CohereProvider().transcribe(media, _config())
-    assert [segment.text for segment in result.segments] == ["Alpha", "Gamma"]
-    assert result.segments[1].start_ms == 59_000
+    assert [segment.text for segment in result.segments] == [
+        "Alpha",
+        "stale",
+        "Gamma",
+    ]
+    assert result.segments[2].start_ms == 35_000
+    assert result.metadata["routed_windows"] == 2
+    assert result.metadata["vad_speech_segments"] == 2
 
 
 @requires_ffmpeg
@@ -437,8 +479,9 @@ def test_stub_run_chunk_divergence_headlines_the_work_backend(
 
 @requires_ffmpeg
 def test_stub_run_split_chunk_backends_headline_mixed(stub_env, tmp_path, monkeypatch):
-    # Two chunks split across backends: no single headline is honest.
+    # Two windows split across backends: no single headline is honest.
     monkeypatch.setenv("STUB_BACKEND_SEQUENCE", "CUDA0,CPU,CUDA0")
+    monkeypatch.setenv("STUB_VAD_SEGMENTS", "0.10-30.00,31.00-69.90")
     media = _write_wav(tmp_path / "long.wav", 70)
     result = CohereProvider().transcribe(media, _config(device="cuda"))
     assert result.metadata["backend"] == "mixed"

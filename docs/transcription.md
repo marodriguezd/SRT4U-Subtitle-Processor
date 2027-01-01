@@ -54,21 +54,44 @@ definitivas de la escalera se fijan con la medición P0 en el portátil de
 referencia; hasta entonces la regla de ancho es la medida en el estudio de
 ASR de escritorio (ancho 3 con pico de 3,4 GB en una tarjeta de 4 GB).
 
-El audio se trocea en fragmentos de 60 s con 5 s de solape (extraídos como
-WAV 16 kHz mono con el FFmpeg del producto) y cada fragmento se transcribe
-con `-ojf`: los segmentos nacen de los tiempos por palabra, nunca del bloque
-único de la salida por defecto, y el `--vad` integrado de CrispASR 0.8.61 no
-se usa (con `cohere_v2` termina sin transcribir). Cada fragmento aporta las
-palabras cuyo inicio cae en su ventana propia; la reconciliación fina de las
-costuras entre fragmentos es trabajo de una pieza posterior. Los 15 idiomas
-del modelo están soportados; cualquier otro se rechaza antes de descargar
-nada.
+Antes de transcribir, el pre-ASR prepara el audio (pieza P2). El audio
+completo se extrae como WAV 16 kHz mono con el FFmpeg del producto y el
+mapa de silencios de Silero se obtiene de una **invocación separada** del
+mismo binario fijado con `--vad`: esa bandera nunca se combina con una
+corrida de transcripción (con `cohere_v2` termina sin transcribir), pero
+como etapa propia su log declara cada segmento de habla, y una salida que
+no se puede verificar entera es un error, nunca un mapa vacío en silencio.
+Sobre ese mapa, el enrutador agrupa el habla en **ventanas de hasta 35 s**
+(el chunk interno del motor, donde un solo idioma está garantizado) con
+todos los cortes en silencios — ya no hay cortes por reloj. Cada ventana
+se transcribe una vez con `-ojf` (los segmentos nacen de los tiempos por
+palabra, nunca del bloque único de la salida por defecto) y su idioma
+detectado queda anotado en cada segmento resultante. Con `--language
+auto`, el habla que el motor descarta dentro de una ventana comprometida
+(un segmento de habla sin ninguna palabra encima) se **re-decodifica
+sola**: así un inserto en otro idioma se recupera con su idioma en vez de
+perderse, que es lo que el estudio de hot words midió que hace el motor
+con los fragmentos mixtos. Las costuras nunca cruzan un cambio de idioma.
+Si el idioma detectado **oscila** (4 o más cambios en un fichero), la app
+avisa de que los insertos cortos en otro idioma pueden perderse y la
+oscilación queda registrada en el resultado (`language_switches`,
+`language_spans`, `language_oscillation_warning` en los metadatos; la API
+expone cambios y aviso) — es la limitación declarada del code-switching.
+Con un idioma fijado por el usuario no hay detección ni rescate: las
+ventanas se decodifican con ese idioma y la anotación es la suya. La
+reconciliación fina de las costuras dentro de un mismo idioma es trabajo
+de una pieza posterior. Los 15 idiomas del modelo están soportados;
+cualquier otro se rechaza antes de descargar nada.
 
 La certificación del proveedor en la suite usa un binario stub con salidas
-`-ojf` reales grabadas en el estudio (`tests/test_transcription_cohere.py`).
-La corrida real de extremo a extremo es opt-in
-(`tests/test_transcription_cohere_real.py`, ver `docs/testing.md`) y queda
-pendiente de la sesión de medición en el portátil.
+`-ojf` reales grabadas en el estudio (`tests/test_transcription_cohere.py`)
+y el contrato del enrutador — mapa de silencios, ventanas, rescate de los
+clips mixtos del estudio y cero falsos partidos en material monolingüe —
+se certifica en `tests/test_transcription_pre_asr.py`. La corrida real de
+extremo a extremo es opt-in (`tests/test_transcription_cohere_real.py`,
+ver `docs/testing.md`) y queda pendiente de la sesión de medición en el
+portátil; allí el clip monolingüe debe además cerrar con
+`language_switches == 0` y los mixtos con su número de cambios esperado.
 
 ## Instalación
 
