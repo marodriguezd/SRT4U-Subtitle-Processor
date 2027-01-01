@@ -110,7 +110,7 @@ sotto descrive il Percorso A in dettaglio.
 - Benchmark di traduzione: confronto riproducibile tra provider con report JSON/CSV e notebook di analisi offline.
 - Cronologia SQLite locale: ogni esecuzione registrata con metriche aggregate (pagina Cronologia, CLI `history`); mai testi, chiavi o media archiviati.
 - API REST locale (extra opzionale `[api]`): `/api/v1` con job di analisi, QA, traduzione/elaborazione/trascrizione/pipeline, cronologia, benchmark, docs OpenAPI; bind su localhost di default, nessuna autenticazione.
-- Trascrizione Whisper locale (extra opzionale `[transcription]`): audio/video → sottotitoli che alimentano analitica, QA, pulizia, traduzione, burn-in. Modelli non inclusi; scaricati al primo uso.
+- Trascrizione Cohere locale: audio/video → sottotitoli che alimentano analitica, QA, pulizia, traduzione, burn-in. Il runtime CrispASR e il modello non sono inclusi; si scaricano una volta, fissati per versione e SHA-256, al primo uso.
 - Pipeline media end-to-end: `srt4u pipeline` / pagina Pipeline / `POST /api/v1/pipeline` che concatena trascrizione → pulizia → analitica → QA → traduzione opzionale → QA finale → export → burn-in opzionale, con errori per fase e cancellazione cooperativa (best-effort): i job in coda sono scartati, quelli in corso finiscono e il loro risultato è scartato.
 - CLI headless: elabora batch, analizza metriche dei sottotitoli ed esegue QA deterministico con export JSON/CSV senza avviare PyQt6.
 - Esecuzione parallela: traduzione a blocchi multithread per velocizzare file di sottotitoli grandi.
@@ -143,7 +143,6 @@ uv run python -m application.cli process input.srt --output output.srt --clean
 
 ```bash
 uv sync --extra api            # API REST locale: srt4u serve (/api/v1, OpenAPI; localhost di default, nessuna auth)
-uv sync --extra transcription  # Whisper locale: srt4u transcribe / pipeline media
 uv sync --extra dev            # pytest + ruff per contributori
 ```
 
@@ -152,10 +151,12 @@ uv sync --extra dev            # pytest + ruff per contributori
 > oltre ad analitica, QA, traduzione, cronologia e
 > pipeline per input di sottotitoli. Le dipendenze sono dichiarate in
 > `pyproject.toml` e fissate, con hash, in `uv.lock`; non esiste
-> `requirements.txt` né un flusso pip. Gli extra `[api]`, `[transcription]` e
-> `[dev]` aggiungono FastAPI, `faster-whisper` e strumenti di sviluppo. I modelli
-> Whisper non sono inclusi; si scaricano al primo uso con preavviso
-> (`SRT4U_WHISPER_MODEL_DIR` sposta la cache). Il burn-in richiede FFmpeg; le build
+> `requirements.txt` né un flusso pip. Gli extra `[api]` e
+> `[dev]` aggiungono FastAPI e strumenti di sviluppo. La trascrizione non richiede
+> extra: il suo runtime CrispASR è un binario compagno scaricato. Il runtime
+> e il modello non sono inclusi; si scaricano al primo uso con preavviso,
+> fissati per versione e SHA-256
+> (`SRT4U_COHERE_DIR` sposta la cache). Il burn-in richiede FFmpeg; le build
 > CI includono un eseguibile FFmpeg, mentre le installazioni da sorgenti necessitano di un FFmpeg
 > usabile su `PATH` o nel bundle applicativo.
 
@@ -165,7 +166,7 @@ uv sync --extra dev            # pytest + ruff per contributori
 uv run python -m application.cli analyze input.srt --json
 uv run python -m application.cli qa input.srt --strict
 uv run python -m application.cli process input.srt --clean --translate --target en
-uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli transcribe clip.mp4 --model cohere-transcribe-2-nano --language auto
 uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
 uv run python -m application.cli serve  # docs su http://127.0.0.1:8000/docs
 ```
@@ -213,11 +214,11 @@ Approfondimenti: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](
 La suite di test copre parsing, pulizia, conversione tra formati, traduzione libera, flussi UI, regressione layout UI (rilevamento testo troncato in 6 lingue × 2 temi) e invarianti di geometria dei dialoghi:
 
 ```bash
-uv run --extra dev pytest tests/ -m "not network"  # nessuna rete, chiavi o modelli Whisper necessari
+uv run --extra dev pytest tests/ -m "not network"  # nessuna rete, chiavi o modelli di trascrizione necessari
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # stessa suite con copertura (floor: 62%, vedi [tool.coverage.report])
 ```
 
-La suite predefinita è deterministica: nessuna rete, chiavi API, modelli Whisper o media. Le suite di integrazione opt-in (traduzione Google gratuita, Whisper reale, e2e con media reali) e le loro variabili d'ambiente esatte sono documentate in [docs/testing.md](docs/testing.md).
+La suite predefinita è deterministica: nessuna rete, chiavi API, modelli di trascrizione o media. Le suite di integrazione opt-in (traduzione Google gratuita, Cohere reale, e2e con media reali) e le loro variabili d'ambiente esatte sono documentate in [docs/testing.md](docs/testing.md).
 
 ## Strumenti sviluppatore
 
@@ -257,7 +258,7 @@ Registra fallimenti di lettura/scrittura configurazione, errori del motore di tr
 
 ## Privacy
 
-SRT4U gira in locale. Il testo dei sottotitoli lascia la macchina solo quando parte una traduzione: va al provider scelto per quella esecuzione (Google Translate, DeepL o l'endpoint compatibile OpenAI configurato nelle Impostazioni). La trascrizione Whisper gira sul dispositivo; i suoi modelli si scaricano al primo uso. La cronologia di esecuzione nel database SQLite locale conserva solo metriche aggregate: nessun testo dei sottotitoli, chiave API o file multimediale. L'API REST opzionale si lega a localhost per impostazione predefinita e non ha autenticazione: tienila su loopback o su una rete fidata.
+SRT4U gira in locale. Il testo dei sottotitoli lascia la macchina solo quando parte una traduzione: va al provider scelto per quella esecuzione (Google Translate, DeepL o l'endpoint compatibile OpenAI configurato nelle Impostazioni). La trascrizione gira sul dispositivo; il suo runtime e il suo modello si scaricano al primo uso. La cronologia di esecuzione nel database SQLite locale conserva solo metriche aggregate: nessun testo dei sottotitoli, chiave API o file multimediale. L'API REST opzionale si lega a localhost per impostazione predefinita e non ha autenticazione: tienila su loopback o su una rete fidata.
 
 ## Licenza
 

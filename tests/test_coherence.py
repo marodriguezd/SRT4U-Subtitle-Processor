@@ -162,7 +162,7 @@ def test_burn_in_terminology_no_quema_in_cli_api():
 def test_format_placeholders_survive_translation(lang):
     catalogs = _i18n_catalogs()
     for key in (
-        "transcribe.avail_ok",
+        "transcribe.backend_info",
         "transcribe.progress_pct",
         "transcribe.error_desc",
         "pipeline.error_desc",
@@ -202,8 +202,9 @@ def test_install_contract_base_has_desktop_stack():
     assert "PyQt6" not in " ".join(extras["api"])
     assert "faster-whisper" not in " ".join(base)
     assert "fastapi" not in " ".join(base)
-    for extra in ("api", "transcription", "dev"):
+    for extra in ("api", "dev"):
         assert extras[extra]
+    assert "transcription" not in extras
     assert project["scripts"]["srt4u"] == "application.cli:main"
     workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
     minimum = re.search(r"PyQt6>=([0-9]+\.[0-9]+\.[0-9]+)", "\n".join(base))

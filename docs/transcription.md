@@ -1,4 +1,4 @@
-# Transcripción audiovisual local (Whisper y Cohere)
+# Transcripción audiovisual local (Cohere)
 
 SRT4U convierte audio/vídeo en subtítulos que entran directamente al flujo
 existente: Analytics → QA → limpieza → traducción → exportación → burn-in.
@@ -7,9 +7,8 @@ existente: Analytics → QA → limpieza → traducción → exportación → bu
 
 ```
 TranscriptionProvider (ABC, application/services/transcription_providers.py)
-        │ registry TranscriptionRegistry ("whisper", "cohere")
+        │ registry TranscriptionRegistry ("cohere")
         ▼
-WhisperProvider (transcription_whisper.py, faster-whisper perezoso)
 CohereProvider (transcription_cohere.py, binario compañero CrispASR)
         │ TranscriptionResult + TranscriptionMetrics (transcription_models.py)
         ▼
@@ -23,27 +22,17 @@ GUI, CLI y API comparten `TranscriptionService`; las rutas no contienen
 lógica y el dominio nunca importa FastAPI ni PyQt. La interfaz es extensible:
 otro motor se añade implementando `TranscriptionProvider` y registrándolo.
 
-## Decisión de backend: faster-whisper
-
-| Opción | Veredicto |
-|---|---|
-| **faster-whisper (elegido)** | pip-instalable (Win/Linux/macOS), rápido en CPU (`int8` vía CTranslate2), CUDA opcional, modelos versionados de Hugging Face, timestamps por segmento, VAD opcional |
-| openai-whisper | descartado: arrastra torch (~2 GB), lento en CPU, peor para distribuir |
-| whisper.cpp / bindings | descartado: instalación frágil por plataforma, más pegamento nativo |
-
-`faster-whisper` nunca se importa en el arranque: el import es perezoso y su
-ausencia produce `provider_not_installed` con la instrucción de instalación.
-Sin GPU todo funciona en CPU (`int8`); con CUDA disponible se usa `float16`.
-
 ## Proveedor Cohere: CrispASR fijado y backend declarado
 
-El proveedor `cohere` ejecuta el binario compañero CrispASR 0.8.61 con el
-modelo Cohere Transcribe 2.0 Nano (GGUF q8_0, Apache-2.0). Nada se empaqueta:
-el runtime y el modelo se descargan en el primer uso, fijados por versión y
-SHA-256 por plataforma (en Linux x86_64 con CUDA, también las ruedas CUDA 13
-de PyPI que traen `libcudart`/`libcublas`, porque la tarball de CrispASR no
-las incluye). El modelo en caché solo se acepta si su SHA-256 coincide con
-el fijado; el tamaño por sí solo no basta. Todo queda en la carpeta
+El único motor de transcripción es Cohere Transcribe 2.0 Nano, ejecutado por
+el binario compañero CrispASR 0.8.61 (GGUF q8_0, Apache-2.0). Whisper salió
+del producto en la pieza P1b: no queda ningún proveedor alternativo ni
+ninguna dependencia Python de transcripción. Nada se empaqueta: el runtime y
+el modelo se descargan en el primer uso, fijados por versión y SHA-256 por
+plataforma (en Linux x86_64 con CUDA, también las ruedas CUDA 13 de PyPI que
+traen `libcudart`/`libcublas`, porque la tarball de CrispASR no las
+incluye). El modelo en caché solo se acepta si su SHA-256 coincide con el
+fijado; el tamaño por sí solo no basta. Todo queda en la carpeta
 `cohere` del directorio de
 configuración (variables `SRT4U_COHERE_DIR`, `SRT4U_COHERE_BIN` y
 `SRT4U_COHERE_MODEL` para reubicar o sustituir piezas).
@@ -83,41 +72,34 @@ pendiente de la sesión de medición en el portátil.
 
 ## Instalación
 
-La base funciona sin Whisper. Solo transcripción:
+La transcripción no necesita ningún extra de Python: el motor es el binario
+CrispASR que se descarga en el primer uso. La instalación base (GUI + CLI)
+ya la incluye; en plataformas sin runtime CrispASR publicado, la página
+avisa y desactiva el inicio, y la app sigue funcionando.
 
-```bash
-python -m pip install '.[transcription]'
-```
-
-## Modelos
+## Modelo
 
 | Modelo | Tamaño aprox. | Uso |
 |---|---|---|
-| tiny | ~75 MB | pruebas, borradores rápidos |
-| base | ~145 MB | ligero aceptable |
-| small | ~465 MB | **equilibrio recomendado (defecto)** |
-| medium | ~1.5 GB | mejor calidad, más lento |
-| large-v3 | ~3 GB | máxima calidad, más RAM |
-| turbo | ~1.6 GB | rápido con buena calidad |
+| cohere-transcribe-2-nano | ~481 MB | modelo único del producto |
 
 El modelo se descarga **una vez** desde Hugging Face a su caché; CLI, API y
-GUI avisan antes (`Modelo whisper/small (…): se descarga una vez si no está
-en caché`). Caché reubicable con `SRT4U_WHISPER_MODEL_DIR`. Si el modelo no
-está disponible → `model_unavailable` controlado, sin trazas al usuario.
+GUI avisan antes (`Modelo cohere/cohere-transcribe-2-nano (481 MB, …): se
+descarga una vez si no está en caché`). Si el modelo no está disponible →
+`model_unavailable` controlado, sin trazas al usuario.
 
 ## Formatos de entrada
 
 Vídeo: mp4, mkv, webm, mov, avi, m4v, mpg, mpeg. Audio: mp3, wav, m4a, ogg,
-oga, opus, flac, aac, wma. Sin parser propio: el backend decodifica con las
-bibliotecas FFmpeg que faster-whisper empaqueta vía PyAV; no hace falta el
-ejecutable `ffmpeg` del sistema. Si la decodificación falla o el archivo es
-ilegible → `ffmpeg_unavailable` / `invalid_file`.
+oga, opus, flac, aac, wma. Sin parser propio: el audio se extrae como WAV
+16 kHz mono con el FFmpeg del producto. Si FFmpeg no puede leer el medio o
+el archivo es ilegible → `ffmpeg_unavailable` / `invalid_file`.
 
 ## CLI
 
 ```bash
 python -m application.cli transcribe video.mp4 \
-    --model small --language auto --format srt -o subs.srt
+    --model cohere-transcribe-2-nano --language auto --format srt -o subs.srt
 python -m application.cli transcribe audio.mp3 --language es --format vtt
 ```
 
@@ -130,11 +112,11 @@ Headless, mismos códigos que el resto del CLI (0 ok, 2 error).
 `POST /api/v1/transcribe` (multipart, tope 500 MB) → `202 {job_id}` y
 `GET /api/v1/jobs/{id}` con el resultado (`output_content`, `language`,
 `metrics`). Mismo `TranscriptionService` que CLI/GUI; el trabajo pesado
-corre en `JobManager`, nunca en el request. Sin backend → job `failed` con
-mensaje seguro (`provider_not_installed`).
+corre en `JobManager`, nunca en el request. Sin backend en la plataforma →
+job `failed` con mensaje seguro (`provider_not_installed`).
 
 ```bash
-curl -F file=@clip.mp4 -F model=tiny -F language=es \
+curl -F file=@clip.mp4 -F model=cohere-transcribe-2-nano -F language=es \
   http://127.0.0.1:8000/api/v1/transcribe
 ```
 
@@ -142,18 +124,18 @@ curl -F file=@clip.mp4 -F model=tiny -F language=es \
 
 Página **Transcribir** (icono play): elegir archivo, modelo, idioma, formato,
 dispositivo, iniciar con `ProgressModal`, cancelación cooperativa (el backend
-revisa la cancelación entre segmentos; sin porcentajes inventados: muestra
+revisa la cancelación entre fragmentos; sin porcentajes inventados: muestra
 segmentos, % real si se conoce la duración, o tiempo transcurrido), guardado
 `*_transcribed.srt` y reutilización de la página de resultado (abrir archivo/
-carpeta). Sin Whisper: aviso + botón desactivado, la app sigue funcionando.
+carpeta). Sin backend en la plataforma: aviso + botón desactivado, la app
+sigue funcionando.
 
 ## Segmentación y salida
 
 Cada segmento validado → `SubtitleItem` (reindexado, `end > start`, vacíos
 descartados). SRT/VTT/ASS reutilizan `SubtitleService.format_output()`; desde ahí
 valen `analyze_subtitles`, `qa_subtitles`, limpieza, traducción y burn-in sin
-cambios. Sin alineamiento por palabra en esta fase (los timestamps de
-segmento son suficientes).
+cambios.
 
 ## Métricas (`TranscriptionMetrics`)
 
@@ -175,10 +157,17 @@ vídeo, textos del transcript, claves ni secretos.
 ffmpeg_unavailable, unsupported_format, out_of_memory, cancelled, unknown`.
 Mensajes cortos al usuario; detalle solo en log; sin stack traces en
 CLI/API/GUI.
+Cuando CrispASR sale con código ≠ 0, la excepción local incluye los
+últimos 300 caracteres de su stderr como ayuda diagnóstica en la propia
+máquina (CLI y log de la app): es un comportamiento elegido y acotado —
+la API lo reduce con `safe_detail` a la categoría normalizada y la GUI y
+el historial solo muestran el tipo de error o el mensaje genérico, así
+que la cola nunca llega a esas superficies.
 
 ## Privacidad
 
-Inferencia 100% local; el único tráfico es la descarga única del modelo.
+Inferencia 100% local; el único tráfico es la descarga única del runtime y
+del modelo, ambos fijados por SHA-256.
 No se registra contenido, no se guarda multimedia, no se loguean textos.
 
 ## Rendimiento
@@ -186,33 +175,32 @@ No se registra contenido, no se guarda multimedia, no se loguean textos.
 Sin optimización prematura: se registran modelo, duración del medio, tiempo
 de proceso, dispositivo y RTF por ejecución (historial + `--stats-json`).
 
-## Limitaciones (fase 9)
+## Limitaciones
 
-Sin diarización, sin hablantes, sin alineamiento por palabra, sin streaming,
-sin traducción simultánea, sin resumen/embeddings/RAG, sin nube. La
-cancelación es cooperativa entre segmentos (un segmento largo termina antes
-de abortar). Los jobs en memoria se pierden al reiniciar.
+Sin diarización, sin hablantes, sin streaming, sin traducción simultánea,
+sin resumen/embeddings/RAG, sin nube. La
+cancelación es cooperativa entre fragmentos (un fragmento en curso termina
+antes de abortar). Los jobs en memoria se pierden al reiniciar.
 
 ## Packaging
 
-- App base (PyInstaller) compila **sin** faster-whisper: el import perezoso y
-  el extra opcional lo garantizan; la GUI detecta la ausencia y la explica.
-- Variante con transcripción: incluir el extra `transcription` (suficiente:
-  PyAV empaqueta las bibliotecas de decodificación; el ejecutable FFmpeg solo
-  es necesario para el burn-in); **no** empaquetar modelos (se descargan una
-  vez con aviso, ~75 MB–3 GB según modelo).
-- CTranslate2 aporta ruedas para Win/Linux/macOS x86_64 y ARM; CUDA solo
-  donde haya drivers; CPU `int8` como denominador común.
+- La app base (PyInstaller) ya incluye la transcripción: no hay extra de
+  Python que añadir. El ejecutable FFmpeg del producto sí es necesario
+  (extrae el audio y alimenta el burn-in).
+- **No** empaquetar el runtime ni el modelo: se descargan una vez con aviso,
+  fijados por versión y SHA-256 (runtime ~10–615 MB según plataforma y
+  backend; modelo ~481 MB).
 
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_transcription.py -m "not network"  # 22, fake
-SRT4U_TEST_REAL_WHISPER=1 SRT4U_TEST_MEDIA=clip.mp4 \
-  python -m pytest tests/test_transcription_real.py -q -s  # opcional, omitido por defecto
+python -m pytest -q tests/test_transcription.py -m "not network"  # fake
+python -m pytest -q tests/test_transcription_cohere.py -m "not network"  # stub
+SRT4U_TEST_REAL_COHERE=1 SRT4U_TEST_MEDIA=clip.mp4 \
+  python -m pytest tests/test_transcription_cohere_real.py -q -s  # opcional
 ```
 
-El test real exige extra instalado, medio local y modelo `tiny` (lento
-potencialmente); nunca corre en la suite normal. Matriz completa de
-integración (marker `network`, Whisper real y e2e con media real):
+El test real exige medio local y descarga el runtime y el modelo reales;
+nunca corre en la suite normal. Matriz completa de
+integración (marker `network` y e2e con media real):
 [testing.md](testing.md).

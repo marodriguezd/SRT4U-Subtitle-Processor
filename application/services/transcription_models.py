@@ -99,7 +99,7 @@ class TranscriptionResult:
     language: str = "auto"
     duration_ms: Optional[int] = None
     model: Optional[str] = None
-    provider: str = "whisper"
+    provider: str = "cohere"
     processing_time_ms: Optional[int] = None
     success: bool = True
     error_type: Optional[str] = None

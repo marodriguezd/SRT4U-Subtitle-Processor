@@ -2,7 +2,7 @@
 
 Mirrors ``translation_providers``: the domain depends only on this ABC, never
 on a concrete transcription library. Concrete backends live in their own
-modules (e.g. ``transcription_whisper``) and register here.
+modules (e.g. ``transcription_cohere``) and register here.
 """
 
 import threading
@@ -68,7 +68,8 @@ class TranscriptionConfig:
     ``None`` unless the caller sets them; backends apply their own defaults.
     """
 
-    model: str = "small"
+    # The product ships one transcription model (Cohere); providers validate.
+    model: str = "cohere-transcribe-2-nano"
     language: str = "auto"
     device: str = "auto"
     beam_size: Optional[int] = None

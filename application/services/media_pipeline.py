@@ -29,7 +29,7 @@ from .subtitle_service import (
     SubtitleService,
     read_subtitle_file,
 )
-from .transcription_cohere import COHERE_MODELS
+from .transcription_cohere import COHERE_MODELS, MODEL_ID
 from .transcription_models import TranscriptionResult
 from .transcription_providers import (
     TranscriptionCancelledError,
@@ -40,7 +40,6 @@ from .transcription_service import (
     VIDEO_EXTENSIONS,
     TranscriptionService,
 )
-from .transcription_whisper import WHISPER_MODELS
 from .translation_service import TranslationService
 
 logger = get_logger("pipeline")
@@ -101,8 +100,8 @@ class PipelineConfig:
     input_media: str
     output_subtitle: Optional[str] = None
     transcription_enabled: bool = True
-    transcription_provider: str = "whisper"
-    transcription_model: str = "small"
+    transcription_provider: str = "cohere"
+    transcription_model: str = MODEL_ID
     transcription_language: str = "auto"
     transcription_device: str = "auto"
     clean_enabled: bool = True
@@ -155,16 +154,12 @@ class PipelineConfig:
             raise PipelineConfigError("source_language cannot be empty")
         if not (self.provider or "").strip():
             raise PipelineConfigError("provider cannot be empty")
-        if self.transcription_provider not in ("whisper", "cohere"):
+        if self.transcription_provider != "cohere":
             raise PipelineConfigError(
                 "unsupported transcription provider: "
-                f"{self.transcription_provider} (supported: whisper, cohere)"
+                f"{self.transcription_provider} (supported: cohere)"
             )
-        catalogue = (
-            WHISPER_MODELS
-            if self.transcription_provider == "whisper"
-            else COHERE_MODELS
-        )
+        catalogue = COHERE_MODELS
         if (
             self.transcription_enabled
             and is_media

@@ -3,15 +3,13 @@
 Each test pins one invariant the engineering manual (AGENTS.md) states, so a
 regression fails the suite instead of relying on an agent remembering the
 rule: no agent diaries in the tree, Qt confined to two service modules, no
-emojis or hardcoded prose in the UI, a lazy faster-whisper import, front-ends
-that never touch concrete provider classes, and the linter/audit markers
-that existing code carries on purpose.
+emojis or hardcoded prose in the UI, no faster-whisper anywhere in the
+product, front-ends that never touch concrete provider classes, and the
+linter/audit markers that existing code carries on purpose.
 """
 
 import ast
 import os
-import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -88,23 +86,29 @@ def test_no_emojis_in_ui_sources():
     assert offenders == []
 
 
-def test_faster_whisper_is_imported_lazily():
-    """Importing the transcription backend must not import faster-whisper."""
-    code = (
-        "import sys\n"
-        "import application.services.transcription_whisper\n"
-        "sys.exit(1 if 'faster_whisper' in sys.modules else 0)\n"
-    )
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, result.stderr
+def test_faster_whisper_is_not_part_of_the_product():
+    """Whisper was removed (P1b): no product module may import it back."""
+    banned = {"faster_whisper", "ctranslate2"}
+    offenders = []
+    for path in sorted((ROOT / "application").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        leaked = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                leaked.update(
+                    alias.name.split(".")[0]
+                    for alias in node.names
+                    if alias.name.split(".")[0] in banned
+                )
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                if node.module.split(".")[0] in banned:
+                    leaked.add(node.module.split(".")[0])
+        if leaked:
+            offenders.append(f"{path.relative_to(ROOT)}: {sorted(leaked)}")
+    assert offenders == []
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "faster-whisper" not in pyproject
+    assert "faster_whisper" not in pyproject
 
 
 _CONCRETE_PROVIDERS = {"GoogleProvider", "DeepLProvider", "OpenAICompatibleProvider"}
@@ -144,9 +148,6 @@ _MARKERS = (
     ("tests/test_history_store.py", "deep-audit H1/M7"),
     ("application/ui/main_window.py", "# noqa: N802"),
     ("application/services/__init__.py", "# noqa: F401"),
-    # The whisper imports' optionality moved from inline ignores (dead
-    # under warn_unused_ignores) to the pyproject override in piece 3f.
-    ("pyproject.toml", "ignore_missing_imports = true"),
 )
 
 

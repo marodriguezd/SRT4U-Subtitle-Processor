@@ -20,8 +20,6 @@ for the locked version, or its official repository), not from memory.
 |---|---|---|---|---|
 | PyQt6 | 6.12.1 (`PyQt6>=6.6.1,<6.13`) | GPL-3.0-only or Riverbank Commercial License (dual-licensed; SRT4U uses the GPL version, consistent with SRT4U's own GPL-3.0-only license; PyQt6 is *not* available under the LGPL) | https://www.riverbankcomputing.com/software/pyqt/ | Riverbank official PyQt6 documentation ("PyQt6 is dual licensed on all platforms under the Riverbank Commercial License and the GPL v3… PyQt6, unlike most of Qt, is not available under the LGPL") and PyPI metadata for PyQt6 6.12.1 (`license_expression: GPL-3.0-only`) |
 | Qt 6 (bundled via the `PyQt6-Qt6` wheel) | 6.12.1 (pulled in by PyQt6 6.12.1) | LGPL-3.0 (open-source modules; some optional Qt modules are GPL-3.0-only or commercial — SRT4U only uses the standard Widgets/Gui/Core modules) | https://www.qt.io/ and https://doc.qt.io/qt-6/licensing.html | The Qt Company's official licensing pages (Qt available under commercial licenses or LGPLv3/GPLv3; Qt documentation's LGPL page: "Qt is available under the GNU Lesser General Public License version 3") and PyPI metadata for PyQt6-Qt6 6.12.1 (`license: LGPL v3`) |
-| faster-whisper | 1.2.1 (`faster-whisper>=1.0,<2`, `[transcription]` extra) | MIT | https://github.com/SYSTRAN/faster-whisper | PyPI metadata for faster-whisper 1.2.1 (`license: MIT`, classifier `License :: OSI Approved :: MIT License`) |
-| CTranslate2 (runtime dependency of faster-whisper) | 4.9.2 (`ctranslate2>=4.0,<5`, required by faster-whisper 1.2.1) | MIT | https://github.com/OpenNMT/CTranslate2 and https://opennmt.net | PyPI metadata for ctranslate2 4.9.2 (`license: MIT`) |
 | CrispASR (companion runtime of the Cohere provider; not bundled — downloaded on first use, pinned by version and SHA-256 per platform) | 0.8.61 (git `1c8cfaab`, release assets of the `v0.8.61` tag) | MIT | https://github.com/CrispStrobe/CrispASR | The repository's `LICENSE` file (GitHub API license metadata: `spdx_id: MIT`), verified 2027-01-01 |
 | Cohere Transcribe 2.0 Nano weights (GGUF `cohere-transcribe-2-nano-q8_0.gguf`; not bundled — downloaded on first use at a pinned revision with a pinned SHA-256) | Revision `e6ea048e799a67d0d41085ccb48d72f34a6aaecb` of the GGUF repository | Apache-2.0 | https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano and https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF | Hugging Face API model metadata (`cardData.license: apache-2.0`) for the upstream model repository and for the GGUF repository at the pinned revision, verified 2027-01-01 |
 | NVIDIA CUDA 13 runtime libraries (`libcudart`, `libcublas`, `libcublasLt`; Linux x86_64 only — the CrispASR CUDA tarball ships none, so the pinned PyPI wheels are downloaded on first use alongside the runtime) | `nvidia-cuda-runtime` 13.5.76 and `nvidia-cublas` 13.8.2.12 (manylinux x86_64 wheels, each pinned by SHA-256) | Proprietary (NVIDIA; `LicenseRef-NVIDIA-Proprietary`) | https://pypi.org/project/nvidia-cuda-runtime/ and https://pypi.org/project/nvidia-cublas/ | PyPI metadata for both locked versions (`license_expression: LicenseRef-NVIDIA-Proprietary`), verified 2027-01-01 |
@@ -66,22 +64,14 @@ is deliberately recorded here as NOT DETERMINED rather than guessed:
   confirmed with the respective builder, treat the bundled FFmpeg as
   potentially GPL and do not claim it is LGPL.
 
-## Whisper models (NOT redistributed)
-
-| Component | License | Origin | Notes |
-|---|---|---|---|
-| OpenAI Whisper model weights (`tiny`, `base`, `small`, `medium`, `large-v3`, `turbo`) | MIT (code and model weights) | https://github.com/openai/whisper | **Not bundled and not redistributed by SRT4U.** Models are downloaded once, on first use and with prior notice to the user, by `faster-whisper` into the user's local cache (`SRT4U_WHISPER_MODEL_DIR` can relocate it). Verified in OpenAI's official repository: "Whisper's code and model weights are released under the MIT License." The converted CTranslate2-format weights served from the Hugging Face Hub for `faster-whisper` derive from those same MIT-licensed weights. |
-
 ## Scope notes
 
 - Optional extras change what is installed: the base install contains only
   PyQt6/Qt only; FastAPI, uvicorn, python-multipart and
-  httpx arrive with `.[api]`, and faster-whisper/CTranslate2 with
-  `.[transcription]`. The packaged CI builds install the base stack plus
+  httpx arrive with `.[api]`. The packaged CI builds install the base stack plus
   PyInstaller and bundle the FFmpeg binary above.
 - Transitive dependencies of the components above (for example `starlette`
-  and `pydantic` under FastAPI, or `onnxruntime`, `tokenizers`, `av` and
-  `huggingface-hub` under faster-whisper) are not yet listed individually;
+  and `pydantic` under FastAPI) are not yet listed individually;
   the pinned record of all of them is `uv.lock`, and each release ships a
   CycloneDX SBOM generated from it (see `AGENTS.md` §13).
 - This document is a good-faith inventory, not legal advice.

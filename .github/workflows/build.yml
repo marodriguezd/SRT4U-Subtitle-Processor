@@ -737,7 +737,7 @@ jobs:
           mkdir -p release-dist
           # SBOM of the runtime dependencies shipped inside the three
           # binaries (base stack only: no dev/build extras, no optional
-          # api/transcription extras). Generated from uv.lock, so the SBOM
+          # api extra). Generated from uv.lock, so the SBOM
           # versions are exactly the ones the builds installed; each
           # component carries its distribution URLs + SHA-256 hashes.
           uv export --locked --format cyclonedx1.5 --no-dev \

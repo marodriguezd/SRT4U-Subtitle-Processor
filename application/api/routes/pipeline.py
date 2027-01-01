@@ -13,8 +13,7 @@ from ...services.media_pipeline import (
     PipelineConfig,
     PipelineConfigError,
 )
-from ...services.transcription_cohere import COHERE_MODELS
-from ...services.transcription_whisper import WHISPER_MODELS
+from ...services.transcription_cohere import COHERE_MODELS, MODEL_ID
 from ..deps import (
     MAX_UPLOAD_BYTES,
     public_stage_error,
@@ -64,9 +63,9 @@ async def pipeline(
     ),
     transcribe: Annotated[bool, Form(description="Transcribe media input")] = True,  # noqa: B008
     transcription_provider: Annotated[
-        str, Form(description="Transcription provider: whisper or cohere")
-    ] = "whisper",  # noqa: B008
-    model: Annotated[str, Form(description="Whisper model")] = "small",  # noqa: B008
+        str, Form(description="Transcription provider: cohere")
+    ] = "cohere",  # noqa: B008
+    model: Annotated[str, Form(description="Transcription model")] = MODEL_ID,  # noqa: B008
     language: Annotated[str, Form(description="Language code or auto")] = "auto",  # noqa: B008
     device: Annotated[str, Form(description="auto, cpu, or cuda")] = "auto",  # noqa: B008
     clean: Annotated[bool, Form(description="Cleaning")] = True,  # noqa: B008
@@ -94,14 +93,12 @@ async def pipeline(
             status_code=422,
             detail="input is audio/video but transcription is disabled",
         )
-    if transcription_provider not in ("whisper", "cohere"):
+    if transcription_provider != "cohere":
         raise HTTPException(
             status_code=422,
             detail=f"unsupported transcription provider: {transcription_provider}",
         )
-    model_catalogue = (
-        WHISPER_MODELS if transcription_provider == "whisper" else COHERE_MODELS
-    )
+    model_catalogue = COHERE_MODELS
     if model not in model_catalogue:
         raise HTTPException(
             status_code=422,

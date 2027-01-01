@@ -21,10 +21,10 @@ is required — the free Google Translate tier needs no API key.
   side-by-side studio synchronized with a built-in video player.
 - **Burn in** subtitles directly into video (MP4, MKV, WebM, …) with
   adjustable font size, colour and reading boxes, scaled from 480p to 4K.
-- **Transcribe** audio and video locally with Whisper (optional extra):
-  models are never bundled — they download once, at a pinned revision, on
-  first use — and the resulting subtitles flow into cleaning, analytics,
-  QA, translation and burn-in.
+- **Transcribe** audio and video locally with Cohere Transcribe: the
+  CrispASR runtime and the model are never bundled — they download once,
+  pinned by version and SHA-256, on first use — and the resulting subtitles
+  flow into cleaning, analytics, QA, translation and burn-in.
 - **Analyze and validate** subtitles with grouped content/timing/quality
   metrics and deterministic, rule-based QA (no AI judging), plus
   reproducible translation benchmarks with JSON/CSV reports.
@@ -45,7 +45,8 @@ for integrations.
 
 Python 3.14+ with PyQt6 for the desktop interface. Translation providers
 sit behind a registry and are interchangeable; transcription uses
-`faster-whisper` (optional `[transcription]` extra); the REST API uses
+Cohere Transcribe via the pinned CrispASR companion binary (downloaded on
+first use, no Python extra); the REST API uses
 FastAPI (optional `[api]` extra); burn-in uses FFmpeg. Dependencies are
 pinned in a hashed `uv.lock`, releases ship with a CycloneDX SBOM and
 SHA-256 checksums, and packaged binaries are built by GitHub Actions for

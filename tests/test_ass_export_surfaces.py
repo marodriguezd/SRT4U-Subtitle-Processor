@@ -19,6 +19,7 @@ from application.services.media_pipeline import (
     PipelineConfigError,
 )
 from application.services.subtitle_service import SubtitleService
+from application.services.transcription_cohere import MODEL_ID
 from application.services.transcription_models import (
     TranscriptionMetrics,
     TranscriptionResult,
@@ -55,11 +56,11 @@ def _transcription_result() -> TranscriptionResult:
         segments=segments,
         language="es",
         duration_ms=4000,
-        model="tiny",
+        model="fake",
         processing_time_ms=2000,
         metrics=TranscriptionMetrics.build(
             provider="fake",
-            model="tiny",
+            model="fake",
             source_language="es",
             segments=segments,
             media_duration_ms=4000,
@@ -210,13 +211,13 @@ def test_api_transcribe_accepts_ass_and_rejects_unknown(api_client):
     accepted = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"x", "video/mp4")},
-        data={"model": "tiny", "output_format": "ass"},
+        data={"model": MODEL_ID, "output_format": "ass"},
     )
     assert accepted.status_code == 202
     rejected = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"x", "video/mp4")},
-        data={"model": "tiny", "output_format": "docx"},
+        data={"model": MODEL_ID, "output_format": "docx"},
     )
     assert rejected.status_code == 422
     assert rejected.json()["detail"] == "output_format must be srt, vtt or ass"

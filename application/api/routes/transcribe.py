@@ -5,10 +5,9 @@ from typing import Annotated, Optional, cast
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from ...services.history_store import HistoryStore
-from ...services.transcription_cohere import COHERE_MODELS
+from ...services.transcription_cohere import COHERE_MODELS, MODEL_ID
 from ...services.transcription_providers import TranscriptionError
 from ...services.transcription_service import MEDIA_EXTENSIONS, TranscriptionService
-from ...services.transcription_whisper import WHISPER_MODELS
 from ..deps import remove_temp, safe_detail, sanitize_upload_filename, save_upload
 from ..jobs import JobError, JobManager
 from ..schemas import JobCreatedResponse, TranscriptionResultModel
@@ -19,8 +18,7 @@ TRANSCRIBE_MAX_BYTES = 500 * 1024 * 1024
 
 _transcribe_note = (
     "Local transcription can take time: queues a local job "
-    "polled at /jobs/{id}. The whisper provider requires the 'transcription' "
-    "optional extra; the cohere provider downloads its pinned CrispASR "
+    "polled at /jobs/{id}. The cohere provider downloads its pinned CrispASR "
     "runtime and model once on first use. "
     "The 202 response announces the requested model and its approximate "
     "one-time download size (model/model_size) before any download; the "
@@ -58,22 +56,20 @@ async def transcribe(
         description="Audio or video file (mp4, mkv, mp3, wav, ...)"
     ),
     provider: Annotated[
-        str, Form(description="Transcription provider: whisper or cohere")
-    ] = "whisper",  # noqa: B008
-    model: Annotated[
-        str, Form(description="tiny, base, small, medium, large-v3, turbo")
-    ] = "small",  # noqa: B008
+        str, Form(description="Transcription provider: cohere")
+    ] = "cohere",  # noqa: B008
+    model: Annotated[str, Form(description="cohere-transcribe-2-nano")] = MODEL_ID,  # noqa: B008
     language: Annotated[str, Form(description="Language code or auto")] = "auto",  # noqa: B008
     output_format: Annotated[str, Form(description="srt, vtt or ass")] = "srt",  # noqa: B008
     device: Annotated[str, Form(description="auto, cpu, or cuda")] = "auto",  # noqa: B008
 ) -> JobCreatedResponse:
     suffix = _validate_media_extension(file.filename)
-    if provider not in ("whisper", "cohere"):
+    if provider != "cohere":
         raise HTTPException(
             status_code=422,
-            detail=f"unsupported provider: {provider} (supported: whisper, cohere)",
+            detail=f"unsupported provider: {provider} (supported: cohere)",
         )
-    catalogue = WHISPER_MODELS if provider == "whisper" else COHERE_MODELS
+    catalogue = COHERE_MODELS
     if model not in catalogue:
         raise HTTPException(
             status_code=422,

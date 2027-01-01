@@ -105,7 +105,7 @@ section below walks through Route A in detail.
 - Translation benchmarks: reproducible provider comparison with JSON/CSV reports and offline analysis notebook.
 - Local SQLite history: every execution recorded with aggregate metrics (History page, `history` CLI); no texts, keys, or media stored.
 - Local REST API (optional `[api]` extra): `/api/v1` with analyze, QA, translate/process/transcribe/pipeline jobs, history, benchmarks, OpenAPI docs; binds to localhost by default, no authentication.
-- Local Whisper transcription (optional `[transcription]` extra): audio/video → subtitles feeding analytics, QA, cleaning, translation, burn-in. Models are not bundled; they download on first use.
+- Local Cohere transcription: audio/video → subtitles feeding analytics, QA, cleaning, translation, burn-in. The CrispASR runtime and the model are not bundled; they download once, pinned by version and SHA-256, on first use.
 - End-to-end media pipeline: `srt4u pipeline` / Pipeline page / `POST /api/v1/pipeline` chaining transcription → cleaning → analytics → QA → optional translation → final QA → export → optional burn-in, with per-stage errors and cooperative (best-effort) cancellation: queued jobs are dropped, running ones finish and their result is discarded.
 - Headless CLI: Process batches, analyze subtitle metrics, and run deterministic QA with JSON/CSV exports without starting PyQt6.
 - Parallel Execution: Multi-threaded block translation to speed up large subtitle files.
@@ -138,7 +138,6 @@ uv run python -m application.cli process input.srt --output output.srt --clean
 
 ```bash
 uv sync --extra api            # local REST API: srt4u serve (/api/v1, OpenAPI; localhost by default, no auth)
-uv sync --extra transcription  # local Whisper: srt4u transcribe / pipeline media
 uv sync --extra dev            # pytest + ruff for contributors
 ```
 
@@ -146,12 +145,14 @@ The base install includes the GUI and CLI stack (PyQt6)
 as well as analytics, QA, translation, history, and the
 pipeline for subtitle inputs. Dependencies are declared in
 `pyproject.toml` and pinned, with hashes, in `uv.lock`; there is no
-`requirements.txt` and no pip flow. The `[api]`, `[transcription]`, and
-`[dev]` extras add FastAPI, `faster-whisper`, and development tools.
+`requirements.txt` and no pip flow. The `[api]` and
+`[dev]` extras add FastAPI and development tools. Transcription needs no
+extra: its CrispASR runtime is a downloaded companion binary.
 
 > [!NOTE]
-> Whisper models are not bundled; they download on first use with prior notice
-> (`SRT4U_WHISPER_MODEL_DIR` relocates the cache). Burn-in requires FFmpeg; CI
+> The transcription runtime and model are not bundled; they download on
+> first use with prior notice, pinned by version and SHA-256
+> (`SRT4U_COHERE_DIR` relocates the cache). Burn-in requires FFmpeg; CI
 > builds bundle an FFmpeg executable, while source installs need a usable FFmpeg
 > on `PATH` or in the application bundle.
 
@@ -161,7 +162,7 @@ pipeline for subtitle inputs. Dependencies are declared in
 uv run python -m application.cli analyze input.srt --json
 uv run python -m application.cli qa input.srt --strict
 uv run python -m application.cli process input.srt --clean --translate --target en
-uv run python -m application.cli transcribe clip.mp4 --model small --language auto
+uv run python -m application.cli transcribe clip.mp4 --model cohere-transcribe-2-nano --language auto
 uv run python -m application.cli pipeline clip.mp4 --translate --target en -o out.srt --stats-json
 uv run python -m application.cli serve  # docs at http://127.0.0.1:8000/docs
 ```
@@ -208,11 +209,11 @@ Deep dives: [docs/providers.md](docs/providers.md), [docs/benchmarking.md](docs/
 The test suite covers parsing, cleaning, cross-format conversion, free translation, UI flows, UI layout regression (clipped-text detection in 6 languages × 2 themes), and dialog geometry invariants:
 
 ```bash
-uv run --extra dev pytest tests/ -m "not network"  # no network, keys, or Whisper models needed
+uv run --extra dev pytest tests/ -m "not network"  # no network, keys, or transcription models needed
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # same suite with coverage (floor: 62%, see [tool.coverage.report])
 ```
 
-The default suite is deterministic: no network, API keys, Whisper models or media fixtures. Opt-in integration suites (free Google translation, real Whisper, real-media end-to-end) and their exact environment variables are documented in [docs/testing.md](docs/testing.md).
+The default suite is deterministic: no network, API keys, transcription models or media fixtures. Opt-in integration suites (free Google translation, real Cohere, real-media end-to-end) and their exact environment variables are documented in [docs/testing.md](docs/testing.md).
 
 ## Developer Tools
 
@@ -252,7 +253,7 @@ It records configuration read/write failures, per-block translation engine error
 
 ## Privacy
 
-SRT4U runs locally. Subtitle text leaves the machine only when a translation runs: it goes to the provider selected for that run (Google Translate, DeepL, or the OpenAI-compatible endpoint configured in Settings). Whisper transcription runs on-device; its models download on first use. The execution history in the local SQLite database holds aggregate metrics only: no subtitle texts, API keys, or media. The optional REST API binds to localhost by default and has no authentication, so keep it on loopback or a trusted network.
+SRT4U runs locally. Subtitle text leaves the machine only when a translation runs: it goes to the provider selected for that run (Google Translate, DeepL, or the OpenAI-compatible endpoint configured in Settings). Transcription runs on-device; its runtime and model download on first use. The execution history in the local SQLite database holds aggregate metrics only: no subtitle texts, API keys, or media. The optional REST API binds to localhost by default and has no authentication, so keep it on loopback or a trusted network.
 
 ## License
 
