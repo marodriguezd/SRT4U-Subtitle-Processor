@@ -790,8 +790,8 @@ def test_pipeline_page_wired(qtbot, qapp):
     assert win.stack.count() == 11
     win._switch_page(10)
     assert win.stack.currentIndex() == 10
-    assert win.cb_pipeline_model.currentData() == "small"
-    assert win.cb_pipeline_model.currentText() == "Small"
+    assert win.cb_pipeline_model.currentData() == "cohere-transcribe-2-nano"
+    assert win.cb_pipeline_model.currentText() == "Cohere Transcribe 2 Nano"
     assert win.toggle_pipeline_clean.isChecked()
     assert not win.toggle_pipeline_translate.isChecked()
     assert win.toggle_pipeline_qa.isChecked()
@@ -806,7 +806,7 @@ def test_full_end_to_end(fakes, media_file, tmp_path):
     config = PipelineConfig(
         input_media=media_file,
         output_subtitle=out,
-        transcription_model="tiny",
+        transcription_model="cohere-transcribe-2-nano",
         transcription_language="es",
         clean_enabled=True,
         qa_enabled=True,

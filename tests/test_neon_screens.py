@@ -117,8 +117,8 @@ def test_primary_ctas_measure_44_when_shown(qtbot) -> None:
 def test_transcribe_combos_carry_codes_and_tags(qtbot) -> None:
     window = MainWindow()
     qtbot.addWidget(window)
-    assert window.cb_transcribe_model.currentData() == "small"
-    assert window.cb_transcribe_model.currentText() == "Small"
+    assert window.cb_transcribe_model.currentData() == "cohere-transcribe-2-nano"
+    assert window.cb_transcribe_model.currentText() == "Cohere Transcribe 2 Nano"
     assert window.cb_transcribe_format.currentData() == "srt"
     window.cb_transcribe_device.setCurrentIndex(2)
     assert window.cb_transcribe_device.currentData() == "cuda"
@@ -273,8 +273,8 @@ def test_pipeline_ribbon_follows_the_toggles(qtbot) -> None:
 def test_pipeline_combos_carry_codes_not_raw_values(qtbot) -> None:
     window = MainWindow()
     qtbot.addWidget(window)
-    assert window.cb_pipeline_model.currentData() == "small"
-    assert window.cb_pipeline_model.currentText() != "small"
+    assert window.cb_pipeline_model.currentData() == "cohere-transcribe-2-nano"
+    assert window.cb_pipeline_model.currentText() != "cohere-transcribe-2-nano"
     assert window.cb_pipeline_provider.currentData() == "google"
     assert window.cb_pipeline_provider.currentText() == "Google Translate"
     assert window.cb_pipeline_format.currentData() == "srt"

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from application.api.app import create_app
 from application.api.jobs import JobManager
 from application.services.history_store import HistoryStore
+from application.services.transcription_cohere import MODEL_ID, CohereProvider
 from application.services.transcription_models import (
     TranscriptionMetrics,
     TranscriptionResult,
@@ -43,7 +44,7 @@ class FakeTranscriptionProvider(TranscriptionProvider):
         return True
 
     def supported_models(self):
-        return ["tiny", "small"]
+        return [MODEL_ID]
 
     def transcribe(
         self, media_path, config, *, progress_callback=None, cancel_event=None
@@ -105,29 +106,23 @@ def api_client():
         yield test_client
 
 
-def test_registry_has_whisper_and_rejects_unknown():
-    assert "whisper" in TranscriptionRegistry.names()
+def test_registry_has_cohere_and_rejects_unknown():
+    assert TranscriptionRegistry.names() == ("cohere",)
     with pytest.raises(TranscriptionError):
         TranscriptionRegistry.get("no-existe")
     with pytest.raises(TranscriptionError):
         TranscriptionRegistry.get("  ")
     with pytest.raises(ValueError):
-        TranscriptionRegistry.register("whisper", lambda **kwargs: None)
+        TranscriptionRegistry.register("cohere", lambda **kwargs: None)
 
 
-def test_whisper_provider_unavailable_without_backend():
-    try:
-        import faster_whisper  # noqa: F401
-
-        pytest.skip("faster-whisper installed; availability covered elsewhere")
-    except ImportError:
-        pass
-    provider = TranscriptionRegistry.get("whisper")
-    assert provider.is_available() is False
-    assert "small" in provider.supported_models()
+def test_cohere_provider_is_the_registered_backend():
+    provider = TranscriptionRegistry.get("cohere")
+    assert provider.name == "cohere"
+    assert provider.supported_models() == [MODEL_ID]
     with pytest.raises(TranscriptionError) as exc_info:
-        provider.transcribe("x.mp4", TranscriptionConfig())
-    assert exc_info.value.error_type == "provider_not_installed"
+        provider.transcribe("x.mp4", TranscriptionConfig(model="not-a-model"))
+    assert exc_info.value.error_type == "model_unavailable"
 
 
 def test_config_language_normalization():
@@ -141,7 +136,7 @@ def test_metrics_realtime_factor_only_when_known():
     segments = _segments()
     full = TranscriptionMetrics.build(
         provider="fake",
-        model="tiny",
+        model="fake",
         source_language="es",
         segments=segments,
         media_duration_ms=4000,
@@ -152,7 +147,7 @@ def test_metrics_realtime_factor_only_when_known():
     assert full.words_output == 7
     unknown = TranscriptionMetrics.build(
         provider="fake",
-        model="tiny",
+        model="fake",
         source_language="es",
         segments=segments,
         media_duration_ms=None,
@@ -161,7 +156,7 @@ def test_metrics_realtime_factor_only_when_known():
     assert unknown.real_time_factor is None
     zero = TranscriptionMetrics.build(
         provider="fake",
-        model="tiny",
+        model="fake",
         source_language="es",
         segments=segments,
         media_duration_ms=0,
@@ -175,11 +170,11 @@ def test_result_serialization_is_json_safe():
         segments=_segments(),
         language="es",
         duration_ms=4000,
-        model="tiny",
+        model="fake",
         processing_time_ms=2000,
         metrics=TranscriptionMetrics.build(
             provider="fake",
-            model="tiny",
+            model="fake",
             source_language="es",
             segments=_segments(),
             media_duration_ms=4000,
@@ -225,7 +220,7 @@ def test_service_rejects_missing_and_unsupported(media_file):
 
 def test_service_transcribe_and_render_formats(fake_registry, media_file):
     service = TranscriptionService()
-    result = service.transcribe_file(media_file, model="tiny", language="es")
+    result = service.transcribe_file(media_file, model=MODEL_ID, language="es")
     assert result.success
     assert result.language == "es"
     assert len(result.segments) == 3
@@ -257,16 +252,11 @@ def test_service_forwards_progress_and_cancel(fake_registry, media_file):
     assert exc_info.value.error_type == "cancelled"
 
 
-def test_check_available_reports_missing_backend():
+def test_check_available_reports_missing_backend(monkeypatch):
+    monkeypatch.setattr(CohereProvider, "is_available", lambda self: False)
     service = TranscriptionService()
-    try:
-        import faster_whisper  # noqa: F401
-
-        pytest.skip("backend installed here")
-    except ImportError:
-        pass
     with pytest.raises(TranscriptionError):
-        service.check_available("whisper")
+        service.check_available("cohere")
 
 
 def test_transcription_feeds_analytics_and_qa(fake_registry, media_file):
@@ -297,7 +287,7 @@ def test_history_records_transcription_without_texts(
     assert run_id > 0
     row = rows[0]
     assert row["provider"] == "fake"
-    assert row["model"] == "small"
+    assert row["model"] == MODEL_ID
     assert row["source_language"] == "es"
     assert row["number_of_cues"] == 3
     assert row["media_duration_ms"] == 4000
@@ -321,7 +311,7 @@ def test_cli_transcribe_with_fake(
             "-o",
             out,
             "--model",
-            "tiny",
+            MODEL_ID,
             "--language",
             "es",
             "--db",
@@ -363,13 +353,8 @@ def test_cli_transcribe_stats_json(fake_registry, media_file, tmp_path, capsys):
     assert metrics["real_time_factor"] == 0.5
 
 
-def test_cli_transcribe_missing_backend(media_file, capsys):
-    try:
-        import faster_whisper  # noqa: F401
-
-        pytest.skip("backend installed here")
-    except ImportError:
-        pass
+def test_cli_transcribe_missing_backend(media_file, capsys, monkeypatch):
+    monkeypatch.setattr(CohereProvider, "is_available", lambda self: False)
     from application import cli
 
     code = cli.main(["transcribe", media_file, "--no-history"])
@@ -390,7 +375,7 @@ def test_api_transcribe_job_lifecycle(fake_registry, api_client):
     response = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"\x00fakemedia", "video/mp4")},
-        data={"model": "tiny", "language": "es", "output_format": "srt"},
+        data={"model": MODEL_ID, "language": "es", "output_format": "srt"},
     )
     assert response.status_code == 202
     job = _wait_job(api_client, response.json()["job_id"])
@@ -403,46 +388,20 @@ def test_api_transcribe_job_lifecycle(fake_registry, api_client):
 
 def test_api_transcribe_announces_model_and_download_size(fake_registry, api_client):
     """The 202 response must name the model and its size before any download."""
-    from application.services.transcription_whisper import WHISPER_MODELS
+    from application.services.transcription_cohere import COHERE_MODELS
 
     response = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"\x00fakemedia", "video/mp4")},
-        data={"model": "small", "language": "es", "output_format": "srt"},
+        data={"model": MODEL_ID, "language": "es", "output_format": "srt"},
     )
     assert response.status_code == 202
     payload = response.json()
-    assert payload["model"] == "small"
-    assert payload["model_size"] == WHISPER_MODELS["small"][0]
-    assert payload["model_size"] == "~465 MB"
+    assert payload["model"] == MODEL_ID
+    assert payload["model_size"] == COHERE_MODELS[MODEL_ID][0]
+    assert payload["model_size"] == "481 MB"
     job = _wait_job(api_client, payload["job_id"])
     assert job["status"] == "completed"
-
-
-def test_whisper_models_have_pinned_huggingface_revisions():
-    """Every catalogue model must resolve to a repo at a pinned revision."""
-    import re
-
-    from application.services.transcription_whisper import (
-        WHISPER_MODEL_REPOS,
-        WHISPER_MODEL_REVISIONS,
-        WHISPER_MODELS,
-        model_revision,
-    )
-
-    assert set(WHISPER_MODEL_REPOS) == set(WHISPER_MODELS)
-    assert set(WHISPER_MODEL_REVISIONS) == set(WHISPER_MODELS)
-    for model in WHISPER_MODELS:
-        revision = model_revision(model)
-        assert revision is not None
-        assert re.fullmatch(r"[0-9a-f]{40}", revision), (model, revision)
-    for model in ("tiny", "base", "small", "medium", "large-v3"):
-        assert WHISPER_MODEL_REPOS[model] == f"Systran/faster-whisper-{model}"
-    # faster-whisper resolves the ``turbo`` size name outside Systran.
-    assert (
-        WHISPER_MODEL_REPOS["turbo"] == "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
-    )
-    assert model_revision("not-a-model") is None
 
 
 def test_api_transcribe_validation(api_client):
@@ -455,34 +414,29 @@ def test_api_transcribe_validation(api_client):
     response = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.srt", b"x", "text/plain")},
-        data={"model": "tiny"},
+        data={"model": MODEL_ID},
     )
     assert response.status_code == 400
     response = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"x", "video/mp4")},
-        data={"model": "tiny", "output_format": "ass"},
+        data={"model": MODEL_ID, "output_format": "ass"},
     )
     assert response.status_code == 202
     response = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"x", "video/mp4")},
-        data={"model": "tiny", "output_format": "docx"},
+        data={"model": MODEL_ID, "output_format": "docx"},
     )
     assert response.status_code == 422
 
 
-def test_api_transcribe_missing_backend_reports_safely(api_client):
-    try:
-        import faster_whisper  # noqa: F401
-
-        pytest.skip("backend installed here")
-    except ImportError:
-        pass
+def test_api_transcribe_missing_backend_reports_safely(api_client, monkeypatch):
+    monkeypatch.setattr(CohereProvider, "is_available", lambda self: False)
     response = api_client.post(
         "/api/v1/transcribe",
         files={"file": ("clip.mp4", b"\x00fakemedia", "video/mp4")},
-        data={"model": "tiny"},
+        data={"model": MODEL_ID},
     )
     assert response.status_code == 202
     job = _wait_job(api_client, response.json()["job_id"])
@@ -502,24 +456,13 @@ def test_transcribe_page_wired(qtbot, qapp):
     win = MainWindow()
     qtbot.addWidget(win)
     assert win.stack.count() == 11
-    # Availability is probed off the GUI thread; let the probe land before
-    # asserting the state it drives.
-    worker = getattr(win, "whisper_check_worker", None)
-    if worker is not None:
-        worker.wait(10000)
-        qapp.processEvents()
+    # Cohere availability is a platform check, applied inline at page build.
     win._switch_page(9)
     assert win.stack.currentIndex() == 9
-    assert win.cb_transcribe_model.currentData() == "small"
-    assert win.cb_transcribe_model.currentText() == "Small"
+    assert win.cb_transcribe_model.currentData() == MODEL_ID
+    assert win.cb_transcribe_model.currentText() == "Cohere Transcribe 2 Nano"
     assert win.cb_transcribe_lang.currentData() == "auto"
-    try:
-        import faster_whisper  # noqa: F401
-
-        assert win.btn_start_transcribe.isEnabled()
-    except ImportError:
-        assert not win.btn_start_transcribe.isEnabled()
-        assert "transcription" in win.lbl_transcribe_avail.text().lower()
+    assert win.btn_start_transcribe.isEnabled()
     win._choose_transcribe_file = lambda: None
     win.current_media_path = "/no/existe.mp4"
     media_filter = win._transcribe_media_filter()
@@ -565,4 +508,4 @@ def test_fake_transcription_end_to_end(fake_registry, media_file, tmp_path):
     assert analytics.content.subtitle_count == len(items) == 3
     assert qa_report.passed or qa_report.error_count == 0
     assert "adiós" in content
-    assert os.environ.get("SRT4U_TRANSCRIPTION_PROVIDER", "whisper") == "whisper"
+    assert os.environ.get("SRT4U_TRANSCRIPTION_PROVIDER", "cohere") == "cohere"

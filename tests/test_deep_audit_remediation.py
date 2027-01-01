@@ -885,13 +885,13 @@ def test_failed_migration_leaves_version_and_schema_consistent(tmp_path, monkeyp
         conn.close()
 
 
-# L6: whisper
+# L6: transcription model catalogue
 
 
-def test_whisper_models_have_a_single_source_of_truth(tmp_path):
+def test_transcription_models_have_a_single_source_of_truth(tmp_path):
     """L6: the pipeline must validate against the same catalogue as the API."""
     from application.services.media_pipeline import PipelineConfig, PipelineConfigError
-    from application.services.transcription_whisper import WHISPER_MODELS
+    from application.services.transcription_cohere import COHERE_MODELS
 
     media = tmp_path / "clip.mp4"
     media.write_bytes(b"not really a video")
@@ -899,7 +899,7 @@ def test_whisper_models_have_a_single_source_of_truth(tmp_path):
 
     with pytest.raises(PipelineConfigError):
         PipelineConfig(input_media=source, transcription_model="not-a-model").validate()
-    for model in WHISPER_MODELS:
+    for model in COHERE_MODELS:
         config = PipelineConfig(
             input_media=source, transcription_model=model
         ).validate()
@@ -907,8 +907,8 @@ def test_whisper_models_have_a_single_source_of_truth(tmp_path):
 
 
 def test_pipeline_model_catalogue_matches_the_api_catalogue():
-    """L6: no second, hard-coded list of Whisper models may exist."""
-    from application.services.transcription_whisper import WHISPER_MODELS
+    """L6: no second, hard-coded list of transcription models may exist."""
+    from application.services.transcription_cohere import COHERE_MODELS
 
     source = open(
         os.path.join(
@@ -920,11 +920,8 @@ def test_pipeline_model_catalogue_matches_the_api_catalogue():
         encoding="utf-8",
     ).read()
     # The catalogue must be referenced, never re-listed as a literal set.
-    assert "WHISPER_MODELS" in source
-    assert not re.search(r"\{[^{}]*\"tiny\"[^{}]*\}", source), (
-        "media_pipeline must not re-declare the Whisper model list"
-    )
-    for model in WHISPER_MODELS:
+    assert "COHERE_MODELS" in source
+    for model in COHERE_MODELS:
         occurrences = len(re.findall(rf'"{model}"', source))
         assert occurrences <= 1, (
             f"{model} appears {occurrences} times in media_pipeline"

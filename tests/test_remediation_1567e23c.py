@@ -731,10 +731,9 @@ def test_d6_transcription_second_start_rejected(qtbot, qapp, tmp_path, monkeypat
     from application.services.transcription_service import TranscriptionService
     from application.ui.main_window import MainWindow
 
-    # Whisper may not be installed in the test environment; availability is
-    # not what this test exercises.
+    # Availability is not what this test exercises; stub the check out.
     monkeypatch.setattr(
-        TranscriptionService, "check_available", lambda self, name=None: "whisper"
+        TranscriptionService, "check_available", lambda self, name=None: "cohere"
     )
 
     release = threading.Event()

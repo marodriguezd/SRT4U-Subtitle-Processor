@@ -746,29 +746,15 @@ def test_api_transcribe_cohere_announces_model(api_client, stub_env, tmp_path):
     assert result["metrics"]["provider"] == "cohere"
 
 
-def test_gui_provider_switch_refills_models(qtbot, qapp):
+def test_gui_offers_only_the_cohere_model(qtbot, qapp):
     from application.ui.main_window import MainWindow
 
     win = MainWindow()
     qtbot.addWidget(win)
-    assert win.cb_transcribe_provider.currentData() == "whisper"
-    assert win.cb_transcribe_model.count() == 6
-    win.cb_transcribe_provider.setCurrentIndex(
-        win.cb_transcribe_provider.findData("cohere")
-    )
-    qapp.processEvents()
+    # Cohere is the only engine: no provider selector remains on either page.
+    assert not hasattr(win, "cb_transcribe_provider")
+    assert not hasattr(win, "cb_pipeline_asr_provider")
     assert win.cb_transcribe_model.count() == 1
     assert win.cb_transcribe_model.currentData() == MODEL_ID
-    assert win.cb_pipeline_asr_provider.currentData() == "whisper"
-    win.cb_pipeline_asr_provider.setCurrentIndex(
-        win.cb_pipeline_asr_provider.findData("cohere")
-    )
-    qapp.processEvents()
     assert win.cb_pipeline_model.count() == 1
     assert win.cb_pipeline_model.currentData() == MODEL_ID
-    win.cb_transcribe_provider.setCurrentIndex(
-        win.cb_transcribe_provider.findData("whisper")
-    )
-    qapp.processEvents()
-    assert win.cb_transcribe_model.count() == 6
-    assert win.cb_transcribe_model.currentData() == "small"
