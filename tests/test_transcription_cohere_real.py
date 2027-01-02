@@ -36,6 +36,15 @@ study's own method needs window boundaries the service result does not
 carry; in the same session it is computed with the study's analyze.py
 adapted to the recorded windows, and its result belongs in the session
 notes, not in a faked assertion here.
+
+The P5 hot-words session tests live below too. The scale measurement
+(decision 6-A) transcribes one clip with bias lists of 10, 100 and
+500 terms — the interim in-product cap is lifted for the measurement,
+which is what decides the cap — and fails when the 500-term WER
+degrades past ``SRT4U_TEST_SCALE_TOLERANCE`` (default 0.02) over the
+10-term WER. The fires gate transcribes a hot-lane or pareja clip and
+checks the recorded fires against ``SRT4U_TEST_EXPECT_FIRES``
+(comma-separated rule ids).
 """
 
 import os
@@ -204,3 +213,90 @@ def test_real_cohere_longform_post_gates(tmp_path):
     # Seam tripwire: boundary-word duplications beyond the reference's
     # own natural rate mean the touches are double-keeping words again.
     assert hypothesis_dups <= reference_dups + 2
+
+
+def test_real_cohere_hotwords_fires_gate(tmp_path):
+    """P5 fires on a real hot-lane clip; see the module docstring."""
+    from application.services.transcription_service import TranscriptionService
+
+    if os.environ.get("SRT4U_TEST_HOTWORDS_GATE") != "1":
+        pytest.skip("hot-words gate needs SRT4U_TEST_HOTWORDS_GATE=1")
+    media = os.environ.get("SRT4U_TEST_MEDIA", "")
+    assert media and os.path.isfile(media), "set SRT4U_TEST_MEDIA to a local file"
+    expected = {
+        item.strip()
+        for item in os.environ.get("SRT4U_TEST_EXPECT_FIRES", "").split(",")
+        if item.strip()
+    }
+    assert expected, "set SRT4U_TEST_EXPECT_FIRES to the expected rule ids"
+    result = TranscriptionService().transcribe_file(
+        media,
+        provider_name="cohere",
+        language=os.environ.get("SRT4U_TEST_LANGUAGE", "auto"),
+        device=os.environ.get("SRT4U_TEST_DEVICE", "auto"),
+    )
+    assert result.success
+    fired = {fire["rule_id"] for fire in result.metadata["hotword_fires"]}
+    print(
+        f"\nfires={sorted(fired)} bias_terms={result.metadata['hotwords_bias_terms']}"
+    )
+    assert expected <= fired, result.metadata["hotword_fires"]
+
+
+def test_real_cohere_hotwords_scale_measurement(tmp_path, monkeypatch):
+    """P5 scale measurement 10/100/500; see the module docstring."""
+    import application.services.transcription_hotwords as hotwords
+    from application.services.config_service import ConfigService
+    from application.services.transcription_hotwords import (
+        HotwordDictionary,
+        HotwordRule,
+        internal_rules,
+        save_user_rules,
+    )
+    from application.services.transcription_service import TranscriptionService
+
+    if os.environ.get("SRT4U_TEST_HOTWORDS_SCALE") != "1":
+        pytest.skip("scale measurement needs SRT4U_TEST_HOTWORDS_SCALE=1")
+    media = os.environ.get("SRT4U_TEST_MEDIA", "")
+    assert media and os.path.isfile(media), "set SRT4U_TEST_MEDIA to a local file"
+    reference = os.environ.get("SRT4U_TEST_REFERENCE", "")
+    assert reference and os.path.isfile(reference), (
+        "set SRT4U_TEST_REFERENCE to a verified subtitle or text file"
+    )
+    language = os.environ.get("SRT4U_TEST_LANGUAGE", "es")
+    device = os.environ.get("SRT4U_TEST_DEVICE", "auto")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    config_service = ConfigService()
+    filler_language = "es" if language == "auto" else language
+    mode = None if language == "auto" else language
+    reference_words = _reference_words(reference)
+    rates = {}
+    for size in (10, 100, 500):
+        # The measurement lifts the interim cap: its result decides it.
+        monkeypatch.setattr(hotwords, "BIAS_TERM_LIMIT", size)
+        current = len(HotwordDictionary(internal_rules()).bias_terms(mode))
+        fillers = [
+            HotwordRule(
+                rule_id=f"scale-{index}",
+                language=filler_language,
+                right=(f"Scaleterm{index}",),
+                rule_class="term",
+                bias=True,
+                layer="user",
+            )
+            for index in range(max(0, size - current))
+        ]
+        save_user_rules(config_service.config_dir, fillers)
+        result = TranscriptionService(config_service).transcribe_file(
+            media,
+            provider_name="cohere",
+            language=language,
+            device=device,
+        )
+        assert result.success
+        assert result.metadata["hotwords_bias_terms"] == size
+        hypothesis = _normalize(" ".join(segment.text for segment in result.segments))
+        rates[size] = _wer(reference_words, hypothesis)
+        print(f"\nsize={size} wer={rates[size]:.4f}")
+    tolerance = float(os.environ.get("SRT4U_TEST_SCALE_TOLERANCE", "0.02"))
+    assert rates[500] <= rates[10] + tolerance, rates

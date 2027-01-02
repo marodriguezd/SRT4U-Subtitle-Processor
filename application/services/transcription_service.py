@@ -7,7 +7,7 @@ transcription flows into Analytics, QA, cleaning, translation, and burn-in.
 
 import os
 import threading
-from typing import List, Optional, cast
+from typing import List, Optional, Sequence, cast
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -98,12 +98,23 @@ class TranscriptionService:
         beam_size: Optional[int] = None,
         temperature: Optional[float] = None,
         vad_filter: bool = False,
+        hotwords_enabled: Optional[bool] = None,
+        hotword_domains: Optional[Sequence[str]] = None,
         progress_callback: Optional[ProgressCallback] = None,
         cancel_event: Optional[threading.Event] = None,
     ) -> TranscriptionResult:
         self.validate_media(media_path)
         name = (provider_name or self.default_provider()).strip() or DEFAULT_PROVIDER
         provider = TranscriptionRegistry.get(name, self.config_service)
+        if hotwords_enabled is None:
+            hotwords_enabled = bool(self._config_value("hotwords_enabled", True))
+        if hotword_domains is None:
+            configured = self._config_value("hotword_domains", ())
+            hotword_domains = (
+                tuple(str(item) for item in configured)
+                if isinstance(configured, (list, tuple))
+                else ()
+            )
         config = TranscriptionConfig(
             model=model or self._default_model(provider),
             language=language or "auto",
@@ -111,6 +122,8 @@ class TranscriptionService:
             beam_size=beam_size,
             temperature=temperature,
             vad_filter=vad_filter,
+            hotwords_enabled=hotwords_enabled,
+            hotword_domains=tuple(hotword_domains),
         )
         return cast(
             TranscriptionResult,
@@ -133,6 +146,17 @@ class TranscriptionService:
                 f"unsupported output format: {output_format} (use srt, vtt or ass)"
             )
         return self.subtitle_service.format_output(self.to_subtitle_items(result), fmt)
+
+    def _config_value(self, key: str, default: object) -> object:
+        # Settings-backed defaults follow the configured model pattern:
+        # an unreadable value falls back instead of failing the run.
+        if self.config_service is None:
+            return default
+        try:
+            return self.config_service.get(key, default)
+        except Exception:  # noqa: BLE001
+            logger.debug("Could not read the configured %s; using default", key)
+            return default
 
     def _default_model(self, provider: Optional[TranscriptionProvider] = None) -> str:
         # A single-model provider (Cohere) has exactly one possible default.

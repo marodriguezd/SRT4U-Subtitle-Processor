@@ -415,6 +415,22 @@ without it, the Python implementation computes the same results
   `tests/test_transcription_pre_asr.py::test_oscillation_warns_and_is_recorded`
   and
   `tests/test_transcription_pre_asr.py::test_fixed_language_disables_routing_detection`.
+- Hot words (P5) work as two measured layers over per-language
+  dictionaries: the decoding bias (`--hotwords` per decode language,
+  the union in auto mode, names and terms only — anchored common-word
+  rules never bias — capped with domain-then-user priority) and a
+  correction layer that opens the post's transformations on the
+  reconciled stream, keyed by routed language, with every fire
+  recorded in the result metadata and exposed by the API. The bundled
+  dictionary is the hot-words study's rules v2, admitted per entry by
+  its battery; user entries live next to the settings and win in their
+  layer; the gate-C-demoted form ships only inside its recorded
+  domain. Enforcement:
+  `tests/test_transcription_hotwords.py::test_seed_rules_fire_only_as_admitted`,
+  `tests/test_transcription_hotwords.py::test_study_gate_reproduced_inside_the_product`,
+  `tests/test_transcription_hotwords.py::test_bias_list_is_capped_with_domain_priority`
+  and
+  `tests/test_transcription_hotwords.py::test_stub_run_feeds_hotwords_by_language_and_records_fires`.
 - The post stage (`transcription_post.py`) owns the seams: where units
   touch, each spoken word survives exactly once — the later unit owns
   an overlap zone when it has words centered there, and a cross-unit

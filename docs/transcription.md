@@ -87,7 +87,7 @@ idiomas del modelo están soportados; cualquier otro se rechaza antes de
 descargar nada.
 
 El post-proceso (pieza P3, `transcription_post.py`) convierte el flujo
-de palabras enrutado en los segmentos finales, en tres pasos. Primero
+de palabras enrutado en los segmentos finales. Primero
 **reconcilia** los puntos donde dos unidades se tocan — fronteras de
 ventana y de idioma y los tramos de rescate — con la propiedad que el
 estudio de formato largo fijó como defecto a retirar (la costura como
@@ -144,6 +144,68 @@ ver `docs/testing.md`) y queda pendiente de la sesión de medición en el
 portátil; allí el clip monolingüe debe además cerrar con
 `language_switches == 0` y los mixtos con su número de cambios esperado.
 
+## Palabras clave (hot words)
+
+La pieza P5 añade el mecanismo dual que el estudio de hot words midió
+como complementario: **sesgo de decodificación** y **capa correctora**,
+con diccionarios separados por idioma (el motor no mezcla idiomas: el
+inserto en el otro idioma se omite entero). El sesgo alimenta
+`--hotwords` por idioma de decodificación: con idioma fijado, solo su
+diccionario; en automático, la unión de los diccionarios activos — el
+motor compromete un idioma por fragmento y la precisión por idioma
+vive en la corrección. Solo sesgan nombres y términos: las reglas
+ancladas de palabra común (`flour`, `cocer`/`coser`) nunca sesgan,
+porque su precisión es el ancla y sesgar hacia ellas empujaría el
+error simétrico. La lista va acotada a **100 términos** por
+decodificación (techo interino) con prioridad determinista: primero
+las entradas del dominio seleccionado, después la capa del usuario,
+después la interna.
+
+La corrección es el primer paso de transformación del post: corre
+sobre el flujo **ya reconciliado** — el prototipo del estudio también
+corregía el flujo ensamblado, y corregir por unidad podría
+desincronizar la guarda de duplicados de la costura si una copia se
+corrige y su gemela no —, por tramo de idioma enrutado y con la
+semántica del prototipo (barrido de izquierda a derecha, primera
+regla que casa en cada posición, `anchor_before` contra la salida ya
+corregida). Cada disparo queda **registrado** en los metadatos del
+resultado (`hotword_fires`: regla, capa, forma oída, forma correcta y
+tiempos; más `hotword_fire_count`, `hotwords_bias_terms`,
+`hotword_domains` y `hotwords_enabled`), y la API lo expone en el
+resultado como expone el backend y los cambios de idioma.
+
+Los diccionarios son **dos capas con precedencia** (decisión 8-A). El
+**interno verificado** va empaquetado con la app — la semilla son las
+reglas v2 del estudio —, no se edita desde la app y solo crece por la
+puerta de admisión de `tests/test_transcription_hotwords.py`: batería
+por entrada (dispara en su forma errónea con su ancla, nunca en su
+forma correcta, nunca sin su ancla), controles del estudio a cero
+falsos positivos y la puerta del estudio reproducida dentro del
+producto (carriles calientes EN 12,458 % → 10,438 % y ES 17,836 % →
+15,205 % de WER con los disparos registrados). La regla degradada por
+la puerta C del estudio («an orlando») viaja acotada al dominio
+`dark-souls`, su condición de admisión registrada: sin ese dominio
+activo no puede disparar. La capa del **usuario** vive en
+`hotwords_user.json` junto a `settings.json`, se edita en Ajustes
+(por idioma y dominio opcional; sin forma oída, la entrada es un
+término solo de sesgo) y manda sobre la interna en su capa, con los
+disparos registrados igual. La capa está activa por defecto
+(interruptor en Ajustes, `--no-hotwords` en el CLI) y los dominios se
+activan por corrida (`--hotword-domain`, repetible, o el campo de
+Ajustes). Hoy el diccionario interno cubre el par medido es/en; en
+otros idiomas la capa es inerte.
+
+La **medición de escala** (decisión 6-A) vive como puerta permanente
+en dos mitades: el mecanismo — techo y prioridad de la lista de
+sesgo — está certificado en la suite con el stub, y la medición con
+binario real a 10/100/500 términos es opt-in en
+`tests/test_transcription_cohere_real.py`
+(`SRT4U_TEST_HOTWORDS_SCALE=1`, con la puerta de disparos
+`SRT4U_TEST_HOTWORDS_GATE=1` para los clips del estudio), pendiente
+de la sesión del portátil que fijará el techo definitivo; si a 500
+degrada, el diccionario activo por fragmento se acotará por dominio
+con esa medición como evidencia.
+
 ## Instalación
 
 La transcripción no necesita ningún extra de Python: el motor es el binario
@@ -179,6 +241,8 @@ python -m application.cli transcribe audio.mp3 --language es --format vtt
 
 `--language auto` (defecto) detecta el idioma. `--device auto|cpu|cuda`.
 `--stats-json` emite métricas; `--db/--no-history` controlan el historial.
+`--no-hotwords` desactiva el sesgo y la corrección por palabras clave;
+`--hotword-domain NOMBRE` (repetible) activa un diccionario de dominio.
 Headless, mismos códigos que el resto del CLI (0 ok, 2 error).
 
 ## API
