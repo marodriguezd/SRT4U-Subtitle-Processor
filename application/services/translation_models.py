@@ -37,6 +37,13 @@ class TranslationMetrics:
     # Human-readable notice naming the requested and the effective provider
     # when a fallback handled (or attempted) the request; None otherwise.
     fallback_notice: Optional[str] = None
+    # The optional Qwen polish layer over Marian output (P4b): whether it
+    # ran, what it declared, how many cues it polished, and its notice.
+    polish_applied: bool = False
+    polish_model: Optional[str] = None
+    polish_backend: Optional[str] = None
+    polish_cues: int = 0
+    polish_notice: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Return JSON-compatible metrics; unknown token/cost values remain null."""
@@ -62,6 +69,11 @@ class TranslationMetrics:
         error_message: Optional[str] = None,
         fallback_error_type: Optional[str] = None,
         fallback_notice: Optional[str] = None,
+        polish_applied: bool = False,
+        polish_model: Optional[str] = None,
+        polish_backend: Optional[str] = None,
+        polish_cues: int = 0,
+        polish_notice: Optional[str] = None,
     ) -> "TranslationMetrics":
         runs = list(metrics)
         used_providers = (
@@ -125,6 +137,22 @@ class TranslationMetrics:
                     None,
                 )
             ),
+            polish_applied=polish_applied or any(run.polish_applied for run in runs),
+            polish_model=(
+                polish_model
+                or next((run.polish_model for run in runs if run.polish_model), None)
+            ),
+            polish_backend=(
+                polish_backend
+                or next(
+                    (run.polish_backend for run in runs if run.polish_backend), None
+                )
+            ),
+            polish_cues=polish_cues + sum(run.polish_cues for run in runs),
+            polish_notice=(
+                polish_notice
+                or next((run.polish_notice for run in runs if run.polish_notice), None)
+            ),
         )
 
     @classmethod
@@ -151,6 +179,11 @@ class TranslationMetrics:
         error_message: Optional[str] = None,
         fallback_error_type: Optional[str] = None,
         fallback_notice: Optional[str] = None,
+        polish_applied: bool = False,
+        polish_model: Optional[str] = None,
+        polish_backend: Optional[str] = None,
+        polish_cues: int = 0,
+        polish_notice: Optional[str] = None,
     ) -> "TranslationMetrics":
         return cls(
             provider=provider,
@@ -176,6 +209,11 @@ class TranslationMetrics:
             error_message=error_message,
             fallback_error_type=fallback_error_type,
             fallback_notice=fallback_notice,
+            polish_applied=polish_applied,
+            polish_model=polish_model,
+            polish_backend=polish_backend,
+            polish_cues=polish_cues,
+            polish_notice=polish_notice,
         )
 
 

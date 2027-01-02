@@ -3748,6 +3748,21 @@ class MainWindow(QMainWindow):
             )
         m_layout.addWidget(self.cb_marian_unit)
 
+        polish_toggle_row = QHBoxLayout()
+        self.lbl_polish_enabled = QLabel(t("settings.polish_enabled"))
+        self.lbl_polish_enabled.setStyleSheet(field_style)
+        polish_toggle_row.addWidget(self.lbl_polish_enabled)
+        polish_toggle_row.addStretch()
+        self.toggle_polish = ModernToggle(checked=False)
+        polish_toggle_row.addWidget(self.toggle_polish)
+        m_layout.addLayout(polish_toggle_row)
+        self.lbl_polish_desc = QLabel(t("settings.polish_desc"))
+        self.lbl_polish_desc.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        )
+        self.lbl_polish_desc.setWordWrap(True)
+        m_layout.addWidget(self.lbl_polish_desc)
+
         layout.addWidget(marian_card)
 
         hotwords_card = LameFrame(card_spec)
@@ -5588,6 +5603,9 @@ class MainWindow(QMainWindow):
             self.cb_marian_unit,
             int(self.config_service.get("marian_unit_size", 3) or 3),
         )
+        self.toggle_polish.setChecked(
+            bool(self.config_service.get("polish_enabled", False))
+        )
 
         self.toggle_hotwords.setChecked(
             bool(self.config_service.get("hotwords_enabled", True))
@@ -5718,6 +5736,7 @@ class MainWindow(QMainWindow):
             self.config_service.set(
                 "marian_unit_size", int(self.cb_marian_unit.currentData() or 1)
             ),
+            self.config_service.set("polish_enabled", self.toggle_polish.isChecked()),
             self.config_service.set(
                 "hotwords_enabled", self.toggle_hotwords.isChecked()
             ),
@@ -6702,6 +6721,8 @@ class MainWindow(QMainWindow):
                 self.cb_marian_unit.setItemText(
                     unit_index, t(f"settings.marian_unit_{unit_size}")
                 )
+            self.lbl_polish_enabled.setText(t("settings.polish_enabled"))
+            self.lbl_polish_desc.setText(t("settings.polish_desc"))
             self.lbl_hotwords_title.setText(t("settings.kicker_hotwords").upper())
             self.lbl_hotwords_desc.setText(t("settings.hotwords_desc"))
             self.lbl_hotwords_enabled.setText(t("settings.hotwords_enabled"))

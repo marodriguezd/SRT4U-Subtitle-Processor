@@ -8,7 +8,7 @@ from fractions import Fraction
 from typing import Callable, List, Optional, Tuple
 
 from ..logging_setup import get_logger
-from . import ass_utils, timestamps
+from . import ass_utils, timestamps, translation_polish
 from .engine_client import WIRED_FORMATS, run_engine_job
 from .subtitle_analytics import (
     ContentMetrics,
@@ -359,6 +359,7 @@ class SubtitleService:
         self.last_engine_used: bool = False
         self.last_tools_used: bool = False
         self.last_translation_metrics: Optional[TranslationMetrics] = None
+        self.last_polish_report: Optional[translation_polish.PolishReport] = None
         self._last_translation_started_at: Optional[float] = None
         self.last_translation_failures = 0
         self.spam_patterns = [re.compile(p) for p in self.WHOLE_LINE_SPAM_PATTERNS]
@@ -930,6 +931,7 @@ class SubtitleService:
         self._last_translation_started_at = time.perf_counter()
         self.last_translation_failures = 0
         self.last_translation_metrics = None
+        self.last_polish_report = None
         if total_items == 0:
             self.last_translation_metrics = TranslationMetrics.aggregate(
                 [],
@@ -1124,6 +1126,15 @@ class SubtitleService:
 
         # Deterministic reconstruction: input order, never completion order.
         ordered: List[_CueTranslation] = [r for r in records if r is not None]
+        polish_report = self._polish_records(
+            ordered,
+            items,
+            source_language=source_language,
+            target_language=target_language,
+            engine=engine,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+        )
         translation_metrics = [r.metrics for r in ordered if r.metrics is not None]
         failed_records = [r for r in ordered if r.failed]
 
@@ -1176,6 +1187,13 @@ class SubtitleService:
                 None,
             ),
         )
+        if polish_report is not None:
+            aggregate = self.last_translation_metrics
+            aggregate.polish_applied = polish_report.status == "applied"
+            aggregate.polish_model = polish_report.model
+            aggregate.polish_backend = polish_report.backend
+            aggregate.polish_cues = polish_report.polished_cues
+            aggregate.polish_notice = polish_report.notice
         if failed_records:
             logger.warning(
                 "Incomplete translation: %s of %s cues keep the original text (error_type=%s)",
@@ -1185,6 +1203,79 @@ class SubtitleService:
             )
 
         return [record.item for record in ordered]
+
+    def _polish_records(
+        self,
+        ordered: List["_CueTranslation"],
+        items: List[SubtitleItem],
+        *,
+        source_language: str,
+        target_language: str,
+        engine: str,
+        progress_callback: Optional[Callable[[str, object], None]],
+        cancel_event: Optional["threading.Event"],
+    ) -> Optional[translation_polish.PolishReport]:
+        """Run the optional Qwen polish layer over the translated records.
+
+        Returns the layer's report, or None when the layer is not active.
+        The layer's own failures never raise: they are declared in the
+        report and the Marian texts stay. Only caller cancellation
+        propagates, as SubtitleCancelledError, per the caller contract.
+        """
+        config_service = getattr(self.translation_service, "config_service", None)
+        if config_service is None:
+            return None
+        try:
+            enabled = bool(config_service.get("polish_enabled", False))
+        except Exception:  # noqa: BLE001
+            enabled = False
+        if not enabled:
+            return None
+        eligible = [
+            record
+            for record in ordered
+            if not record.failed and record.item.text.strip()
+        ]
+        if engine.casefold() != "marian":
+            if not eligible:
+                return None
+            self.last_polish_report = translation_polish.PolishReport(
+                status="skipped",
+                total_cues=len(eligible),
+                notice=(
+                    "Register polish is only available over the local Marian "
+                    "route; the selected provider's output was kept unpolished."
+                ),
+            )
+            return self.last_polish_report
+        if not eligible:
+            return None
+        sources = [items[record.position].text.strip() for record in eligible]
+        drafts = [record.item.text for record in eligible]
+        service = translation_polish.QwenPolishService(config_service)
+        try:
+            polished, report = service.polish(
+                sources,
+                drafts,
+                source_language,
+                target_language,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
+            )
+        except translation_polish.PolishCancelledError:
+            raise SubtitleCancelledError("translation cancelled") from None
+        for record, text in zip(eligible, polished, strict=True):
+            if text != record.item.text:
+                record.item = SubtitleItem(
+                    index=record.item.index,
+                    start_ms=record.item.start_ms,
+                    end_ms=record.item.end_ms,
+                    text=text,
+                    style=record.item.style,
+                    extra=record.item.extra,
+                )
+        self.last_polish_report = report
+        return report
 
     # Cues per batch call on the group path: bounds the cancellation
     # latency while staying far above sentence-unit scale.

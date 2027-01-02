@@ -112,6 +112,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Marian sentence-unit size in cues (1-3; default: configured)",
     )
     process.add_argument(
+        "--polish",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="polish the Marian translation's register with the local Qwen 4B layer",
+    )
+    process.add_argument(
         "--format",
         dest="target_format",
         choices=("srt", "vtt", "ass", "ssa", "txt"),
@@ -560,6 +566,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Marian sentence-unit size in cues (1-3; default: configured)",
     )
     pipeline.add_argument(
+        "--polish",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="polish the Marian translation's register with the local Qwen 4B layer",
+    )
+    pipeline.add_argument(
         "--max-retries",
         type=int,
         default=0,
@@ -857,6 +869,11 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         service.translation_service.config_service.config["marian_unit_size"] = (
             args.marian_unit
         )
+    if getattr(args, "polish", None) is not None:
+        # In-memory only: the flag scopes this run, never the saved settings.
+        service.translation_service.config_service.config["polish_enabled"] = (
+            args.polish
+        )
     failed = 0
     translation_failures = 0
     for source in sources:
@@ -905,6 +922,13 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                     f"Retries: {metrics.retry_count} | Status: "
                     f"{'success' if metrics.success else metrics.error_type or 'failed'}"
                 )
+                if metrics.polish_notice:
+                    print(f"Polish: {metrics.polish_notice}")
+                elif metrics.polish_applied:
+                    print(
+                        f"Polish: applied to {metrics.polish_cues} cues "
+                        f"(backend: {metrics.polish_backend or 'unknown'})"
+                    )
             if args.stats_json and result.translation_metrics is not None:
                 print(
                     json.dumps(
@@ -1841,11 +1865,18 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
                 print(f"... transcription: {count} segments", file=sys.stderr)
 
     pipeline_service = MediaPipeline()
-    if getattr(args, "marian_unit", None) is not None:
+    if (
+        getattr(args, "marian_unit", None) is not None
+        or getattr(args, "polish", None) is not None
+    ):
         from .services.config_service import ConfigService
 
         run_config = ConfigService()
-        run_config.config["marian_unit_size"] = args.marian_unit
+        if getattr(args, "marian_unit", None) is not None:
+            run_config.config["marian_unit_size"] = args.marian_unit
+        if getattr(args, "polish", None) is not None:
+            # In-memory only: the flag scopes this run, never the saved settings.
+            run_config.config["polish_enabled"] = args.polish
         pipeline_service = MediaPipeline(config_service=run_config)
     try:
         result = pipeline_service.run(config, progress_callback=_progress)
