@@ -1281,8 +1281,12 @@ class MarianProvider(TranslationProvider):
         root = self._ensure_model(model, progress_callback)
         loaded = self._load(model, root)
         self.device, self.compute_type = loaded.device, loaded.compute_type
-        units = form_units(texts, self._unit_size())
-        joined = [" ".join(texts[i].strip() for i in unit) for unit in units]
+        # Empty cues keep their empty slot and never join a unit, so the
+        # split cannot hand them a slice of a neighbour's translation.
+        filled = [index for index, text in enumerate(texts) if text.strip()]
+        filled_texts = [texts[index] for index in filled]
+        units = form_units(filled_texts, self._unit_size())
+        joined = [" ".join(filled_texts[i].strip() for i in unit) for unit in units]
         translated = self._translate_units(loaded, joined, progress_callback)
         output: List[str] = [""] * len(texts)
         singles: List[int] = []
@@ -1292,25 +1296,25 @@ class MarianProvider(TranslationProvider):
                     f"marian returned an empty translation for {model.model_id}"
                 )
             parts = distribute_translation(
-                unit_translation, [texts[i] for i in unit], target_language
+                unit_translation, [filled_texts[i] for i in unit], target_language
             )
             if parts is None:
                 singles.extend(unit)
                 continue
             for index, part in zip(unit, parts, strict=True):
-                output[index] = part
+                output[filled[index]] = part
         if singles:
             # A unit whose translation could not be split without leaving
             # a cue empty is redone cue by cue, never silently dropped.
             redone = self._translate_units(
-                loaded, [texts[i].strip() for i in singles], progress_callback
+                loaded, [filled_texts[i].strip() for i in singles], progress_callback
             )
             for index, text in zip(singles, redone, strict=True):
                 if not text:
                     raise ProviderResponseError(
                         f"marian returned an empty translation for {model.model_id}"
                     )
-                output[index] = text
+                output[filled[index]] = text
         return output
 
     def translate(

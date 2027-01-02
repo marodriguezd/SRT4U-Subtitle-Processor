@@ -317,6 +317,18 @@ def test_translate_group_uses_units_and_fills_every_cue(fake_runtime):
     assert provider.model == "opus-mt-en-es"
 
 
+def test_translate_group_empty_cues_keep_their_empty_slot(fake_runtime):
+    provider = MarianProvider(_UnitConfig(3))
+    texts = ["Hello world", "", "   ", "Another one."]
+    outputs = provider.translate_group(texts, "en", "es")
+    assert len(outputs) == len(texts)
+    # An empty cue never receives a slice of a neighbour's translation.
+    assert outputs[1] == ""
+    assert outputs[2] == ""
+    assert outputs[0].strip() and outputs[3].strip()
+    assert provider.translate_group(["", ""], "en", "es") == ["", ""]
+
+
 class _UnitConfig:
     def __init__(self, unit_size):
         self._values = {"marian_unit_size": unit_size}
