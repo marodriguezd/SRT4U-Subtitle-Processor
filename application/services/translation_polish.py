@@ -5,11 +5,15 @@ scratch. When the user enables it, Marian's finished translation is passed
 through a local Qwen3.5-4B (llama.cpp ``llama-server`` companion binary,
 pinned like the CrispASR runtime) that polishes register and fluency block
 by block, with the previous block — original plus polished text — as
-context, the configuration the translation study measured (L4-C). The
-runtime and the model download only when the layer is first activated
-(decision 4-A), each pinned by version and SHA-256. If the layer fails,
-the caller keeps Marian's translation untouched and the failure is
-declared in the polish report; nothing falls back anywhere in silence.
+context, the configuration the translation study measured (L4-C). Because
+the prompt shows each cue's source beside its draft, the layer can also
+restore a source fragment the draft omitted: on the study corpus, 25 of
+309 polished cues gained sentences that way, every addition faithful to
+the source and none invented. The runtime and the model download only
+when the layer is first activated (decision 4-A), each pinned by version
+and SHA-256. If the layer fails, the caller keeps Marian's translation
+untouched and the failure is declared in the polish report; nothing
+falls back anywhere in silence.
 """
 
 from __future__ import annotations

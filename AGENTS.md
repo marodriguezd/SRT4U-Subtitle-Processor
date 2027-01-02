@@ -339,7 +339,12 @@ without it, the Python implementation computes the same results
   off by default (`polish_enabled`), that refines the register of
   Marian's output with a local Qwen3.5-4B served by a pinned llama.cpp
   `llama-server` — never a from-scratch translation, never another
-  engine, and cue timings are never touched. Runtime and model are
+  engine, and cue timings are never touched. Because its prompt shows
+  each cue's source beside its draft, the layer may also restore a
+  source fragment the draft omitted (on the study corpus, 25 of 309
+  polished cues gained sentences that way, every addition faithful to
+  the source and none invented): declared behaviour, not a hidden
+  effect. Runtime and model are
   never bundled: both download the first time the layer is enabled, at
   pinned revisions with pinned SHA-256 values, and the backend the
   server log declares is the one the report and metrics carry. If the
@@ -348,8 +353,10 @@ without it, the Python implementation computes the same results
   silent fallback, no unmarked partial output. Enforcement:
   `tests/test_translation_polish.py::test_polish_catalogue_is_complete_and_well_formed`,
   `tests/test_translation_polish.py::test_service_polish_is_off_by_default`,
-  `tests/test_translation_polish.py::test_service_polish_failure_keeps_the_marian_texts`
-  and `tests/test_translation_polish.py::test_polish_failure_keeps_drafts_and_declares`.
+  `tests/test_translation_polish.py::test_service_polish_failure_keeps_the_marian_texts`,
+  `tests/test_translation_polish.py::test_polish_failure_keeps_drafts_and_declares`
+  and
+  `tests/test_translation_polish.py::test_polish_restores_a_source_fragment_the_draft_omitted`.
 - The Google provider is standard-library only (`urllib`, 10 s timeout).
   `deep-translator` is **not** a dependency and must not come back.
   Enforcement: `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`

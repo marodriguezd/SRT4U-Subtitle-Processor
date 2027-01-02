@@ -286,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
         for number, draft in drafts:
             if mode == "echo":
                 lines.append(f"[{number}] {originals[number]}")
+            elif mode == "restore" and number == drafts[0][0]:
+                lines.append(f"[{number}] Esta es una cita directa. {draft}")
             elif mode == "drop" and number == drafts[-1][0]:
                 continue
             else:
@@ -350,6 +352,21 @@ def test_polish_echo_lines_keep_their_drafts(stub_env, monkeypatch):
     assert report.status == "applied"
     assert texts == _DRAFTS
     assert report.polished_cues == 0
+
+
+def test_polish_restores_a_source_fragment_the_draft_omitted(stub_env, monkeypatch):
+    monkeypatch.setenv("POLISH_STUB_MODE", "restore")
+    service = QwenPolishService()
+    sources = ["This is a direct quote. It matters.", "Hello world"]
+    drafts = ["Esto importa.", "Hola mundo"]
+    texts, report = service.polish(sources, drafts, "en", "es")
+    assert report.status == "applied"
+    # The prompt shows the source beside the draft, so a line that
+    # restores an omitted fragment is accepted and counted as polished.
+    assert texts[0] == "Esta es una cita directa. Esto importa."
+    assert texts[1] == "Hola mundo pulido"
+    assert report.polished_cues == 2
+    assert report.total_cues == 2
 
 
 def test_polish_failure_keeps_drafts_and_declares(tmp_path, monkeypatch):
