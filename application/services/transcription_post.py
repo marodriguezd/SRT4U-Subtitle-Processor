@@ -1,9 +1,10 @@
 """Post stage for the Cohere chain: reconciliation, digits, segmentation.
 
-Pure logic over the routed word stream (no Qt, no subprocess). Three
-steps, in order: reconcile the decoded units so every spoken word
-survives exactly once where units touch, localize digit formatting per
-word, and segment each language run into cues with the sentence policy.
+Pure logic over the routed word stream (no Qt, no subprocess). Steps,
+in order: reconcile the decoded units so every spoken word survives
+exactly once where units touch, apply the hot-word correction layer
+(P5) when one is given, localize digit formatting per word, and
+segment each language run into cues with the sentence policy.
 """
 
 from __future__ import annotations
@@ -11,9 +12,16 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Protocol, Sequence, Tuple
 
 from .transcription_models import TranscriptionSegment
+
+
+class WordCorrector(Protocol):
+    """The hot-word correction layer the post can open with (P5)."""
+
+    def correct_stream(self, words: List[PostWord]) -> List[PostWord]: ...
+
 
 # Segmentation ceilings and pause break, the product's subtitle
 # conventions (carried over from the interim P1 grouping).
@@ -279,9 +287,19 @@ def _clause_cut(current: List[PostWord]) -> Optional[int]:
     return None
 
 
-def assemble_units(units: Sequence[PostUnit]) -> List[TranscriptionSegment]:
-    """The full post: reconcile, format digits, segment per language run."""
+def assemble_units(
+    units: Sequence[PostUnit], corrector: Optional[WordCorrector] = None
+) -> List[TranscriptionSegment]:
+    """The full post: reconcile, correct hot words, format, segment.
+
+    Correction opens the transformations on the reconciled stream —
+    the study prototype corrected the assembled stream too, and a
+    per-unit pass could desynchronize the duplicate guard when one
+    seam copy is corrected and its twin is not.
+    """
     stream = reconcile_units(units)
+    if corrector is not None:
+        stream = corrector.correct_stream(stream)
     formatted = [
         PostWord(
             word.start_ms,

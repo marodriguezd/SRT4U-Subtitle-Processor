@@ -31,12 +31,17 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from ..logging_setup import get_logger
+from .transcription_hotwords import (
+    FIRES_METADATA_LIMIT,
+    HotwordCorrector,
+    load_dictionary,
+)
 from .transcription_models import (
     TranscriptionMetrics,
     TranscriptionResult,
     TranscriptionSegment,
 )
-from .transcription_post import PostUnit, PostWord
+from .transcription_post import PostUnit, PostWord, WordCorrector
 from .transcription_post import assemble_units as _post_assemble_units
 from .transcription_post import reconcile_units as _post_reconcile_units
 from .transcription_post import stream_groups as _post_stream_groups
@@ -450,7 +455,9 @@ def chunk_bounds(duration_ms: int) -> List[Tuple[int, int]]:
 
 
 def assemble_segments(
-    chunk_words: List[List[_Word]], bounds: List[Tuple[int, int]]
+    chunk_words: List[List[_Word]],
+    bounds: List[Tuple[int, int]],
+    corrector: Optional[WordCorrector] = None,
 ) -> List[TranscriptionSegment]:
     """Merge per-chunk words into cues through the post stage (P3).
 
@@ -466,7 +473,7 @@ def assemble_segments(
         )
         for words, (start, end) in zip(chunk_words, bounds, strict=True)
     ]
-    return _post_assemble_units(units)
+    return _post_assemble_units(units, corrector)
 
 
 # One decoded span of the routed timeline: (start, end, language, words).
@@ -486,14 +493,16 @@ def _to_post_units(units: List[RoutedUnit]) -> List[PostUnit]:
     ]
 
 
-def assemble_routed_units(units: List[RoutedUnit]) -> List[TranscriptionSegment]:
+def assemble_routed_units(
+    units: List[RoutedUnit], corrector: Optional[WordCorrector] = None
+) -> List[TranscriptionSegment]:
     """Assemble cues through the post stage; no cue crosses a language.
 
     The post reconciles the units where they touch (window and rescue
     seams), formats digits per run language and segments each run, so
     the P2 invariant holds on the reconciled stream.
     """
-    return _post_assemble_units(_to_post_units(units))
+    return _post_assemble_units(_to_post_units(units), corrector)
 
 
 def language_groups(
@@ -821,6 +830,7 @@ class CohereProvider(TranscriptionProvider):
         out_prefix: Path,
         language: Optional[str],
         cancel_event: Optional[threading.Event],
+        hotwords: Optional[str] = None,
     ) -> Tuple[dict, str]:
         """One CrispASR run; returns the -ojf payload and declared backend."""
         argv = [
@@ -835,6 +845,8 @@ class CohereProvider(TranscriptionProvider):
         ]
         if language:
             argv += ["-l", language]
+        if hotwords:
+            argv += ["--hotwords", hotwords]
         returncode, stderr = self._run_process(argv, env, cancel_event, timeout_s=1800)
         if returncode != 0:
             tail = stderr.strip()[-300:]
@@ -1027,6 +1039,28 @@ class CohereProvider(TranscriptionProvider):
         if device not in ("auto", "cpu", "cuda"):
             device = "auto"
 
+        # Hot words (P5): bias per decode language, correction in post.
+        dictionary = load_dictionary(self.config_service)
+        domains = tuple(
+            domain.strip().casefold()
+            for domain in config.hotword_domains
+            if domain.strip()
+        )
+        corrector = (
+            HotwordCorrector(dictionary, domains) if config.hotwords_enabled else None
+        )
+        bias_by_language: Dict[Optional[str], Optional[str]] = {
+            key: (
+                dictionary.bias_string(key, domains) if corrector is not None else None
+            )
+            for key in (language, None)
+        }
+        bias_terms = (
+            len(bias_by_language[language].split(","))
+            if bias_by_language[language]
+            else 0
+        )
+
         override = os.environ.get("SRT4U_COHERE_BIN")
         asset: Optional[RuntimeAsset] = None
         expected: Optional[str] = None
@@ -1137,6 +1171,7 @@ class CohereProvider(TranscriptionProvider):
                     work_dir / tag,
                     run_language,
                     cancel_event,
+                    hotwords=bias_by_language[run_language],
                 )
                 words, detected = parse_ojf_words(payload)
                 shifted = [
@@ -1228,7 +1263,13 @@ class CohereProvider(TranscriptionProvider):
                             units.append((gap.start_ms, gap.end_ms, resolved, words))
                             rescued += 1
 
-        segments = assemble_routed_units(units)
+        segments = assemble_routed_units(units, corrector)
+        fires = corrector.fires if corrector is not None else []
+        if corrector is not None and progress_callback is not None:
+            progress_callback(
+                "hotwords",
+                {"fires": len(fires), "bias_terms": bias_terms},
+            )
         groups = language_groups(units)
         switches = len(groups) - 1 if groups else 0
         oscillation = language is None and switches >= OSCILLATION_SWITCH_THRESHOLD
@@ -1303,6 +1344,13 @@ class CohereProvider(TranscriptionProvider):
                 ],
                 "language_switches": switches,
                 "language_oscillation_warning": oscillation,
+                "hotwords_enabled": config.hotwords_enabled,
+                "hotword_domains": sorted(domains),
+                "hotwords_bias_terms": bias_terms,
+                "hotword_fire_count": len(fires),
+                "hotword_fires": [
+                    fire.as_dict() for fire in fires[:FIRES_METADATA_LIMIT]
+                ],
             },
         )
 

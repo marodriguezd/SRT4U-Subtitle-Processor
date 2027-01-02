@@ -350,6 +350,18 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="emit transcription metrics as JSON",
     )
+    transcribe.add_argument(
+        "--no-hotwords",
+        action="store_true",
+        help="disable the hot-word bias and correction layer",
+    )
+    transcribe.add_argument(
+        "--hotword-domain",
+        action="append",
+        default=None,
+        metavar="NAME",
+        help="activate a domain-scoped hot-word list (repeatable)",
+    )
 
     extract = subparsers.add_parser(
         "extract",
@@ -1373,6 +1385,13 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
                 file=sys.stderr,
             )
             return
+        if step == "hotwords":
+            print(
+                f"... hot words: {payload.get('fires')} corrections applied "
+                f"({payload.get('bias_terms')} bias terms)",
+                file=sys.stderr,
+            )
+            return
         if "segments" in payload:
             ratio = payload.get("ratio")
             suffix = f" ({ratio * 100:.0f}%)" if isinstance(ratio, float) else ""
@@ -1385,6 +1404,8 @@ def _run_transcribe(args: argparse.Namespace, parser: argparse.ArgumentParser) -
             model=model,
             language=args.language,
             device=args.device,
+            hotwords_enabled=not args.no_hotwords,
+            hotword_domains=args.hotword_domain,
             progress_callback=_progress,
         )
     except TranscriptionError as exc:

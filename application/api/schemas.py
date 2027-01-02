@@ -282,6 +282,16 @@ class TranscriptionMetricsModel(BaseModel):
     device: Optional[str] = None
 
 
+class HotwordFireModel(BaseModel):
+    rule_id: str
+    layer: str
+    language: Optional[str] = None
+    wrong: str
+    right: str
+    start_ms: int
+    end_ms: int
+
+
 class TranscriptionResultModel(BaseModel):
     output_content: str
     output_format: str
@@ -292,6 +302,8 @@ class TranscriptionResultModel(BaseModel):
     backend_declarations: Optional[List[str]] = None
     language_switches: Optional[int] = None
     language_oscillation_warning: Optional[bool] = None
+    hotword_fires: Optional[List[HotwordFireModel]] = None
+    hotword_fire_count: Optional[int] = None
 
 
 class PipelineStageModel(BaseModel):

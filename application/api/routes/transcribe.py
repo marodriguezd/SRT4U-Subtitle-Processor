@@ -129,6 +129,8 @@ async def transcribe(
                 language_oscillation_warning=result.metadata.get(
                     "language_oscillation_warning"
                 ),
+                hotword_fires=result.metadata.get("hotword_fires"),
+                hotword_fire_count=result.metadata.get("hotword_fire_count"),
             )
             return payload.model_dump(mode="json")
         except TranscriptionError as exc:

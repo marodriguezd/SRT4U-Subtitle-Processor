@@ -27,6 +27,8 @@ class ConfigService:
         "parallel_enabled": True,
         "theme_mode": "dark",
         "ui_language": "auto",
+        "hotwords_enabled": True,
+        "hotword_domains": [],
     }
 
     def __init__(self) -> None:

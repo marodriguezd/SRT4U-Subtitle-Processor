@@ -75,6 +75,10 @@ class TranscriptionConfig:
     beam_size: Optional[int] = None
     temperature: Optional[float] = None
     vad_filter: bool = False
+    # Hot words (P5): the bias + correction layer is on by default;
+    # domains names the domain-scoped lists a run activates.
+    hotwords_enabled: bool = True
+    hotword_domains: Tuple[str, ...] = ()
 
     def normalized_language(self) -> Optional[str]:
         value = (self.language or "").strip().casefold()

@@ -17,6 +17,8 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMenu,
     QPushButton,
@@ -76,6 +78,11 @@ from ..services.subtitle_service import (
     fps_conversion_factor,
     parse_scale_factor,
     read_subtitle_file,
+)
+from ..services.transcription_hotwords import (
+    HotwordRule,
+    load_user_rules,
+    save_user_rules,
 )
 from ..services.transcription_models import TranscriptionResult
 from ..services.transcription_providers import (
@@ -2525,6 +2532,17 @@ class MainWindow(QMainWindow):
                 ),
             )
             return
+        if step_name == "hotwords" and isinstance(payload, dict):
+            modal.update_step(
+                0,
+                done=False,
+                text_override=t(
+                    "transcribe.hotwords_applied",
+                    "Hot words: {count} corrections applied",
+                    count=str(payload.get("fires", "")),
+                ),
+            )
+            return
         if step_name == "backend" and isinstance(payload, dict):
             modal.update_step(
                 0,
@@ -3702,6 +3720,82 @@ class MainWindow(QMainWindow):
         o_layout.addLayout(openai_grid)
 
         layout.addWidget(openai_card)
+
+        hotwords_card = LameFrame(card_spec)
+        h_layout = QVBoxLayout(hotwords_card)
+        h_layout.setContentsMargins(20, 16, 20, 16)
+        h_layout.setSpacing(12)
+
+        self.lbl_hotwords_title = _make_kicker(t("settings.kicker_hotwords"))
+        h_layout.addWidget(self.lbl_hotwords_title)
+        self.lbl_hotwords_desc = QLabel(t("settings.hotwords_desc"))
+        self.lbl_hotwords_desc.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        )
+        self.lbl_hotwords_desc.setWordWrap(True)
+        h_layout.addWidget(self.lbl_hotwords_desc)
+
+        hotwords_toggle_row = QHBoxLayout()
+        self.lbl_hotwords_enabled = QLabel(t("settings.hotwords_enabled"))
+        self.lbl_hotwords_enabled.setStyleSheet(field_style)
+        hotwords_toggle_row.addWidget(self.lbl_hotwords_enabled)
+        hotwords_toggle_row.addStretch()
+        self.toggle_hotwords = ModernToggle(checked=True)
+        hotwords_toggle_row.addWidget(self.toggle_hotwords)
+        h_layout.addLayout(hotwords_toggle_row)
+
+        self.lbl_hotwords_domains = QLabel(t("settings.hotwords_domains"))
+        self.lbl_hotwords_domains.setStyleSheet(field_style)
+        h_layout.addWidget(self.lbl_hotwords_domains)
+        self.txt_hotword_domains = LameLineEdit()
+        self.txt_hotword_domains.setPlaceholderText(
+            t("settings.hotwords_domains_placeholder")
+        )
+        self.txt_hotword_domains.setFixedHeight(40)
+        h_layout.addWidget(self.txt_hotword_domains)
+
+        self.lbl_hotwords_entries = QLabel(t("settings.hotwords_entries"))
+        self.lbl_hotwords_entries.setStyleSheet(field_style)
+        h_layout.addWidget(self.lbl_hotwords_entries)
+        self.lst_hotword_entries = QListWidget()
+        self.lst_hotword_entries.setFixedHeight(104)
+        h_layout.addWidget(self.lst_hotword_entries)
+
+        hotword_form = QHBoxLayout()
+        hotword_form.setSpacing(8)
+        self.cb_hotword_lang = LameComboBox()
+        self.cb_hotword_lang.addItem("Español", "es")
+        self.cb_hotword_lang.addItem("English", "en")
+        hotword_form.addWidget(self.cb_hotword_lang)
+        self.txt_hotword_wrong = LameLineEdit()
+        self.txt_hotword_wrong.setPlaceholderText(t("settings.hotwords_wrong"))
+        hotword_form.addWidget(self.txt_hotword_wrong, stretch=1)
+        self.txt_hotword_right = LameLineEdit()
+        self.txt_hotword_right.setPlaceholderText(t("settings.hotwords_right"))
+        hotword_form.addWidget(self.txt_hotword_right, stretch=1)
+        self.txt_hotword_domain = LameLineEdit()
+        self.txt_hotword_domain.setPlaceholderText(t("settings.hotwords_domain"))
+        hotword_form.addWidget(self.txt_hotword_domain, stretch=1)
+        h_layout.addLayout(hotword_form)
+
+        hotword_buttons = QHBoxLayout()
+        hotword_buttons.setSpacing(8)
+        self.btn_hotword_add = LameButton(t("settings.hotwords_add"))
+        self.btn_hotword_add.clicked.connect(self._add_hotword_entry)
+        hotword_buttons.addWidget(self.btn_hotword_add)
+        self.btn_hotword_remove = LameButton(t("settings.hotwords_remove"))
+        self.btn_hotword_remove.clicked.connect(self._remove_hotword_entry)
+        hotword_buttons.addWidget(self.btn_hotword_remove)
+        hotword_buttons.addStretch()
+        h_layout.addLayout(hotword_buttons)
+        self.lbl_hotwords_hint = QLabel(t("settings.hotwords_hint"))
+        self.lbl_hotwords_hint.setStyleSheet(
+            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
+        )
+        self.lbl_hotwords_hint.setWordWrap(True)
+        h_layout.addWidget(self.lbl_hotwords_hint)
+
+        layout.addWidget(hotwords_card)
 
         save_row = QHBoxLayout()
         save_row.setSpacing(14)
@@ -5462,6 +5556,17 @@ class MainWindow(QMainWindow):
             self.config_service.get("openai_model", "gpt-4o-mini")
         )
 
+        self.toggle_hotwords.setChecked(
+            bool(self.config_service.get("hotwords_enabled", True))
+        )
+        configured_domains = self.config_service.get("hotword_domains", [])
+        self.txt_hotword_domains.setText(
+            ", ".join(configured_domains)
+            if isinstance(configured_domains, list)
+            else ""
+        )
+        self._refresh_hotword_entries()
+
         self._select_combo_data(
             self.cb_source_lang, self.config_service.get("source_lang", "auto")
         )
@@ -5513,6 +5618,55 @@ class MainWindow(QMainWindow):
                 self.config_service.save_error,
             )
 
+    def _refresh_hotword_entries(self) -> None:
+        """Reload the user hot-word list from its file next to settings."""
+        self._hotword_entries = load_user_rules(self.config_service.config_dir)
+        self.lst_hotword_entries.clear()
+        for entry in self._hotword_entries:
+            if entry.wrong:
+                label = f"{entry.language} · {' '.join(entry.wrong)} → {entry.phrase}"
+            else:
+                label = f"{entry.language} · {entry.phrase}"
+            if entry.domain:
+                label += f" · {entry.domain}"
+            self.lst_hotword_entries.addItem(QListWidgetItem(label))
+
+    def _add_hotword_entry(self) -> None:
+        """Append the form's entry to the user dictionary and save it."""
+        right = tuple(self.txt_hotword_right.text().split())
+        if not right:
+            return
+        wrong = tuple(self.txt_hotword_wrong.text().split())
+        entries = list(getattr(self, "_hotword_entries", []))
+        entries.append(
+            HotwordRule(
+                rule_id=f"user-{len(entries) + 1}",
+                language=str(self.cb_hotword_lang.currentData() or "es"),
+                right=right,
+                wrong=wrong,
+                domain=self.txt_hotword_domain.text().strip().casefold() or None,
+                rule_class="term" if not wrong else "nonword",
+                bias=not wrong,
+                source="user",
+                layer="user",
+            )
+        )
+        save_user_rules(self.config_service.config_dir, entries)
+        self.txt_hotword_wrong.clear()
+        self.txt_hotword_right.clear()
+        self.txt_hotword_domain.clear()
+        self._refresh_hotword_entries()
+
+    def _remove_hotword_entry(self) -> None:
+        """Drop the selected user entry from the dictionary file."""
+        row = self.lst_hotword_entries.currentRow()
+        entries = list(getattr(self, "_hotword_entries", []))
+        if row < 0 or row >= len(entries):
+            return
+        del entries[row]
+        save_user_rules(self.config_service.config_dir, entries)
+        self._refresh_hotword_entries()
+
     def _save_settings(self) -> None:
         saved = [
             self.config_service.set("deepl_api_key", self.txt_deepl_key.text().strip()),
@@ -5527,6 +5681,17 @@ class MainWindow(QMainWindow):
             ),
             self.config_service.set(
                 "openai_model", self.txt_openai_model.text().strip()
+            ),
+            self.config_service.set(
+                "hotwords_enabled", self.toggle_hotwords.isChecked()
+            ),
+            self.config_service.set(
+                "hotword_domains",
+                [
+                    part.strip().casefold()
+                    for part in self.txt_hotword_domains.text().split(",")
+                    if part.strip()
+                ],
             ),
         ]
         if not all(saved):
@@ -6492,6 +6657,20 @@ class MainWindow(QMainWindow):
             self.txt_openai_model.setPlaceholderText(
                 t("settings.openai_model_placeholder")
             )
+            self.lbl_hotwords_title.setText(t("settings.kicker_hotwords").upper())
+            self.lbl_hotwords_desc.setText(t("settings.hotwords_desc"))
+            self.lbl_hotwords_enabled.setText(t("settings.hotwords_enabled"))
+            self.lbl_hotwords_domains.setText(t("settings.hotwords_domains"))
+            self.txt_hotword_domains.setPlaceholderText(
+                t("settings.hotwords_domains_placeholder")
+            )
+            self.lbl_hotwords_entries.setText(t("settings.hotwords_entries"))
+            self.txt_hotword_wrong.setPlaceholderText(t("settings.hotwords_wrong"))
+            self.txt_hotword_right.setPlaceholderText(t("settings.hotwords_right"))
+            self.txt_hotword_domain.setPlaceholderText(t("settings.hotwords_domain"))
+            self.btn_hotword_add.setText(t("settings.hotwords_add"))
+            self.btn_hotword_remove.setText(t("settings.hotwords_remove"))
+            self.lbl_hotwords_hint.setText(t("settings.hotwords_hint"))
             self._refresh_api_key_toggles()
             self._refresh_deepl_chrome()
             self.btn_save_settings.setText(t("settings.btn_save"))
