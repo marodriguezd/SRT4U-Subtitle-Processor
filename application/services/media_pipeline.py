@@ -834,7 +834,10 @@ def record_pipeline_result(
         requested_provider=(
             config.provider if config.translation_enabled else "pipeline"
         ),
-        model=(transcription.model if transcription else None),
+        model=(
+            (transcription.model if transcription else None)
+            or (metrics.model if metrics is not None else None)
+        ),
         number_of_cues=(result.analytics_after or {})
         .get("content", {})
         .get("subtitle_count"),
