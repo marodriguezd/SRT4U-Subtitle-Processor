@@ -22,6 +22,7 @@ class ConfigService:
         "target_lang": "es",
         "preferred_engine": "marian",
         "marian_unit_size": 3,
+        "polish_enabled": False,
         "auto_clean": True,
         "preserve_format": True,
         "translate_enabled": True,

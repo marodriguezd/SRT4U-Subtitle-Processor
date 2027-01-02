@@ -141,6 +141,11 @@ class TranslationMetricsModel(BaseModel):
     retry_count: int = 0
     fallback_used: bool = False
     fallback_notice: Optional[str] = None
+    polish_applied: bool = False
+    polish_model: Optional[str] = None
+    polish_backend: Optional[str] = None
+    polish_cues: int = 0
+    polish_notice: Optional[str] = None
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
