@@ -102,7 +102,7 @@ def _build_parser() -> argparse.ArgumentParser:
     process.add_argument(
         "--engine",
         choices=TRANSLATION_PROVIDERS,
-        help="translation engine configured in SRT4U (Ollama/OpenRouter use OpenAI-compatible endpoint)",
+        help="translation engine configured in SRT4U (marian, the local provider)",
     )
     process.add_argument(
         "--marian-unit",
@@ -228,7 +228,7 @@ def _build_parser() -> argparse.ArgumentParser:
     benchmark.add_argument(
         "--providers",
         default="marian",
-        help="comma-separated provider names (e.g. marian,google,deepl,ollama)",
+        help="comma-separated provider names (e.g. marian)",
     )
     benchmark.add_argument(
         "--source", dest="source_language", default="en", help="source language code"
@@ -898,8 +898,8 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 do_translate=options["translate"],
                 target_language=options.get("target_language"),
                 source_language=options["source_language"],
-                # Single source of truth: pass the identifier through.
-                # ProviderRegistry resolves ollama/llm/openai aliases.
+                # Single source of truth: pass the identifier through;
+                # the registry is the only place that resolves it.
                 engine=options["engine"],
                 target_format=selected_format,
                 parallel=options["parallel"],

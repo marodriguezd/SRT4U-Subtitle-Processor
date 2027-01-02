@@ -125,3 +125,17 @@ def test_settings_without_new_keys_load_with_defaults(qtbot):
     assert win.toggle_translate.isChecked()
     assert win.toggle_parallel.isChecked()
     win.close()
+
+
+def test_removed_engine_in_old_settings_resolves_to_marian(qtbot):
+    """A settings file naming a removed remote engine opens on Marian.
+
+    The correction is declared and benign (the P1b pattern): the window
+    never errors and never hangs on a provider that no longer exists.
+    """
+    config_file = Path(ConfigService().config_file)
+    config_file.write_text(json.dumps(OLD_KEYS_PAYLOAD), encoding="utf-8")
+
+    win = _make_window(qtbot)
+    assert win.cb_engine.currentData() == "marian"
+    win.close()

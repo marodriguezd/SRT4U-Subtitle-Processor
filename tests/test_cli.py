@@ -163,7 +163,7 @@ def test_cli_stats_is_opt_in_and_preserves_default_output(
         # surfaced to the user instead of being dropped silently.
         parse_issues = []
         translation_metrics = TranslationMetrics.for_text(
-            provider="google",
+            provider="marian",
             model=None,
             source_language="auto",
             target_language="es",
@@ -185,12 +185,12 @@ def test_cli_stats_is_opt_in_and_preserves_default_output(
 
     assert cli.main(["process", str(source), "--output", str(output), "--stats"]) == 0
     stats_output = capsys.readouterr().out
-    assert "Provider: google" in stats_output
+    assert "Provider: marian" in stats_output
     assert "Duration: 15ms" in stats_output
     assert "Status: success" in stats_output
 
 
-def test_cli_translation_reuses_service_and_resolves_ollama_alias(
+def test_cli_translation_reuses_service_and_passes_engine_through(
     tmp_path, monkeypatch
 ):
     import application.cli as cli
@@ -229,16 +229,16 @@ def test_cli_translation_reuses_service_and_resolves_ollama_alias(
             "--target",
             "es",
             "--engine",
-            "ollama",
+            "marian",
         ]
     )
 
     assert exit_code == 0
     assert captured["do_translate"] is True
     assert captured["target_language"] == "es"
-    # Single source of truth: the CLI passes "ollama" through and the
-    # ProviderRegistry alias resolves it; requested identity is preserved.
-    assert captured["engine"] == "ollama"
+    # Single source of truth: the CLI passes the identifier through and
+    # the registry resolves it; requested identity is preserved.
+    assert captured["engine"] == "marian"
     assert output.read_text(encoding="utf-8") == "translated"
 
 
@@ -263,16 +263,16 @@ def test_cli_stats_json_emits_structured_metrics(tmp_path, monkeypatch, capsys):
         # surfaced to the user instead of being dropped silently.
         parse_issues = []
         translation_metrics = TranslationMetrics.for_text(
-            provider="ollama",
-            model="llama3",
+            provider="marian",
+            model="opus-mt-en-es",
             source_language="auto",
             target_language="es",
             source_text="Hello",
             translated_text="Hola",
             duration_ms=15,
             success=True,
-            requested_provider="ollama",
-            providers_used=["ollama"],
+            requested_provider="marian",
+            providers_used=["marian"],
         )
 
     class FakeSubtitleService:
@@ -288,9 +288,9 @@ def test_cli_stats_json_emits_structured_metrics(tmp_path, monkeypatch, capsys):
     json_lines = [line for line in lines if line.strip().startswith("{")]
     assert len(json_lines) == 1
     payload = json_module.loads(json_lines[0])
-    assert payload["requested_provider"] == "ollama"
-    assert payload["provider"] == "ollama"
-    assert payload["model"] == "llama3"
+    assert payload["requested_provider"] == "marian"
+    assert payload["provider"] == "marian"
+    assert payload["model"] == "opus-mt-en-es"
 
 
 def test_cli_does_not_overwrite_input_file(tmp_path):

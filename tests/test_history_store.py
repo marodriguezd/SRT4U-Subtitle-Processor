@@ -615,7 +615,9 @@ def test_history_page_renders_recent_runs(qtbot, qapp, tmp_path, monkeypatch):
 
         # The operation cell shows the localized display name, not the raw code.
         assert window.history_table.item(0, 2).text() == t("history.op_process")
-        assert window.history_table.item(0, 3).text() == t("pipeline.provider_google")
+        # A run recorded under a since-removed provider shows its recorded
+        # name; the history is never rewritten.
+        assert window.history_table.item(0, 3).text() == "Google"
         assert window.lbl_history_empty.isVisible() is False
     finally:
         window.close()

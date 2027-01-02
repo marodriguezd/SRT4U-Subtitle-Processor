@@ -77,11 +77,11 @@ validated with Pydantic schemas (`application/api/schemas.py`).
 
 ```bash
 curl -F file=@in.srt http://127.0.0.1:8000/api/v1/analyze
-curl -F file=@in.srt -F target_language=es -F provider=ollama \
+curl -F file=@in.srt -F target_language=es -F provider=marian \
   http://127.0.0.1:8000/api/v1/translate
 # {"job_id": "...", "status": "queued"}
 curl http://127.0.0.1:8000/api/v1/jobs/<job_id>
-curl "http://127.0.0.1:8000/api/v1/history?provider=ollama&fallback_only=true"
+curl "http://127.0.0.1:8000/api/v1/history?provider=marian&fallback_only=true"
 ```
 
 ## Tests
@@ -90,4 +90,4 @@ curl "http://127.0.0.1:8000/api/v1/history?provider=ollama&fallback_only=true"
 python -m pytest -q tests/test_api.py -m "not network"
 ```
 
-TestClient with mocked providers; no calls to Google/DeepL/OpenAI.
+TestClient with mocked providers; translation is local (Marian) and the suite makes no network calls.

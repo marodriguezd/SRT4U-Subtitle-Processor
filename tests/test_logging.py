@@ -91,10 +91,10 @@ def test_config_service_saves_valid_json(tmp_path):
     service = ConfigService()
     service.config_file = str(tmp_path / "settings.json")
 
-    assert service.set("openai_model", "gpt-4o") is True
+    assert service.set("preferred_engine", "marian") is True
     assert service.save_error is None
     saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
-    assert saved["openai_model"] == "gpt-4o"
+    assert saved["preferred_engine"] == "marian"
 
 
 def _read_log(tmp_path) -> str:
@@ -156,12 +156,15 @@ def _write_sample_srt(path) -> str:
 
 def test_translation_failures_are_counted_and_logged(tmp_path, monkeypatch, caplog):
     def fake_translate(
-        self, text, target_language, source_language="auto", engine="google"
+        self, text, target_language, source_language="auto", engine="marian"
     ):
         self._set_last_error("sin conexión con el motor de traducción")
         return text
 
     monkeypatch.setattr(TranslationService, "translate_text", fake_translate)
+    monkeypatch.setattr(
+        TranslationService, "supports_groups", lambda self, provider: False
+    )
     service = SubtitleService()
 
     items = [
@@ -169,9 +172,9 @@ def test_translation_failures_are_counted_and_logged(tmp_path, monkeypatch, capl
         SubtitleItem(index=2, start_ms=1000, end_ms=2000, text="World"),
     ]
     caplog.set_level(logging.WARNING, logger="srt4u")
-    # The stub replaces the per-cue seam (translate_text); pin a per-cue
-    # engine so the grouped Marian path does not bypass it.
-    service.translate_subtitles(items, target_language="es", engine="google")
+    # The stub replaces the per-cue seam (translate_text); the grouped
+    # Marian path is stubbed off so it does not bypass the seam.
+    service.translate_subtitles(items, target_language="es", engine="marian")
     assert service.last_translation_failures == 2
     assert "could not translate cue" in caplog.text
 
@@ -182,7 +185,7 @@ def test_translation_failures_are_counted_and_logged(tmp_path, monkeypatch, capl
         do_clean=False,
         do_translate=True,
         target_language="es",
-        engine="google",
+        engine="marian",
     )
     assert result.stats.translation_failures == 2
     assert "Incomplete translation" in caplog.text
@@ -193,12 +196,15 @@ def test_translation_exceptions_are_logged(tmp_path, monkeypatch, caplog):
         raise ConnectionError("motor caído")
 
     monkeypatch.setattr(TranslationService, "translate_text", failing_translate)
+    monkeypatch.setattr(
+        TranslationService, "supports_groups", lambda self, provider: False
+    )
     service = SubtitleService()
     items = [SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hello")]
 
     caplog.set_level(logging.WARNING, logger="srt4u")
     translated = service.translate_subtitles(
-        items, target_language="es", engine="google"
+        items, target_language="es", engine="marian"
     )
 
     assert translated[0].text == "Hello"

@@ -1,22 +1,17 @@
-import io
 import json
 import logging
-import urllib.error
 
 import pytest
 
+from application.services.translation_marian import MarianProvider
 from application.services.translation_models import TranslationMetrics
 from application.services.translation_providers import (
-    DeepLProvider,
-    GoogleProvider,
-    OpenAICompatibleProvider,
     ProviderAuthenticationError,
     ProviderConfigurationError,
+    ProviderNetworkError,
     ProviderRateLimitError,
     ProviderRegistry,
     ProviderResponse,
-    ProviderResponseError,
-    ProviderTimeoutError,
     TranslationProvider,
 )
 from application.services.translation_service import TranslationService
@@ -54,19 +49,10 @@ class FakeProvider(TranslationProvider):
         return self.response
 
 
-def _response(payload, status=200):
-    response = io.BytesIO(json.dumps(payload).encode("utf-8"))
-    response.status = status
-    response.__enter__ = lambda: response
-    response.__exit__ = lambda *args: False
-    return response
-
-
-def test_registry_registers_aliases_and_creates_valid_provider():
-    provider = ProviderRegistry.get("google", MemoryConfig())
-    assert isinstance(provider, GoogleProvider)
-    assert ProviderRegistry.get("llm", MemoryConfig()).name == "openai"
-    assert ProviderRegistry.get("ollama", MemoryConfig()).name == "openai"
+def test_registry_registers_marian_and_creates_valid_provider():
+    provider = ProviderRegistry.get("marian", MemoryConfig())
+    assert isinstance(provider, MarianProvider)
+    assert ProviderRegistry.names() == ("marian",)
 
     ProviderRegistry.register("test-custom-provider", FakeProvider)
     assert isinstance(ProviderRegistry.get("TEST-CUSTOM-PROVIDER"), FakeProvider)
@@ -86,156 +72,7 @@ def test_provider_contract_accepts_context_and_detailed_response():
     assert provider.calls == 1
 
 
-def test_google_provider_validates_response(monkeypatch):
-    import application.services.translation_providers as providers
-
-    monkeypatch.setattr(
-        providers,
-        "_open",
-        lambda *a, **kw: _response([[["", "Hello", None, None, 1]]]),
-    )
-    provider = GoogleProvider()
-    with pytest.raises(ProviderResponseError):
-        provider.translate("Hello", "auto", "es")
-
-
-def test_google_provider_urllib_response_and_timeout_classification(monkeypatch):
-    import application.services.translation_providers as providers
-
-    monkeypatch.setattr(
-        providers,
-        "_open",
-        lambda *a, **kw: _response([[["Hola", "Hello", None, None, 1]]]),
-    )
-    provider = GoogleProvider()
-    assert provider.translate("Hello", "auto", "es") == "Hola"
-
-    def timeout(*args, **kwargs):
-        raise TimeoutError("private detail is not exposed")
-
-    monkeypatch.setattr(providers, "_open", timeout)
-    with pytest.raises(ProviderTimeoutError):
-        provider.translate("Hello", "auto", "es")
-
-
-def test_deepl_request_uses_config_without_logging_api_key(monkeypatch, caplog):
-    import application.services.translation_providers as providers
-
-    captured = {}
-
-    def fake_urlopen(request, timeout):
-        captured["url"] = request.full_url
-        captured["headers"] = dict(request.header_items())
-        captured["payload"] = json.loads(request.data)
-        return _response({"translations": [{"text": "Hola"}]})
-
-    monkeypatch.setattr(providers, "_open", fake_urlopen)
-    key = "secret-test-key-do-not-log"
-    provider = DeepLProvider(MemoryConfig(deepl_api_key=key, deepl_type="pro"))
-    assert provider.translate("Hello", "en", "es") == "Hola"
-    assert captured["url"] == "https://api.deepl.com/v2/translate"
-    assert captured["payload"]["target_lang"] == "ES"
-    assert key in captured["headers"]["Authorization"]
-    assert key not in caplog.text
-
-
-def test_deepl_normalizes_simplified_chinese_language_codes(monkeypatch):
-    import application.services.translation_providers as providers
-
-    captured = {}
-
-    def fake_urlopen(request, timeout):
-        captured["payload"] = json.loads(request.data)
-        return _response({"translations": [{"text": "你好"}]})
-
-    monkeypatch.setattr(providers, "_open", fake_urlopen)
-    provider = DeepLProvider(MemoryConfig(deepl_api_key="secret"))
-    assert provider.translate("Hello", "zh-CN", "zh-CN") == "你好"
-    assert captured["payload"]["target_lang"] == "ZH-HANS"
-    assert captured["payload"]["source_lang"] == "ZH"
-
-
-def test_deepl_requires_key_and_normalizes_auth_and_rate_limit(monkeypatch):
-    import application.services.translation_providers as providers
-
-    with pytest.raises(ProviderConfigurationError):
-        DeepLProvider(MemoryConfig()).translate("text", "auto", "es")
-
-    def auth_error(*args, **kwargs):
-        raise urllib.error.HTTPError(
-            "https://api-free.deepl.com/v2/translate", 401, "unauthorized", {}, None
-        )
-
-    monkeypatch.setattr(providers, "_open", auth_error)
-    with pytest.raises(ProviderAuthenticationError):
-        DeepLProvider(MemoryConfig(deepl_api_key="secret")).translate(
-            "text", "auto", "es"
-        )
-
-    def limited(*args, **kwargs):
-        raise urllib.error.HTTPError(
-            "https://api-free.deepl.com/v2/translate", 429, "limited", {}, None
-        )
-
-    monkeypatch.setattr(providers, "_open", limited)
-    with pytest.raises(ProviderRateLimitError):
-        DeepLProvider(MemoryConfig(deepl_api_key="secret")).translate(
-            "text", "auto", "es"
-        )
-
-
-def test_openai_compatible_preserves_prompt_and_reads_reported_usage(monkeypatch):
-    import application.services.translation_providers as providers
-
-    captured = {}
-
-    def fake_urlopen(request, timeout):
-        captured["payload"] = json.loads(request.data)
-        captured["headers"] = dict(request.header_items())
-        return _response(
-            {
-                "model": "llama3",
-                "choices": [{"message": {"content": " Hola "}}],
-                "usage": {
-                    "prompt_tokens": 7,
-                    "completion_tokens": 3,
-                    "total_tokens": 10,
-                },
-            }
-        )
-
-    monkeypatch.setattr(providers, "_open", fake_urlopen)
-    provider = OpenAICompatibleProvider(
-        MemoryConfig(
-            openai_base_url="http://localhost:11434/v1/",
-            openai_model="llama3",
-            openai_api_key="",
-        )
-    )
-    result = provider.translate_detailed("Hello", "en", "es")
-    assert result.text == "Hola"
-    assert (result.input_tokens, result.output_tokens, result.total_tokens) == (
-        7,
-        3,
-        10,
-    )
-    assert captured["payload"]["temperature"] == 0.2
-    assert "Preserve formatting tags" in captured["payload"]["messages"][0]["content"]
-    assert captured["payload"]["messages"][1]["content"] == "Hello"
-
-
-def test_openai_compatible_bad_response_is_normalized(monkeypatch):
-    import application.services.translation_providers as providers
-
-    monkeypatch.setattr(providers, "_open", lambda *a, **kw: _response({"choices": []}))
-    provider = OpenAICompatibleProvider(
-        MemoryConfig(openai_base_url="http://localhost:11434/v1", openai_model="llama3")
-    )
-    with pytest.raises(ProviderResponseError):
-        provider.translate("hello", "en", "es")
-
-
-def test_google_selection_reports_google_as_the_provider_not_just_google_http_library(
+def test_service_reports_the_provider_that_actually_translated(
     monkeypatch,
 ):
     provider = FakeProvider()
@@ -356,39 +193,41 @@ def test_fallback_error_type_preserves_original_provider_error(monkeypatch):
 
 
 def test_fallback_activation_is_visible_in_result_and_log(monkeypatch, caplog):
-    """Default policy ollama -> google must never be silent (block 4a).
+    """An activated fallback must never be silent.
 
-    Whoever picked a local provider to keep text on their machine must be
-    able to see that another provider actually produced the translation:
-    in the result metrics, in the serialized payload and in the log.
+    Whoever configured a provider must be able to see that another
+    provider actually produced the translation: in the result metrics,
+    in the serialized payload and in the log.
     """
-    providers = {"ollama": FakeProvider(), "google": FakeProvider()}
-    providers["ollama"].error = ProviderAuthenticationError("ollama unavailable")
-    providers["google"].response = ProviderResponse(
-        "translated by google", model="google-model"
+    providers = {"primary": FakeProvider(), "backup": FakeProvider()}
+    providers["primary"].error = ProviderAuthenticationError("primary unavailable")
+    providers["backup"].response = ProviderResponse(
+        "translated by backup", model="backup-model"
     )
     monkeypatch.setattr(
         ProviderRegistry, "get", lambda name, config_service=None: providers[name]
     )
-    service = TranslationService(config_service=MemoryConfig())
+    service = TranslationService(
+        config_service=MemoryConfig(), fallbacks={"primary": ["backup"]}
+    )
     caplog.set_level(logging.WARNING, logger="srt4u")
     result = service.translate_with_metrics(
-        "very private subtitle text", "es", provider="ollama"
+        "very private subtitle text", "es", provider="primary"
     )
 
     assert result.metrics.success is True
     assert result.metrics.fallback_used is True
-    assert result.metrics.requested_provider == "ollama"
-    assert result.metrics.provider == "google"
+    assert result.metrics.requested_provider == "primary"
+    assert result.metrics.provider == "backup"
     assert result.metrics.fallback_notice == (
-        "Provider fallback used: requested 'ollama' but the translation "
-        "was provided by 'google'."
+        "Provider fallback used: requested 'primary' but the translation "
+        "was provided by 'backup'."
     )
     payload = json.loads(json.dumps(result.to_dict()))
     assert payload["metrics"]["fallback_notice"] == result.metrics.fallback_notice
     assert "Translation fallback activated" in caplog.text
-    assert "requested=ollama" in caplog.text
-    assert "fallback_provider=google" in caplog.text
+    assert "requested=primary" in caplog.text
+    assert "fallback_provider=backup" in caplog.text
     # The notice and the log name providers only, never the user's text.
     assert "very private subtitle text" not in result.metrics.fallback_notice
     assert "very private subtitle text" not in caplog.text
@@ -404,7 +243,7 @@ def test_fallback_activation_is_visible_in_result_and_log(monkeypatch, caplog):
         words_output=3,
         duration_ms=result.metrics.duration_ms,
         success=True,
-        requested_provider="ollama",
+        requested_provider="primary",
     )
     assert aggregated.fallback_used is True
     assert aggregated.fallback_notice == result.metrics.fallback_notice
@@ -481,7 +320,7 @@ def test_translation_metrics_never_retain_raw_provider_messages(monkeypatch):
 
     raw_details = [
         "Bearer sk-secret-123",
-        "DeepL-Auth-Key secret-key",
+        "x-api-key: secret-key",
         "private subtitle content here",
     ]
     for raw in raw_details:
@@ -512,12 +351,10 @@ def test_translation_logs_never_contain_api_keys_or_input_text(monkeypatch, capl
     assert "secret-test-key-do-not-log" not in caplog.text
 
 
-def test_invalid_registry_factory_and_endpoint_configuration_are_reported():
+def test_invalid_registry_factory_is_reported():
     ProviderRegistry.register("wrong-factory", lambda **kwargs: object())
     with pytest.raises(ProviderConfigurationError, match="did not return"):
         ProviderRegistry.get("wrong-factory")
-    with pytest.raises(ProviderConfigurationError, match="base URL"):
-        OpenAICompatibleProvider(MemoryConfig(openai_base_url="javascript:alert(1)"))
 
 
 def test_translation_metrics_aggregate_unknown_tokens_as_null():
@@ -572,7 +409,7 @@ def test_translation_service_rejects_overlong_fallback_chain():
 
 def test_translation_service_rejects_non_string_text():
     service = TranslationService(config_service=MemoryConfig(), fallbacks={})
-    result = service.translate_with_metrics(123, "es", provider="google")
+    result = service.translate_with_metrics(123, "es", provider="marian")
     assert result.text == "123"
     assert result.metrics.success is False
     assert result.metrics.error_type == "configuration"
@@ -739,53 +576,6 @@ def test_subtitle_service_end_to_end_translation_metrics(monkeypatch):
     assert json_module.loads(json_module.dumps(metrics.to_dict()))["provider"] == "fake"
 
 
-def test_ollama_alias_preserves_requested_provider_and_config(monkeypatch):
-    captured = {}
-
-    class FakeOllamaBackend(TranslationProvider):
-        name = "openai"
-
-        def __init__(self, config_service=None):
-            captured["base_url"] = config_service.get("openai_base_url")
-            captured["model"] = config_service.get("openai_model")
-
-        def translate(self, text, source_language, target_language, *, context=None):
-            return "Hola"
-
-        def translate_detailed(
-            self, text, source_language, target_language, *, context=None
-        ):
-            return ProviderResponse("Hola", model=captured["model"])
-
-    monkeypatch.setitem(
-        ProviderRegistry._factories,
-        "ollama",
-        lambda config_service=None: FakeOllamaBackend(config_service),
-    )
-    try:
-        config = MemoryConfig(
-            openai_base_url="http://localhost:11434/v1",
-            openai_model="llama3",
-            openai_api_key="",
-        )
-        service = TranslationService(config_service=config)
-        result = service.translate_with_metrics("Hello", "es", provider="ollama")
-        assert result.text == "Hola"
-        assert result.metrics.requested_provider == "ollama"
-        assert result.metrics.providers_used == ["ollama"]
-        assert result.metrics.model == "llama3"
-        assert captured["base_url"] == "http://localhost:11434/v1"
-        # openai and llm resolve to the same compatible implementation.
-        assert ProviderRegistry.get("openai", config).name == "openai"
-        assert ProviderRegistry.get("llm", config).name == "openai"
-    finally:
-        from application.services.translation_providers import OpenAICompatibleProvider
-
-        ProviderRegistry._factories["ollama"] = lambda config_service=None: (
-            OpenAICompatibleProvider(config_service)
-        )
-
-
 def test_translation_result_serializes_all_metric_fields(monkeypatch):
     provider = FakeProvider()
     provider.response = ProviderResponse(
@@ -832,87 +622,18 @@ def test_translation_result_serializes_all_metric_fields(monkeypatch):
     assert payload["metrics"]["estimated_cost"] is None
 
 
-def test_default_fallback_policy_is_explicit_and_deepl_to_google(monkeypatch):
-    """Pin the documented explicit fallback policy (release-hardening review).
+class OfflineProvider(TranslationProvider):
+    name = "offline-double"
 
-    docs/providers.md: the historical DeepL/OpenAI-compatible -> Google
-    fallback is kept, now explicit in ``DEFAULT_FALLBACKS``, applies to any
-    normalized provider error (including authentication) and can be disabled
-    with ``fallbacks={}``. Failing over to a *different* provider on auth
-    errors is deliberate compatibility behaviour, not a defect; this test
-    makes any silent semantic drift visible.
-    """
-    providers = {
-        "deepl": FakeProvider(),
-        "google": FakeProvider(),
-    }
-    providers["deepl"].name = "deepl"
-    providers["deepl"].error = ProviderAuthenticationError("deepl auth rejected")
-    providers["google"].name = "google"
-    providers["google"].response = ProviderResponse(
-        "translated by google", model="google-model"
-    )
+    def translate(self, text, source_language, target_language, *, context=None):
+        raise ProviderNetworkError("offline")
+
+
+def test_translation_service_degrades_gracefully_on_network_failure(monkeypatch):
+    """The graceful degradation contract survives the provider that defined it."""
     monkeypatch.setattr(
-        ProviderRegistry, "get", lambda name, config_service=None: providers[name]
+        ProviderRegistry, "get", lambda name, config_service=None: OfflineProvider()
     )
-
-    # Default policy: deepl falls back to google (documented, explicit).
-    service = TranslationService(config_service=MemoryConfig())
-    assert service.fallbacks["deepl"] == ("google",)
-    result = service.translate_with_metrics("hello", "es", provider="deepl")
-    assert result.metrics.success is True
-    assert result.metrics.requested_provider == "deepl"
-    assert result.metrics.provider == "google"
-    assert result.metrics.fallback_used is True
-    assert result.metrics.fallback_error_type == "authentication"
-
-    strict = TranslationService(config_service=MemoryConfig(), fallbacks={})
-    strict_result = strict.translate_with_metrics("hello", "es", provider="deepl")
-    assert strict_result.metrics.success is False
-    assert strict_result.metrics.provider == "deepl"
-    assert strict_result.metrics.fallback_used is False
-    assert strict_result.metrics.error_type == "authentication"
-
-
-def test_origin_port_normalization():
-    from application.services.translation_providers import _origin
-
-    assert _origin("https://api.deepl.com") == _origin("https://api.deepl.com:443")
-    assert _origin("http://localhost") == _origin("http://localhost:80")
-    assert _origin("http://localhost:8080") != _origin("http://localhost:80")
-
-
-def test_origin_malformed_port_does_not_raise_and_never_matches():
-    from application.services.translation_providers import _origin
-
-    bad = _origin("https://api.deepl.com:abc/x")
-    assert bad != _origin("https://api.deepl.com/x")
-    assert bad != _origin("https://api.deepl.com:443/x")
-
-
-def test_deepl_source_and_target_variant_normalization(monkeypatch):
-    from application.services.translation_providers import DeepLProvider
-
-    config = MemoryConfig(deepl_api_key="test-key", deepl_type="free")
-    provider = DeepLProvider(config_service=config)
-
-    captured_payloads = []
-
-    def mock_open(request, timeout):
-        import json
-
-        body = json.loads(request.data.decode("utf-8"))
-        captured_payloads.append(body)
-        return _response({"translations": [{"text": "ok"}]})
-
-    monkeypatch.setattr("application.services.translation_providers._open", mock_open)
-
-    # zh-TW target -> ZH-HANT
-    provider.translate("test", "en-US", "zh-TW")
-    assert captured_payloads[0]["target_lang"] == "ZH-HANT"
-    assert captured_payloads[0]["source_lang"] == "EN"
-
-    # pt-BR source -> PT, generic zh target -> ZH-HANS
-    provider.translate("test", "pt-BR", "zh")
-    assert captured_payloads[1]["target_lang"] == "ZH-HANS"
-    assert captured_payloads[1]["source_lang"] == "PT"
+    service = TranslationService()
+    result = service.translate_text("Hello resilience", "es", engine="offline-double")
+    assert result == "Hello resilience"

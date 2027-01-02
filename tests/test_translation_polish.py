@@ -494,7 +494,7 @@ def test_service_polish_is_skipped_for_other_providers(monkeypatch, tmp_path):
     monkeypatch.setattr(polish, "QwenPolishService", forbidden)
     service = _subtitle_service(monkeypatch, tmp_path, polish_enabled=True)
     result = service.translate_subtitles(
-        _items(), "es", source_language="en", engine="google", parallel=False
+        _items(), "es", source_language="en", engine="other-provider", parallel=False
     )
     assert [item.text for item in result] == [f"ES:{text}" for text in _SOURCES]
     report = service.last_polish_report

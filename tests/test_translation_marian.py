@@ -357,7 +357,7 @@ def test_missing_runtime_is_a_configuration_error(monkeypatch):
 def test_translate_batch_uses_the_group_path(fake_runtime):
     service = TranslationService(_UnitConfig(3))
     assert service.supports_groups("marian")
-    assert not service.supports_groups("google")
+    assert not service.supports_groups("missing-provider")
     texts = ["Hello world", "this is one", "sentence."]
     results = service.translate_batch(texts, "es", source_language="en")
     assert [result.metrics.success for result in results] == [True, True, True]

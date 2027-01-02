@@ -86,9 +86,7 @@ Python 实现会计算出相同的结果——引擎是优化手段，永远不�
   - 与内置视频播放器同步（点击任意字幕跳转到对应视频帧）。
   - 即时搜索过滤 cue。
 - 翻译引擎：
-  - Google Translate：内置免费层，零配置、无需 API key。
-  - DeepL：支持 Free 与 Pro API key。
-  - OpenAI / 本地 LLM：兼容 OpenAI、Ollama 与 OpenRouter 端点。
+  - Marian（本地）：opus-mt 模型在本机以 CTranslate2 推理；每个语言对的模型在首次使用时下载。无账户、无 API key，任何内容都不离开本机。
 - 自动清理：去除 Telegram 频道（`t.me`）、URL、字幕组成员名单、广告与音乐标记（`♪`），同时保留有效对白与格式标签（`<i>`、`<b>`、ASS 样式）。
 - 格式转换：`.srt`、`.vtt`、`.ass` 与纯文本 `.txt` 之间双向转换。
 - 批量处理：多文件队列，按文件跟踪进度。
@@ -177,7 +175,7 @@ CI 构建捆绑版本锁定的静态 FFmpeg 可执行文件，开箱即用支持
 
 CLI 复用 `SubtitleService`，无需创建 Qt 应用即可清理、翻译、转换格式与批量处理目录。
 `uv sync` 后运行 `uv run srt4u process`；checkout 下用 `uv run python -m application.cli process`。
-支持 JSON 预设与 `--translate --source auto --target es --engine ollama` 等选项。
+支持 JSON 预设与 `--translate --source auto --target es --engine marian` 等选项。
 示例、预设键与输出行为见 [docs/cli.md](docs/cli.md)。
 
 ## 分析与 QA
@@ -188,8 +186,7 @@ CLI 复用 `SubtitleService`，无需创建 Qt 应用即可清理、翻译、转
 
 ## 翻译提供方与指标
 
-`TranslationService` 经 `ProviderRegistry` 分发到 `Google`、`DeepL` 或 OpenAI 兼容端点
-（`openai`、`llm`、`ollama` 别名共享实现；请求的提供方保留于指标）。
+`TranslationService` 经 `ProviderRegistry` 分发到 `MarianProvider`，唯一的翻译提供方：本地 opus-mt 推理（请求的提供方保留于指标）。
 错误归一化（`error_type`），重试 opt-in，回退显式、可配置、无环。
 `translate_with_metrics()` 返回带 JSON 可序列化 `TranslationMetrics` 的 `TranslationResult`；
 CLI 以 `--stats` 或 `--stats-json` 打印，`estimated_cost` 保持 `null`：不虚构资费。
@@ -214,7 +211,7 @@ uv run --extra dev pytest tests/ -m "not network"  # 无需网络、密钥或转
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # 同套件带覆盖率（下限 62%，见 [tool.coverage.report]）
 ```
 
-默认测试套件是确定性的：不需要网络、API 密钥、转写模型或媒体素材。可选集成套件（Google 免费翻译、真实 Cohere、真实媒体端到端）及其确切环境变量见 [docs/testing.md](docs/testing.md)。
+默认测试套件是确定性的：不需要网络、API 密钥、转写模型或媒体素材。可选集成套件（真实 Marian、真实 Cohere、真实媒体端到端）及其确切环境变量见 [docs/testing.md](docs/testing.md)。
 
 ## 开发者工具
 
@@ -260,7 +257,7 @@ QT_QPA_PLATFORM=offscreen uv run python tools/regenerate_screenshots.py [--out D
 
 ## 隐私
 
-SRT4U 在本地运行。字幕文本仅在执行翻译时离开本机：发送至该次运行所选的提供方（Google Translate、DeepL 或在设置中配置的 OpenAI 兼容端点）。转写在设备上运行；其运行时与模型在首次使用时下载。本地 SQLite 数据库中的执行历史仅保存聚合指标：不保存字幕文本、API 密钥或媒体文件。可选的 REST API 默认绑定 localhost 且无鉴权，请仅在回环地址或可信网络中使用。
+SRT4U 在本地运行：翻译与转写都在设备上运行，字幕文本从不离开本机。它们的运行时与模型在首次使用时下载。本地 SQLite 数据库中的执行历史仅保存聚合指标：不保存字幕文本、API 密钥或媒体文件。可选的 REST API 默认绑定 localhost 且无鉴权，请仅在回环地址或可信网络中使用。
 
 ## 许可证
 

@@ -90,6 +90,7 @@ from ..services.transcription_providers import (
     TranscriptionError,
 )
 from ..services.transcription_service import MEDIA_EXTENSIONS, TranscriptionService
+from ..services.translation_providers import ProviderRegistry
 from ..services.translation_service import TranslationService
 from ..version import (
     APP_AUTHOR_NAME,
@@ -114,7 +115,6 @@ from .lame import (
     card_white_spec,
     confirm_spec,
     container_spec,
-    input_spec,
     sub_card_spec,
     well_spec,
 )
@@ -179,11 +179,6 @@ _KNOWN_HISTORY_OPS = {
 
 _KNOWN_PROVIDERS = {
     "pipeline.provider_marian",
-    "pipeline.provider_google",
-    "pipeline.provider_deepl",
-    "pipeline.provider_openai",
-    "pipeline.provider_ollama",
-    "pipeline.provider_llm",
 }
 
 
@@ -1120,12 +1115,6 @@ class MainWindow(QMainWindow):
         player = getattr(self, "video_player", None)
         if player is not None:
             player.refresh_theme()
-        if hasattr(self, "rb_deepl_free") and hasattr(self, "rb_deepl_pro"):
-            self._select_deepl_plan(self.rb_deepl_pro.isChecked())
-        if hasattr(self, "btn_toggle_deepl_key"):
-            self._sync_api_key_toggle(self.btn_toggle_deepl_key, self.txt_deepl_key)
-        if hasattr(self, "btn_toggle_openai_key"):
-            self._sync_api_key_toggle(self.btn_toggle_openai_key, self.txt_openai_key)
         subtle = Styles.TEXT_SUBTLE if self.dark_mode else Styles.TEXT_SUBTLE_LIGHT
         open_orig = getattr(self, "btn_open_orig", None)
         if open_orig is not None:
@@ -1307,9 +1296,6 @@ class MainWindow(QMainWindow):
         )
         self.cb_engine = LameComboBox()
         self.cb_engine.addItem(t("home.engine_marian"), "marian")
-        self.cb_engine.addItem(t("home.engine_deepl"), "deepl")
-        self.cb_engine.addItem(t("home.engine_google"), "google")
-        self.cb_engine.addItem(t("home.engine_openai"), "openai")
         engine_box.addWidget(self.lbl_engine)
         engine_box.addWidget(self.cb_engine)
         self.cb_engine.set_status_dot(True)
@@ -2830,11 +2816,6 @@ class MainWindow(QMainWindow):
         self.cb_pipeline_provider.set_status_dot(True)
         for name_key, code in [
             ("pipeline.provider_marian", "marian"),
-            ("pipeline.provider_google", "google"),
-            ("pipeline.provider_deepl", "deepl"),
-            ("pipeline.provider_openai", "openai"),
-            ("pipeline.provider_ollama", "ollama"),
-            ("pipeline.provider_llm", "llm"),
         ]:
             self.cb_pipeline_provider.addItem(t(name_key), code)
         self.lbl_pipeline_format = QLabel(t("pipeline.format"))
@@ -3417,90 +3398,6 @@ class MainWindow(QMainWindow):
             if rules is not None:
                 rules.setText(t("batch.empty_hint_rules"))
 
-    def _select_deepl_plan(self, pro: bool) -> None:
-        """Check one DeepL plan card and refresh the endpoint chrome."""
-        self.rb_deepl_pro.setChecked(pro)
-        self.rb_deepl_free.setChecked(not pro)
-        self._refresh_deepl_chrome()
-
-    def _refresh_deepl_chrome(self) -> None:
-        """Sync the DeepL status pill and endpoint line with the form."""
-        configured = bool(self.txt_deepl_key.text().strip())
-        self.lbl_deepl_status.setText(
-            t(
-                "settings.status_configured"
-                if configured
-                else "settings.status_not_configured"
-            )
-        )
-        self.lbl_deepl_status.set_kind("ok" if configured else "neutral")
-        self.lbl_deepl_endpoint.setText(
-            "api.deepl.com" if self.rb_deepl_pro.isChecked() else "api-free.deepl.com"
-        )
-
-    def _make_api_key_toggle(self, field: QLineEdit) -> QPushButton:
-        """Create the show/hide toggle paired with an API key field."""
-        button = QPushButton()
-        button.setFixedSize(28, 28)
-        button.setStyleSheet("background: transparent; border: none; padding: 0;")
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.clicked.connect(
-            lambda _checked=False, f=field, b=button: self._toggle_api_key_visibility(
-                f, b
-            )
-        )
-        self._sync_api_key_toggle(button, field)
-        return button
-
-    @staticmethod
-    def _make_key_field(field: QLineEdit, toggle: QPushButton) -> LameFrame:
-        """Wrap a key field and its eye toggle in one Lamé input surface."""
-        frame = LameFrame(input_spec)
-        frame.setFixedHeight(40)
-        frame_layout = QHBoxLayout(frame)
-        frame_layout.setContentsMargins(12, 0, 6, 0)
-        frame_layout.setSpacing(6)
-        field.setStyleSheet("background: transparent; border: none;")
-        frame_layout.addWidget(field, stretch=1)
-        frame_layout.addWidget(toggle)
-        return frame
-
-    def _sync_api_key_toggle(self, button: QPushButton, field: QLineEdit) -> None:
-        """Sync a toggle's icon and label with the field's echo mode."""
-        is_hidden = field.echoMode() == QLineEdit.EchoMode.Password
-        icon_name = "eye" if is_hidden else "eye_off"
-        label = t("settings.show_api_key" if is_hidden else "settings.hide_api_key")
-        eye_color = "#A8B8B2" if Styles.is_dark() else "#465750"
-        button.setIcon(
-            Icons.get_icon(
-                icon_name,
-                normal_color=eye_color,
-                active_color="#FFFFFF",
-                size=16,
-            )
-        )
-        button.setToolTip(label)
-        button.setAccessibleName(label)
-
-    def _toggle_api_key_visibility(self, field: QLineEdit, button: QPushButton) -> None:
-        """Toggle an API key field between password and normal echo modes."""
-        if field.echoMode() == QLineEdit.EchoMode.Password:
-            field.setEchoMode(QLineEdit.EchoMode.Normal)
-        else:
-            field.setEchoMode(QLineEdit.EchoMode.Password)
-        self._sync_api_key_toggle(button, field)
-
-    def _refresh_api_key_toggles(self) -> None:
-        """Re-sync API key toggles after a language change."""
-        for field_name, button_name in (
-            ("txt_deepl_key", "btn_toggle_deepl_key"),
-            ("txt_openai_key", "btn_toggle_openai_key"),
-        ):
-            field = getattr(self, field_name, None)
-            button = getattr(self, button_name, None)
-            if field is not None and button is not None:
-                self._sync_api_key_toggle(button, field)
-
     def _build_settings_page(self) -> QWidget:
         page = QWidget()
         page_layout = QVBoxLayout(page)
@@ -3608,121 +3505,6 @@ class MainWindow(QMainWindow):
         l_layout.addLayout(settings_grid)
         l_layout.addWidget(self.lbl_lang_effective)
         layout.addWidget(lang_card)
-
-        deepl_card = LameFrame(card_spec)
-        d_layout = QVBoxLayout(deepl_card)
-        d_layout.setContentsMargins(20, 16, 20, 16)
-        d_layout.setSpacing(12)
-
-        deepl_head = QHBoxLayout()
-        self.lbl_deepl_title = _make_kicker(t("settings.kicker_deepl"))
-        deepl_head.addWidget(self.lbl_deepl_title)
-        deepl_head.addStretch()
-        self.lbl_deepl_status = LamePill("", "neutral")
-        deepl_head.addWidget(self.lbl_deepl_status)
-        d_layout.addLayout(deepl_head)
-        self.lbl_deepl_desc = QLabel(t("settings.deepl_desc"))
-        self.lbl_deepl_desc.setStyleSheet(
-            f"font-size: 12px; color: {Styles.TEXT_MUTED};"
-        )
-        self.lbl_deepl_desc.setWordWrap(True)
-        d_layout.addWidget(self.lbl_deepl_desc)
-
-        self.lbl_deepl_key_label = QLabel(t("settings.field_api_key"))
-        self.lbl_deepl_key_label.setStyleSheet(field_style)
-        d_layout.addWidget(self.lbl_deepl_key_label)
-        self.txt_deepl_key = QLineEdit()
-        self.txt_deepl_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.txt_deepl_key.setPlaceholderText(t("settings.deepl_placeholder"))
-        self.btn_toggle_deepl_key = self._make_api_key_toggle(self.txt_deepl_key)
-        d_layout.addWidget(
-            self._make_key_field(self.txt_deepl_key, self.btn_toggle_deepl_key)
-        )
-
-        self.lbl_deepl_plan_label = QLabel(t("settings.field_plan"))
-        self.lbl_deepl_plan_label.setStyleSheet(field_style)
-        d_layout.addWidget(self.lbl_deepl_plan_label)
-        type_layout = QHBoxLayout()
-        type_layout.setSpacing(8)
-        self.rb_deepl_free = SelectableOption(
-            "globe",
-            t("settings.deepl_free"),
-            "api-free.deepl.com \u00b7 500k chars/mo",
-        )
-        self.rb_deepl_pro = SelectableOption(
-            "shield",
-            t("settings.deepl_pro"),
-            "api.deepl.com \u00b7 Unlimited usage",
-        )
-        self.rb_deepl_free.setChecked(True)
-        type_layout.addWidget(self.rb_deepl_free, stretch=1)
-        type_layout.addWidget(self.rb_deepl_pro, stretch=1)
-        d_layout.addLayout(type_layout)
-        self.lbl_deepl_endpoint = QLabel("api-free.deepl.com")
-        self.lbl_deepl_endpoint.setStyleSheet(
-            "font-family: 'JetBrains Mono'; font-size: 11px;"
-            f" color: {Styles.TEXT_FAINT};"
-        )
-        d_layout.addWidget(self.lbl_deepl_endpoint)
-        self.lbl_deepl_endpoint.hide()
-        self.rb_deepl_free.clicked.connect(lambda: self._select_deepl_plan(False))
-        self.rb_deepl_pro.clicked.connect(lambda: self._select_deepl_plan(True))
-        self.txt_deepl_key.textChanged.connect(
-            lambda _text="": self._refresh_deepl_chrome()
-        )
-
-        layout.addWidget(deepl_card)
-
-        openai_card = LameFrame(card_spec)
-        o_layout = QVBoxLayout(openai_card)
-        o_layout.setContentsMargins(20, 16, 20, 16)
-        o_layout.setSpacing(12)
-
-        self.lbl_openai_title = _make_kicker(t("settings.kicker_openai"))
-        o_layout.addWidget(self.lbl_openai_title)
-
-        self.lbl_openai_key_label = QLabel(t("settings.field_api_key"))
-        self.lbl_openai_key_label.setStyleSheet(field_style)
-        o_layout.addWidget(self.lbl_openai_key_label)
-        self.txt_openai_key = QLineEdit()
-        self.txt_openai_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.txt_openai_key.setPlaceholderText(t("settings.openai_key_placeholder"))
-        self.btn_toggle_openai_key = self._make_api_key_toggle(self.txt_openai_key)
-        o_layout.addWidget(
-            self._make_key_field(self.txt_openai_key, self.btn_toggle_openai_key)
-        )
-
-        url_group = QWidget()
-        url_layout = QVBoxLayout(url_group)
-        url_layout.setContentsMargins(0, 0, 0, 0)
-        url_layout.setSpacing(6)
-        self.lbl_openai_url_label = QLabel(t("settings.field_url"))
-        self.lbl_openai_url_label.setStyleSheet(field_style)
-        url_layout.addWidget(self.lbl_openai_url_label)
-        self.txt_openai_url = LameLineEdit()
-        self.txt_openai_url.setPlaceholderText(t("settings.openai_url_placeholder"))
-        self.txt_openai_url.setFixedHeight(40)
-        url_layout.addWidget(self.txt_openai_url)
-
-        model_group = QWidget()
-        model_layout = QVBoxLayout(model_group)
-        model_layout.setContentsMargins(0, 0, 0, 0)
-        model_layout.setSpacing(6)
-        self.lbl_openai_model_label = QLabel(t("settings.field_model"))
-        self.lbl_openai_model_label.setStyleSheet(field_style)
-        model_layout.addWidget(self.lbl_openai_model_label)
-        self.txt_openai_model = LameLineEdit()
-        self.txt_openai_model.setPlaceholderText(t("settings.openai_model_placeholder"))
-        self.txt_openai_model.setFixedHeight(40)
-        model_layout.addWidget(self.txt_openai_model)
-
-        openai_grid = QGridLayout()
-        openai_grid.setHorizontalSpacing(18)
-        openai_grid.addWidget(url_group, 0, 0)
-        openai_grid.addWidget(model_group, 0, 1)
-        o_layout.addLayout(openai_grid)
-
-        layout.addWidget(openai_card)
 
         marian_card = LameFrame(card_spec)
         m_layout = QVBoxLayout(marian_card)
@@ -3861,7 +3643,6 @@ class MainWindow(QMainWindow):
         self.lbl_save_hint.setWordWrap(True)
         save_row.addWidget(self.lbl_save_hint, stretch=1)
         layout.addLayout(save_row)
-        self._refresh_deepl_chrome()
 
         layout.addStretch()
         page_layout.addWidget(container)
@@ -5587,18 +5368,6 @@ class MainWindow(QMainWindow):
             )
 
     def _load_config_values(self) -> None:
-        self.txt_deepl_key.setText(self.config_service.get("deepl_api_key", ""))
-        is_pro = self.config_service.get("deepl_type", "free") == "pro"
-        self.rb_deepl_pro.setChecked(is_pro)
-        self.rb_deepl_free.setChecked(not is_pro)
-
-        self.txt_openai_key.setText(self.config_service.get("openai_api_key", ""))
-        self.txt_openai_url.setText(
-            self.config_service.get("openai_base_url", "https://api.openai.com/v1")
-        )
-        self.txt_openai_model.setText(
-            self.config_service.get("openai_model", "gpt-4o-mini")
-        )
         self._select_combo_data(
             self.cb_marian_unit,
             int(self.config_service.get("marian_unit_size", 3) or 3),
@@ -5624,9 +5393,12 @@ class MainWindow(QMainWindow):
         self._select_combo_data(
             self.cb_target_lang, self.config_service.get("target_lang", "es")
         )
-        self._select_combo_data(
-            self.cb_engine, self.config_service.get("preferred_engine", "marian")
-        )
+        # A settings file written before the remote providers were removed
+        # can name one of them; it resolves to Marian, never to an error.
+        configured_engine = self.config_service.get("preferred_engine", "marian")
+        if configured_engine not in ProviderRegistry.names():
+            configured_engine = "marian"
+        self._select_combo_data(self.cb_engine, configured_engine)
         self.toggle_clean.setChecked(bool(self.config_service.get("auto_clean", True)))
         self.toggle_preserve.setChecked(
             bool(self.config_service.get("preserve_format", True))
@@ -5720,19 +5492,6 @@ class MainWindow(QMainWindow):
 
     def _save_settings(self) -> None:
         saved = [
-            self.config_service.set("deepl_api_key", self.txt_deepl_key.text().strip()),
-            self.config_service.set(
-                "deepl_type", "pro" if self.rb_deepl_pro.isChecked() else "free"
-            ),
-            self.config_service.set(
-                "openai_api_key", self.txt_openai_key.text().strip()
-            ),
-            self.config_service.set(
-                "openai_base_url", self.txt_openai_url.text().strip()
-            ),
-            self.config_service.set(
-                "openai_model", self.txt_openai_model.text().strip()
-            ),
             self.config_service.set(
                 "marian_unit_size", int(self.cb_marian_unit.currentData() or 1)
             ),
@@ -6427,9 +6186,6 @@ class MainWindow(QMainWindow):
             self.cb_source_lang.setItemText(0, t("home.lang_auto"))
         if hasattr(self, "cb_engine"):
             self.cb_engine.setItemText(0, t("home.engine_marian"))
-            self.cb_engine.setItemText(1, t("home.engine_deepl"))
-            self.cb_engine.setItemText(2, t("home.engine_google"))
-            self.cb_engine.setItemText(3, t("home.engine_openai"))
         if hasattr(self, "nav_group_labels"):
             for label_widget, group_key in self.nav_group_labels:
                 label_widget.setText(t(group_key).upper())
@@ -6650,11 +6406,6 @@ class MainWindow(QMainWindow):
             for i, key in enumerate(
                 [
                     "pipeline.provider_marian",
-                    "pipeline.provider_google",
-                    "pipeline.provider_deepl",
-                    "pipeline.provider_openai",
-                    "pipeline.provider_ollama",
-                    "pipeline.provider_llm",
                 ]
             ):
                 self.cb_pipeline_provider.setItemText(i, t(key))
@@ -6698,22 +6449,6 @@ class MainWindow(QMainWindow):
             self.btn_theme_light.setText(t("settings.theme_light"))
             self.btn_theme_auto.setText(t("settings.theme_auto"))
             self.lbl_lang_card_title.setText(t("settings.lang_card_title"))
-            self.lbl_deepl_title.setText(t("settings.kicker_deepl").upper())
-            self.lbl_deepl_desc.setText(t("settings.deepl_desc"))
-            self.lbl_deepl_key_label.setText(t("settings.field_api_key"))
-            self.lbl_deepl_plan_label.setText(t("settings.field_plan"))
-            self.txt_deepl_key.setPlaceholderText(t("settings.deepl_placeholder"))
-            self.rb_deepl_free.setText(t("settings.deepl_free"))
-            self.rb_deepl_pro.setText(t("settings.deepl_pro"))
-            self.lbl_openai_title.setText(t("settings.kicker_openai").upper())
-            self.lbl_openai_key_label.setText(t("settings.field_api_key"))
-            self.lbl_openai_url_label.setText(t("settings.field_url"))
-            self.lbl_openai_model_label.setText(t("settings.field_model"))
-            self.txt_openai_key.setPlaceholderText(t("settings.openai_key_placeholder"))
-            self.txt_openai_url.setPlaceholderText(t("settings.openai_url_placeholder"))
-            self.txt_openai_model.setPlaceholderText(
-                t("settings.openai_model_placeholder")
-            )
             self.lbl_marian_title.setText(t("settings.kicker_marian").upper())
             self.lbl_marian_desc.setText(t("settings.marian_desc"))
             self.lbl_marian_unit_label.setText(t("settings.marian_unit_label"))
@@ -6737,8 +6472,6 @@ class MainWindow(QMainWindow):
             self.btn_hotword_add.setText(t("settings.hotwords_add"))
             self.btn_hotword_remove.setText(t("settings.hotwords_remove"))
             self.lbl_hotwords_hint.setText(t("settings.hotwords_hint"))
-            self._refresh_api_key_toggles()
-            self._refresh_deepl_chrome()
             self.btn_save_settings.setText(t("settings.btn_save"))
             self.lbl_save_hint.setText(t("settings.save_hint"))
 

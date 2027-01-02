@@ -50,7 +50,7 @@ subtítulos): `cues_per_second`, `characters_per_second`,
 
 ```bash
 python -m application.cli benchmark tests/fixtures/benchmark \
-    --providers google,deepl,ollama \
+    --providers marian \
     --source en --target es --runs 3 \
     --output benchmark.json --output-csv benchmark.csv
 ```
@@ -61,9 +61,8 @@ Opciones: `--providers` (coma), `--source/--target`, `--runs`,
 de traducción son datos, se resumen en stderr); 2 ante configuración o
 E/S inválidas.
 
-Providers remotos necesitan su API key (`deepl_api_key`, `openai_api_key`
-en ajustes); `ollama`/`llm` usan el endpoint OpenAI-compatible configurado
-(`openai_base_url`, `openai_model`). La suite normal no hace red.
+El benchmark corre el provider local Marian; los modelos se descargan en
+el primer uso y no se necesita ninguna API key. La suite normal no hace red.
 
 ## JSON / CSV
 
@@ -82,9 +81,9 @@ Ejemplo de fila (JSON):
 
 ```json
 {
-  "provider": "ollama",
-  "requested_provider": "ollama",
-  "model": "llama3",
+  "provider": "marian",
+  "requested_provider": "marian",
+  "model": "opus-mt-en-es",
   "duration_ms": 1234,
   "success": true,
   "fallback_used": false,

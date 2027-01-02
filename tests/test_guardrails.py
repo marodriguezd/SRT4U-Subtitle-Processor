@@ -128,10 +128,28 @@ def test_faster_whisper_is_not_part_of_the_product():
     assert "ctranslate2" in pyproject
 
 
+def test_remote_translation_providers_are_not_part_of_the_product():
+    """The remote translation providers stay removed (decision 2027-01-02).
+
+    Marian is the only registered translation provider, and no product
+    module may define or import the removed remote backends back.
+    """
+    from application.services.translation_providers import ProviderRegistry
+
+    names = set(ProviderRegistry.names())
+    assert "marian" in names
+    assert names.isdisjoint({"google", "deepl", "openai", "llm", "ollama"})
+    banned = {"GoogleProvider", "DeepLProvider", "OpenAICompatibleProvider"}
+    offenders = []
+    for path in sorted((ROOT / "application").rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        leaked = {name for name in banned if name in text}
+        if leaked:
+            offenders.append(f"{path.relative_to(ROOT)}: {sorted(leaked)}")
+    assert offenders == []
+
+
 _CONCRETE_PROVIDERS = {
-    "GoogleProvider",
-    "DeepLProvider",
-    "OpenAICompatibleProvider",
     "MarianProvider",
 }
 
@@ -164,8 +182,6 @@ def test_front_ends_never_import_concrete_provider_classes():
 _MARKERS = (
     ("application/services/subtitle_service.py", "deep-audit D4"),
     ("application/services/subtitle_service.py", "deep-audit H2"),
-    ("application/services/translation_providers.py", "deep-audit M4"),
-    ("application/services/translation_providers.py", "deep-audit M6"),
     ("tests/test_cli.py", "deep-audit H1/M7"),
     ("tests/test_history_store.py", "deep-audit H1/M7"),
     ("application/ui/main_window.py", "# noqa: N802"),

@@ -105,7 +105,7 @@ def test_ass_canonical_format_round_trips_unchanged():
 
 def _benchmark_args() -> argparse.Namespace:
     return argparse.Namespace(
-        providers="google",
+        providers="marian",
         runs=1,
         max_retries=0,
         dataset="unused.json",

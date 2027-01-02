@@ -18,14 +18,13 @@ The equivalent console command is `srt4u`:
 
 ```bash
 srt4u process input.srt --output output.srt --clean
-srt4u process input.srt --output translated.srt --translate --source auto --target es --engine ollama
+srt4u process input.srt --output translated.srt --translate --source auto --target es --engine marian
 srt4u process ./input --output ./output --config pipeline.json
 ```
 
-`ollama` selects the existing OpenAI-compatible endpoint integration; set its
-base URL and model in SRT4U's existing settings before using it. The CLI does
-not print or expose configured credentials. Translation providers may fall back
-according to the existing `TranslationService` behavior.
+`marian` is the only translation engine: local opus-mt inference, with the
+model for the requested pair downloaded on first use. Translation has no
+default fallback; a provider failure surfaces as a typed error.
 
 For a directory, supported subtitle files are discovered recursively and their
 relative paths are preserved under the output directory. With multiple files
@@ -48,7 +47,7 @@ stores results with `--store`. Query it without SQL:
 
 ```bash
 srt4u history --limit 20
-srt4u history --provider ollama --fallback-only
+srt4u history --provider marian --fallback-only
 srt4u history --errors-only --json
 srt4u history --stats
 ```
@@ -86,7 +85,7 @@ language. CLI flags override values in the preset.
     "clean": true,
     "translate": false,
     "source_language": "auto",
-    "engine": "google",
+    "engine": "marian",
     "convert_to": "vtt",
     "parallel": true
   }

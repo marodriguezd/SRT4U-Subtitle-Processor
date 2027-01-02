@@ -28,18 +28,15 @@ pytest tests/ -q -m "not network" --cov=application --cov-report=term-missing
 pytest tests/ -q -m network
 ```
 
-Three tests carry the `network` marker; none of them needs API credentials:
+One test carries the `network` marker; it needs no API credentials:
 
 | Test | Needs | Notes |
 |---|---|---|
-| `tests/test_translation_free.py::test_free_google_translation` | Internet | keyless Google free tier; skips itself when offline |
-| `tests/test_translation_free.py::test_parallel_vs_sequential_subtitles_translation` | Internet | same free tier, parallel vs sequential |
-| `tests/test_e2e_real_media.py::test_04_free_translation_engine_on_real_subtitles` | Internet + media fixture | also skipped when `SRT4U_E2E_MEDIA` is unset |
+| `tests/test_e2e_real_media.py::test_04_translation_engine_on_real_subtitles` | Internet + media fixture | the local Marian model downloads on first use; also skipped when `SRT4U_E2E_MEDIA` is unset |
 
-DeepL, OpenAI-compatible and Ollama endpoints are covered deterministically
-with mocked HTTP; live calls against those configurable providers are not part
-of any suite and remain a manual maintenance activity (for example through the
-`benchmark` CLI with real credentials).
+Translation is local-only since the remote providers were removed
+(2027-01-02); the provider contract, errors and retries are covered
+deterministically with registered doubles in the default suite.
 
 ### Manual workflow
 
@@ -118,16 +115,14 @@ SRT4U_E2E_MEDIA=/path/to/media python -m pytest tests/test_e2e_real_media.py -q
 The whole module is skipped when either file is missing. It exercises parsing,
 cleaning, translation, cross-format conversion, video metadata, ASS
 generation, real burn-in and the GUI flows on genuine media; one of its tests
-is network-marked (free Google translation).
+is network-marked (the Marian model downloads on first use).
 
 ## Coverage matrix
 
 | Area | Deterministic suite | Opt-in | Live/real path exercised by |
 |---|---|---|---|
 | Parsing, cleaning, QA, analytics, conversion | yes | — | default suite |
-| Translation protocol, errors, retries | yes (mocked HTTP) | — | default suite |
-| Google free tier | — | `-m network` | manual run or manual workflow |
-| DeepL / OpenAI-compatible / Ollama live calls | — | not covered | manual run with real credentials |
+| Translation protocol, errors, retries | yes (registered doubles) | — | default suite |
 | Transcription service wiring (fake backend) | yes | — | default suite |
 | Cohere provider wiring (stub binary) | yes | — | default suite |
 | Real Cohere inference | — | `SRT4U_TEST_REAL_COHERE=1` | manual run (runtime + model download) |
