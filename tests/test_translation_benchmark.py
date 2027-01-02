@@ -234,13 +234,13 @@ def test_benchmark_rejects_invalid_config():
     with pytest.raises(ValueError, match="at least one provider"):
         BenchmarkConfig(providers=[])
     with pytest.raises(ValueError, match="positive integer"):
-        BenchmarkConfig(providers=["google"], runs=0)
+        BenchmarkConfig(providers=["marian"], runs=0)
     with pytest.raises(ValueError, match="positive integer"):
-        BenchmarkConfig(providers=["google"], runs=True)
+        BenchmarkConfig(providers=["marian"], runs=True)
 
 
 def test_benchmark_rejects_empty_dataset():
-    config = BenchmarkConfig(providers=["google"])
+    config = BenchmarkConfig(providers=["marian"])
     with pytest.raises(ValueError, match="empty"):
         TranslationBenchmark(config, translation_service=_service()).run([])
     with pytest.raises(ValueError, match="empty"):

@@ -100,9 +100,7 @@ sotto descrive il Percorso A in dettaglio.
   - Sincronizzato col video player integrato (clicca un sottotitolo per andare a quel frame video).
   - Ricerca e filtro istantanei dei cue.
 - Motori di traduzione:
-  - Google Translate: livello gratuito integrato senza setup o API key.
-  - DeepL: supporto chiavi API Free e Pro.
-  - OpenAI / LLM locali: compatibile con endpoint OpenAI, Ollama e OpenRouter.
+  - Marian (locale): modelli opus-mt con inferenza CTranslate2 sul tuo computer; il modello per ogni coppia di lingue si scarica al primo uso. Nessun account, nessuna chiave API, nulla lascia la macchina.
 - Pulitore automatizzato: rimuove canali Telegram (`t.me`), URL, crediti fansub, annunci e marcatori musicali (`♪`) preservando dialoghi validi e tag di formattazione (`<i>`, `<b>`, stili ASS).
 - Convertitore di formati: conversione bidirezionale tra `.srt`, `.vtt`, `.ass` e testo puro `.txt`.
 - Elaborazione batch: coda multifile con tracciamento avanzamento per file.
@@ -195,7 +193,7 @@ per il burn-in.
 
 ## CLI headless
 
-La CLI riusa `SubtitleService` per pulire, tradurre, convertire formati ed elaborare directory in batch senza creare un'applicazione Qt. Dopo `uv sync`, esegui `uv run srt4u process`; da un checkout usa `uv run python -m application.cli process`. Preset JSON e opzioni come `--translate --source auto --target es --engine ollama` sono supportati. Vedi [docs/cli.md](docs/cli.md) per esempi, chiavi dei preset e comportamento di output.
+La CLI riusa `SubtitleService` per pulire, tradurre, convertire formati ed elaborare directory in batch senza creare un'applicazione Qt. Dopo `uv sync`, esegui `uv run srt4u process`; da un checkout usa `uv run python -m application.cli process`. Preset JSON e opzioni come `--translate --source auto --target es --engine marian` sono supportati. Vedi [docs/cli.md](docs/cli.md) per esempi, chiavi dei preset e comportamento di output.
 
 ## Analitica & QA
 
@@ -203,7 +201,7 @@ La CLI riusa `SubtitleService` per pulire, tradurre, convertire formati ed elabo
 
 ## Provider di traduzione & metriche
 
-`TranslationService` smista tramite `ProviderRegistry` a `Google`, `DeepL` o l'endpoint compatibile OpenAI (gli alias `openai`, `llm` e `ollama` condividono l'implementazione; il provider richiesto è preservato nelle metriche). Gli errori sono normalizzati (`error_type`), i retry sono opt-in e i fallback espliciti, configurabili e senza cicli. `translate_with_metrics()` restituisce `TranslationResult` con `TranslationMetrics` serializzabile in JSON; la CLI li stampa con `--stats` o `--stats-json`, ed `estimated_cost` resta `null`; nessuna tariffa inventata.
+`TranslationService` smista tramite `ProviderRegistry` a `MarianProvider`, l'unico provider di traduzione: inferenza opus-mt locale (il provider richiesto è preservato nelle metriche). Gli errori sono normalizzati (`error_type`), i retry sono opt-in e i fallback espliciti, configurabili e senza cicli. `translate_with_metrics()` restituisce `TranslationResult` con `TranslationMetrics` serializzabile in JSON; la CLI li stampa con `--stats` o `--stats-json`, ed `estimated_cost` resta `null`; nessuna tariffa inventata.
 
 `benchmark` esegue un dataset versionato contro diversi provider su N run ed esporta JSON/CSV per analisi offline (`notebooks/benchmark_analysis.ipynb` + `analysis/benchmark_analysis.py`). Le esecuzioni sono registrate in una cronologia SQLite locale (CLI `history`, pagina Cronologia, `--store` per i benchmark): solo metriche aggregate; mai testi, chiavi o media archiviati.
 
@@ -218,7 +216,7 @@ uv run --extra dev pytest tests/ -m "not network"  # nessuna rete, chiavi o mode
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # stessa suite con copertura (floor: 62%, vedi [tool.coverage.report])
 ```
 
-La suite predefinita è deterministica: nessuna rete, chiavi API, modelli di trascrizione o media. Le suite di integrazione opt-in (traduzione Google gratuita, Cohere reale, e2e con media reali) e le loro variabili d'ambiente esatte sono documentate in [docs/testing.md](docs/testing.md).
+La suite predefinita è deterministica: nessuna rete, chiavi API, modelli di trascrizione o media. Le suite di integrazione opt-in (Marian reale, Cohere reale, e2e con media reali) e le loro variabili d'ambiente esatte sono documentate in [docs/testing.md](docs/testing.md).
 
 ## Strumenti sviluppatore
 
@@ -258,7 +256,7 @@ Registra fallimenti di lettura/scrittura configurazione, errori del motore di tr
 
 ## Privacy
 
-SRT4U gira in locale. Il testo dei sottotitoli lascia la macchina solo quando parte una traduzione: va al provider scelto per quella esecuzione (Google Translate, DeepL o l'endpoint compatibile OpenAI configurato nelle Impostazioni). La trascrizione gira sul dispositivo; il suo runtime e il suo modello si scaricano al primo uso. La cronologia di esecuzione nel database SQLite locale conserva solo metriche aggregate: nessun testo dei sottotitoli, chiave API o file multimediale. L'API REST opzionale si lega a localhost per impostazione predefinita e non ha autenticazione: tienila su loopback o su una rete fidata.
+SRT4U gira in locale: traduzione e trascrizione girano sul dispositivo, e il testo dei sottotitoli non lascia mai la macchina. I loro runtime e modelli si scaricano al primo uso. La cronologia di esecuzione nel database SQLite locale conserva solo metriche aggregate: nessun testo dei sottotitoli, chiave API o file multimediale. L'API REST opzionale si lega a localhost per impostazione predefinita e non ha autenticazione: tienila su loopback o su una rete fidata.
 
 ## Licenza
 

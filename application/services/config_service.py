@@ -13,11 +13,6 @@ class ConfigService:
     """Manage persistent user configuration and credentials."""
 
     DEFAULT_CONFIG = {
-        "deepl_api_key": "",
-        "deepl_type": "free",
-        "openai_api_key": "",
-        "openai_base_url": "https://api.openai.com/v1",
-        "openai_model": "gpt-4o-mini",
         "source_lang": "auto",
         "target_lang": "es",
         "preferred_engine": "marian",

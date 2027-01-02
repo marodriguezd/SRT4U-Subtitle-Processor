@@ -257,7 +257,7 @@ def test_process_worker_cancellation_during_clean_or_parse(tmp_path, qapp):
         do_translate=False,
         target_lang="es",
         source_lang="auto",
-        engine="google",
+        engine="marian",
     )
 
     signals_emitted = []
@@ -424,11 +424,16 @@ def test_parallel_translation_cancelled_error_handling(monkeypatch):
         return [FakeFuture()]
 
     monkeypatch.setattr(concurrent.futures, "as_completed", fake_as_completed)
+    from application.services.translation_service import TranslationService
+
+    monkeypatch.setattr(
+        TranslationService, "supports_groups", lambda self, provider: False
+    )
 
     with pytest.raises(SubtitleCancelledError):
-        # A per-cue engine keeps the call on the parallel branch under test.
+        # The per-cue branch is the one under test, so groups are stubbed off.
         service.translate_subtitles(
-            items, target_language="es", engine="google", parallel=True
+            items, target_language="es", engine="marian", parallel=True
         )
 
 

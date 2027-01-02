@@ -143,7 +143,7 @@ class _SelectivelyFailingService(TranslationService):
         text,
         target_language,
         source_language="auto",
-        engine="google",
+        engine="marian",
         progress_callback=None,
     ):
         if self._delay(text):
@@ -302,7 +302,7 @@ def test_process_subtitles_forwards_cancellation(tmp_path):
             str(source),
             do_translate=True,
             target_language="es",
-            engine="google",
+            engine="marian",
             parallel=False,
             cancel_event=event,
         )
@@ -314,14 +314,14 @@ def test_process_subtitles_forwards_cancellation(tmp_path):
 def test_config_save_is_valid_json_and_0600(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     cfg = ConfigService()
-    cfg.config["openai_api_key"] = "sk-" + "A" * 300
+    cfg.config["preferred_engine"] = "x" * 300
     assert cfg.save() is True
     assert cfg.save_error is None
 
     import json
 
     with open(cfg.config_file, encoding="utf-8") as handle:
-        assert json.load(handle)["openai_api_key"] == "sk-" + "A" * 300
+        assert json.load(handle)["preferred_engine"] == "x" * 300
 
     if os.name != "nt":
         assert os.stat(cfg.config_file).st_mode & 0o777 == 0o600
@@ -332,7 +332,7 @@ def test_config_save_failure_preserves_previous_file(tmp_path, monkeypatch):
     """H4: a failure before the rename must leave the old config intact."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     cfg = ConfigService()
-    cfg.config["openai_api_key"] = "original-key"
+    cfg.config["preferred_engine"] = "original-value"
     assert cfg.save() is True
     with open(cfg.config_file, encoding="utf-8") as handle:
         before = handle.read()
@@ -345,7 +345,7 @@ def test_config_save_failure_preserves_previous_file(tmp_path, monkeypatch):
         raise OSError("simulated failure before replace")
 
     monkeypatch.setattr(atomic_module.os, "replace", boom)
-    cfg.config["openai_api_key"] = "new-key"
+    cfg.config["preferred_engine"] = "new-value"
     assert cfg.save() is False
     assert cfg.save_error == "OSError"
     with open(cfg.config_file, encoding="utf-8") as handle:
@@ -374,13 +374,13 @@ def test_corrupt_config_recovers_to_defaults_and_reports(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     cfg = ConfigService()
     with open(cfg.config_file, "w", encoding="utf-8") as handle:
-        handle.write('{"deepl_api_key": "secret", "trunc')
+        handle.write('{"preferred_engine": "marian", "trunc')
     fresh = ConfigService()
     fresh.config_file = cfg.config_file
     fresh.config = dict(ConfigService.DEFAULT_CONFIG)
     fresh.load()
     assert fresh.load_error is not None
-    assert fresh.get("deepl_api_key") == ""
+    assert fresh.get("preferred_engine") == "marian"
 
 
 # M1/M2: ASS output
@@ -826,7 +826,7 @@ class _PipelineConfigDouble:
     output_format = "srt"
     source_language = "auto"
     target_language = None
-    provider = "google"
+    provider = "marian"
     translation_enabled = False
 
 

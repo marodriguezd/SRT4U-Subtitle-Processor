@@ -3,7 +3,7 @@
 import pytest
 
 from application.services.i18n_service import get_i18n
-from application.ui.lame import LameButton, LameFrame
+from application.ui.lame import LameButton
 from application.ui.main_window import MainWindow
 from application.ui.widgets import DropZone
 
@@ -309,18 +309,6 @@ def test_completed_qa_dashboard_and_score(qtbot) -> None:
     assert window.lbl_qa_score.text().endswith("90 / 100")
 
 
-def test_settings_eye_toggle_lives_inside_the_key_field(qtbot) -> None:
-    from PyQt6.QtWidgets import QLineEdit
-
-    window = MainWindow()
-    qtbot.addWidget(window)
-    assert window.txt_deepl_key.echoMode() == QLineEdit.EchoMode.Password
-    frame = window.btn_toggle_deepl_key.parent()
-    assert isinstance(frame, LameFrame)
-    window.btn_toggle_deepl_key.click()
-    assert window.txt_deepl_key.echoMode() == QLineEdit.EchoMode.Normal
-
-
 def test_analytics_band_metrics_are_measured_not_proxied() -> None:
     from application.services.subtitle_analytics import SubtitleAnalyticsService
     from application.services.subtitle_service import SubtitleItem
@@ -385,12 +373,6 @@ def test_settings_choices_are_selectable_cards(qtbot) -> None:
     assert window.btn_theme_light.isChecked()
     assert not window.btn_theme_dark.isChecked()
     window._set_theme_mode("dark")
-    window._select_deepl_plan(True)
-    assert window.rb_deepl_pro.isChecked()
-    assert not window.rb_deepl_free.isChecked()
-    assert window.lbl_deepl_endpoint.text() == "api.deepl.com"
-    window._select_deepl_plan(False)
-    assert window.lbl_deepl_endpoint.text() == "api-free.deepl.com"
 
 
 def test_history_record_falls_back_to_elapsed_time(tmp_path) -> None:

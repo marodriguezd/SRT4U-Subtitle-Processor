@@ -103,9 +103,7 @@ ci-dessous détaille la Voie A.
   - Synchronisé avec le lecteur vidéo intégré (cliquez un sous-titre pour aller à cette image vidéo).
   - Recherche et filtrage instantanés des cues.
 - Moteurs de traduction :
-  - Google Translate : niveau gratuit intégré sans configuration ni clés API.
-  - DeepL : prise en charge des clés API Free et Pro.
-  - OpenAI / LLM locaux : compatible avec les endpoints OpenAI, Ollama et OpenRouter.
+  - Marian (local) : modèles opus-mt avec inférence CTranslate2 sur votre propre machine ; le modèle de chaque paire de langues se télécharge à la première utilisation. Aucun compte, aucune clé API, rien ne quitte la machine.
 - Nettoyeur automatisé : supprime les canaux Telegram (`t.me`), URLs, crédits fansub, pubs et marqueurs musicaux (`♪`) tout en préservant dialogues valides et tags de formatage (`<i>`, `<b>`, styles ASS).
 - Convertisseur de formats : conversion bidirectionnelle entre `.srt`, `.vtt`, `.ass` et texte brut `.txt`.
 - Traitement par lots : file d'attente multifichier avec suivi de progression par fichier.
@@ -198,7 +196,7 @@ pour le burn-in.
 
 ## CLI headless
 
-La CLI réutilise `SubtitleService` pour nettoyer, traduire, convertir les formats et traiter les répertoires par lots sans créer d'application Qt. Après `uv sync`, lancez `uv run srt4u process` ; depuis un checkout utilisez `uv run python -m application.cli process`. Les presets JSON et options comme `--translate --source auto --target es --engine ollama` sont pris en charge. Voir [docs/cli.md](docs/cli.md) pour exemples, clés de presets et comportement de sortie.
+La CLI réutilise `SubtitleService` pour nettoyer, traduire, convertir les formats et traiter les répertoires par lots sans créer d'application Qt. Après `uv sync`, lancez `uv run srt4u process` ; depuis un checkout utilisez `uv run python -m application.cli process`. Les presets JSON et options comme `--translate --source auto --target es --engine marian` sont pris en charge. Voir [docs/cli.md](docs/cli.md) pour exemples, clés de presets et comportement de sortie.
 
 ## Analytique & QA
 
@@ -206,7 +204,7 @@ La CLI réutilise `SubtitleService` pour nettoyer, traduire, convertir les forma
 
 ## Fournisseurs de traduction & métriques
 
-`TranslationService` dispatche via `ProviderRegistry` vers `Google`, `DeepL` ou l'endpoint compatible OpenAI (les alias `openai`, `llm` et `ollama` partagent l'implémentation ; le fournisseur demandé est préservé dans les métriques). Les erreurs sont normalisées (`error_type`), les retries sont opt-in et les fallbacks explicites, configurables et sans cycle. `translate_with_metrics()` retourne `TranslationResult` avec `TranslationMetrics` sérialisable en JSON ; la CLI les affiche avec `--stats` ou `--stats-json`, et `estimated_cost` reste `null`; aucun tarif inventé.
+`TranslationService` dispatche via `ProviderRegistry` vers `MarianProvider`, l'unique fournisseur de traduction : inférence opus-mt locale (le fournisseur demandé est préservé dans les métriques). Les erreurs sont normalisées (`error_type`), les retries sont opt-in et les fallbacks explicites, configurables et sans cycle. `translate_with_metrics()` retourne `TranslationResult` avec `TranslationMetrics` sérialisable en JSON ; la CLI les affiche avec `--stats` ou `--stats-json`, et `estimated_cost` reste `null`; aucun tarif inventé.
 
 `benchmark` fait tourner un jeu de données versionné contre plusieurs fournisseurs sur N runs et exporte JSON/CSV pour analyse hors ligne (`notebooks/benchmark_analysis.ipynb` + `analysis/benchmark_analysis.py`). Les exécutions sont enregistrées dans un historique SQLite local (CLI `history`, page Historique, `--store` pour les benchmarks) : métriques agrégées uniquement; ni textes, ni clés, ni médias jamais stockés.
 
@@ -221,7 +219,7 @@ uv run --extra dev pytest tests/ -m "not network"  # pas de réseau, clés ou mo
 uv run --extra dev pytest tests/ -m "not network" --cov=application --cov-report=term-missing  # même suite avec couverture (plancher : 62 %, voir [tool.coverage.report])
 ```
 
-La suite par défaut est déterministe : pas de réseau, de clés API, de modèles de transcription ni de médias. Les suites d'intégration opt-in (traduction Google gratuite, Cohere réel, e2e sur médias réels) et leurs variables d'environnement exactes sont documentées dans [docs/testing.md](docs/testing.md).
+La suite par défaut est déterministe : pas de réseau, de clés API, de modèles de transcription ni de médias. Les suites d'intégration opt-in (Marian réel, Cohere réel, e2e sur médias réels) et leurs variables d'environnement exactes sont documentées dans [docs/testing.md](docs/testing.md).
 
 ## Outils développeur
 
@@ -261,7 +259,7 @@ Il enregistre les échecs de lecture/écriture de configuration, les erreurs de 
 
 ## Confidentialité
 
-SRT4U fonctionne en local. Le texte des sous-titres ne quitte la machine que lors d'une traduction : il part vers le fournisseur choisi pour cette exécution (Google Translate, DeepL ou l'endpoint compatible OpenAI configuré dans les Réglages). La transcription s'exécute sur l'appareil ; son runtime et son modèle se téléchargent à la première utilisation. L'historique d'exécution dans la base SQLite locale ne conserve que des métriques agrégées : ni textes de sous-titres, ni clés API, ni médias. L'API REST optionnelle se lie à localhost par défaut et n'a pas d'authentification : gardez-la sur loopback ou sur un réseau de confiance.
+SRT4U fonctionne en local : la traduction et la transcription s'exécutent sur l'appareil, et le texte des sous-titres ne quitte jamais la machine. Leurs runtimes et modèles se téléchargent à la première utilisation. L'historique d'exécution dans la base SQLite locale ne conserve que des métriques agrégées : ni textes de sous-titres, ni clés API, ni médias. L'API REST optionnelle se lie à localhost par défaut et n'a pas d'authentification : gardez-la sur loopback ou sur un réseau de confiance.
 
 ## Licence
 

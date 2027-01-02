@@ -2,7 +2,7 @@
 
 import threading
 import time
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from ..logging_setup import get_logger
 from .config_service import ConfigService
@@ -35,13 +35,9 @@ class TranslationService:
         {"code": "ru", "name": "Русский (Russian)"},
     ]
 
-    # Compatibility policy: previous automatic fallbacks are now explicit/configurable.
-    DEFAULT_FALLBACKS = {
-        "deepl": ("google",),
-        "openai": ("google",),
-        "llm": ("google",),
-        "ollama": ("google",),
-    }
+    # No provider carries a default fallback; fallbacks exist only as
+    # explicit per-instance configuration.
+    DEFAULT_FALLBACKS: Dict[str, Tuple[str, ...]] = {}
 
     def __init__(
         self,
@@ -191,7 +187,7 @@ class TranslationService:
             if candidate_position:
                 fallback_used = True
                 # A fallback reroutes text to a backend the user did not
-                # choose (e.g. local Ollama); it must never be silent.
+                # choose; it must never be silent.
                 logger.warning(
                     "Translation fallback activated: requested=%s "
                     "fallback_provider=%s error_type=%s",

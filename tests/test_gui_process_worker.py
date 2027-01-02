@@ -38,7 +38,7 @@ def _worker(service, **overrides):
         "do_translate": False,
         "target_lang": "es",
         "source_lang": "en",
-        "engine": "google",
+        "engine": "marian",
     }
     params.update(overrides)
     worker = ProcessWorker(service=service, **params)
@@ -67,7 +67,7 @@ def test_success_emits_completed_with_service_result(qapp):
     assert call["do_clean"] is True
     assert call["target_language"] == "es"
     assert call["source_language"] == "en"
-    assert call["engine"] == "google"
+    assert call["engine"] == "marian"
     assert call["cancel_event"] is worker.cancel_event
 
 

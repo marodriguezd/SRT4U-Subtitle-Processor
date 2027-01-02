@@ -167,7 +167,8 @@ def fakes(monkeypatch):
     providers = {
         "fake-ok": FakeOkTranslation(),
         "fake-partial": FakePartialTranslation(),
-        "google": FakeOkTranslation(),
+        "marian": FakeOkTranslation(),
+        "backup": FakeOkTranslation(),
     }
 
     def _get(name, config_service=None):
@@ -289,7 +290,7 @@ def test_translation_fallback_used(fakes, media_file, tmp_path):
         qa_enabled=False,
         translation_enabled=True,
         target_language="en",
-        provider="openai",
+        provider="primary",
         fallback_enabled=True,
     )
     original = dict(
@@ -300,7 +301,7 @@ def test_translation_fallback_used(fakes, media_file, tmp_path):
     from application.services.translation_service import TranslationService
 
     monkey_fallbacks = dict(TranslationService.DEFAULT_FALLBACKS)
-    monkey_fallbacks["openai"] = ("google",)
+    monkey_fallbacks["primary"] = ("backup",)
     TranslationService.DEFAULT_FALLBACKS = monkey_fallbacks
     try:
         result = MediaPipeline().run(config)
@@ -308,8 +309,8 @@ def test_translation_fallback_used(fakes, media_file, tmp_path):
         TranslationService.DEFAULT_FALLBACKS = original
     assert result.success
     assert result.translation_metrics.fallback_used is True
-    assert "google" in (result.translation_metrics.providers_used or [])
-    assert result.translation_metrics.requested_provider == "openai"
+    assert "backup" in (result.translation_metrics.providers_used or [])
+    assert result.translation_metrics.requested_provider == "primary"
 
 
 def test_transcription_failure_binds_stage(fakes, media_file, tmp_path):
@@ -678,7 +679,7 @@ def test_cli_pipeline_stats_json_and_failure(fakes, tmp_path, capsys):
             "--target",
             "en",
             "--provider",
-            "google",
+            "marian",
             "--stats-json",
         ]
     )

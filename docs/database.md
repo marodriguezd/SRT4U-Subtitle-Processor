@@ -57,7 +57,7 @@ modificarla. Nunca se borran datos al migrar.
 from application.services.history_store import HistoryStore
 
 with HistoryStore() as store:
-    rows = store.recent_runs(limit=20, provider="ollama", only_fallbacks=True)
+    rows = store.recent_runs(limit=20, provider="marian", only_fallbacks=True)
     stats = store.run_stats()
     findings = store.get_findings(run_id)
 
@@ -73,7 +73,7 @@ auxiliar que nunca lanza).
 
 ```bash
 python -m application.cli history --limit 20
-python -m application.cli history --provider ollama --fallback-only
+python -m application.cli history --provider marian --fallback-only
 python -m application.cli history --errors-only --json
 python -m application.cli history --stats
 python -m application.cli benchmark ... --store

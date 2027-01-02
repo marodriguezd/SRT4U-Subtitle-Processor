@@ -10,6 +10,7 @@ from application.services.translation_providers import (
     ProviderResponse,
     TranslationProvider,
 )
+from application.services.translation_service import TranslationService
 
 SAMPLE_SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello world\n"
 
@@ -146,10 +147,10 @@ def test_translate_job_lifecycle(client, mock_provider):
 
 
 def test_translate_job_surfaces_provider_fallback_in_metrics(client, monkeypatch):
-    """Block 4a: a fallback (default ollama -> google) is visible via the API."""
+    """Block 4a: an activated fallback is visible via the API."""
 
     class FailingProvider(TranslationProvider):
-        name = "ollama"
+        name = "primary"
         model = "local-model"
 
         def translate(self, text, source_language, target_language, *, context=None):
@@ -160,29 +161,32 @@ def test_translate_job_surfaces_provider_fallback_in_metrics(client, monkeypatch
         ):
             raise RuntimeError("local backend down")
 
-    providers = {"ollama": FailingProvider(), "google": FakeProvider()}
+    providers = {"primary": FailingProvider(), "backup": FakeProvider()}
     monkeypatch.setattr(
         ProviderRegistry,
         "get",
         lambda name, config_service=None: providers[name],
+    )
+    monkeypatch.setattr(
+        TranslationService, "DEFAULT_FALLBACKS", {"primary": ("backup",)}
     )
     response = _upload(
         client,
         path="/api/v1/translate",
         source_language="en",
         target_language="es",
-        provider="ollama",
+        provider="primary",
     )
     assert response.status_code == 202
     job = _wait_job(client, response.json()["job_id"])
     assert job["status"] == "completed"
     metrics = job["result"]["metrics"]
-    assert metrics["requested_provider"] == "ollama"
-    assert metrics["provider"] == "google"
+    assert metrics["requested_provider"] == "primary"
+    assert metrics["provider"] == "backup"
     assert metrics["fallback_used"] is True
     assert metrics["fallback_notice"] == (
-        "Provider fallback used: requested 'ollama' but the translation "
-        "was provided by 'google'."
+        "Provider fallback used: requested 'primary' but the translation "
+        "was provided by 'backup'."
     )
 
 

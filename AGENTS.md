@@ -305,11 +305,9 @@ without it, the Python implementation computes the same results
 ## 7. Translation providers
 
 - `TranslationService` dispatches through `ProviderRegistry` to
-  `MarianProvider`, `GoogleProvider`, `DeepLProvider` and
-  `OpenAICompatibleProvider`;
-  `openai`/`llm`/`ollama` are aliases of the OpenAI-compatible
-  implementation, and the requested provider is preserved in the metrics.
-  Enforcement: `tests/test_translation_providers.py::test_registry_registers_aliases_and_creates_valid_provider`.
+  `MarianProvider` — the only registered translation provider — and the
+  requested provider is preserved in the metrics.
+  Enforcement: `tests/test_translation_providers.py::test_registry_registers_marian_and_creates_valid_provider`.
 - **Marian is the default provider on every surface** (P4, 2027-01-01):
   local CTranslate2 inference over one pinned opus-mt model per language
   pair, in `application/services/translation_marian.py` — the only module
@@ -330,10 +328,19 @@ without it, the Python implementation computes the same results
   the unit*. Enforcement:
   `tests/test_translation_marian.py::test_form_units_respects_sentence_ends_and_cap`
   and `tests/test_translation_marian.py::test_translate_batch_uses_the_group_path`.
-- The remote providers (Google, DeepL, OpenAI-compatible) are explicit
-  user choices only: never the default and never a fallback of Marian —
-  Marian has no fallback entry, so its failures surface as typed errors.
-  Enforcement: `tests/test_translation_marian.py::test_marian_has_no_silent_fallback`.
+- There are no remote translation providers: Google, DeepL and the
+  OpenAI-compatible provider were removed on 2027-01-02 by Miguel's
+  decision, and translation is local-only. No provider carries a
+  default fallback, so Marian's failures surface as typed errors. A
+  persisted `preferred_engine` naming a removed provider resolves to
+  Marian in the GUI (a declared benign correction, never an opaque
+  error); explicitly requesting an unregistered provider is a typed
+  configuration error (API 422). Enforcement:
+  `tests/test_guardrails.py::test_remote_translation_providers_are_not_part_of_the_product`,
+  `tests/test_translation_marian.py::test_marian_has_no_silent_fallback`,
+  `tests/test_theme_toggle_persistence.py::test_removed_engine_in_old_settings_resolves_to_marian`
+  and
+  `tests/test_deep_audit_network_gui.py::test_api_rejects_unknown_provider_with_422`.
 - The **Qwen polish layer** (P4b, 2027-01-02) is not a provider: it is
   an optional layer in `application/services/translation_polish.py`,
   off by default (`polish_enabled`), that refines the register of
@@ -357,8 +364,7 @@ without it, the Python implementation computes the same results
   `tests/test_translation_polish.py::test_polish_failure_keeps_drafts_and_declares`
   and
   `tests/test_translation_polish.py::test_polish_restores_a_source_fragment_the_draft_omitted`.
-- The Google provider is standard-library only (`urllib`, 10 s timeout).
-  `deep-translator` is **not** a dependency and must not come back.
+- `deep-translator` is **not** a dependency and must not come back.
   Enforcement: `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`
   asserts the base list carries no `deep-translator`.
 - Errors are normalized into seven `TranslationProviderError` categories
@@ -379,14 +385,6 @@ without it, the Python implementation computes the same results
 - Never invent tariffs: `estimated_cost` and token counts stay `null`
   when the provider reports no reliable data. Enforcement:
   `tests/test_translation_benchmark.py::test_benchmark_tokens_and_cost_stay_null_without_data`.
-- An API key is never forwarded across origins: a cross-origin redirect
-  drops the key header. Enforcement:
-  `tests/test_deep_audit_network_gui.py::test_cross_origin_redirect_must_not_receive_the_api_key`.
-- Provider keys in Settings are masked password fields with a show/hide
-  toggle, never plain text by default. Enforcement:
-  `tests/test_api_key_fields.py::test_api_key_fields_start_in_password_mode`
-  and `tests/test_api_key_fields.py::test_deepl_key_toggle_shows_and_hides`.
-
 ## 8. Transcription (local Cohere)
 
 - Cohere Transcribe is the only transcription engine (Whisper was removed

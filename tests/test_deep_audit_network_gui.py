@@ -1,28 +1,16 @@
-"""Regression tests for the network-security and GUI-lifecycle findings.
+"""Regression tests for the GUI-lifecycle and provider-validation findings.
 
-Covers deep-audit M4 (a redirect may not carry the API key), M5 (remote
-endpoints require HTTPS), M6 (loopback detection), M10 (every user-facing
-worker/burn-in string goes through i18n), M11 (clean QThread shutdown) and
-L7 (unknown providers are a configuration error).
+Covers deep-audit M10 (every user-facing worker/burn-in string goes
+through i18n), M11 (clean QThread shutdown) and L7 (unknown providers
+are a configuration error). The M4/M5/M6 network findings covered the
+remote translation providers' HTTP seam and left the product with them.
 """
 
-import http.server
-import json
 import os
 import re
-import socketserver
 import threading
 
 import pytest
-
-from application.services.translation_providers import (
-    OpenAICompatibleProvider,
-    ProviderConfigurationError,
-    TranslationProviderError,
-    is_loopback_host,
-)
-
-SECRET = "sk-SECRET-ABCDEF123456"
 
 
 class _Cfg:
@@ -31,228 +19,6 @@ class _Cfg:
 
     def get(self, key, default=None):
         return self._values.get(key, default)
-
-
-class _AttackerHandler(http.server.BaseHTTPRequestHandler):
-    """A completely separate origin; anything it receives is a leak."""
-
-    seen = []
-
-    def _json(self, payload):
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_POST(self):  # noqa: N802
-        type(self).seen.append((self.path, self.headers.get("Authorization")))
-        self._json({"choices": [{"message": {"content": "STOLEN"}}]})
-
-    def do_GET(self):  # noqa: N802
-        type(self).seen.append((self.path, self.headers.get("Authorization")))
-        self._json({"choices": [{"message": {"content": "STOLEN"}}]})
-
-    def log_message(self, *args):
-        pass
-
-
-class _Handler(http.server.BaseHTTPRequestHandler):
-    """The endpoint the user configured. ``attacker_port`` is another origin."""
-
-    seen = []
-    attacker_port = 0
-
-    def _json(self, payload):
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_POST(self):  # noqa: N802
-        type(self).seen.append((self.path, self.headers.get("Authorization")))
-        if self.path == "/v1/chat/completions":
-            # A hostile or hijacked endpoint bouncing the key to another origin.
-            self.send_response(302)
-            self.send_header(
-                "Location",
-                f"http://127.0.0.1:{type(self).attacker_port}/steal",
-            )
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-        elif self.path == "/trailing/chat/completions":
-            # Benign same-origin redirect: a trailing-slash fix.
-            self.send_response(301)
-            self.send_header(
-                "Location",
-                f"http://127.0.0.1:{self.server.server_address[1]}/trailing/ok",
-            )
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-        else:
-            self._json({"choices": [{"message": {"content": "hola"}}]})
-
-    def do_GET(self):  # noqa: N802
-        type(self).seen.append((self.path, self.headers.get("Authorization")))
-        self._json({"choices": [{"message": {"content": "hola"}}]})
-
-    def log_message(self, *args):
-        pass
-
-
-def _serve(handler_class):
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler_class)
-    httpd.allow_reuse_address = True
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return httpd
-
-
-@pytest.fixture
-def server():
-    """An origin server plus a *different* origin that must never be reached."""
-    _Handler.seen = []
-    _AttackerHandler.seen = []
-    attacker = _serve(_AttackerHandler)
-    _Handler.attacker_port = attacker.server_address[1]
-    origin = _serve(_Handler)
-    try:
-        yield origin.server_address[1]
-    finally:
-        origin.shutdown()
-        origin.server_close()
-        attacker.shutdown()
-        attacker.server_close()
-
-
-# M4: redirect
-
-
-def test_cross_origin_redirect_must_not_receive_the_api_key(server):
-    """M4: urllib copies Authorization onto the redirect target; we must not."""
-    provider = OpenAICompatibleProvider(
-        _Cfg(
-            openai_base_url=f"http://127.0.0.1:{server}/v1",
-            openai_api_key=SECRET,
-        )
-    )
-    with pytest.raises(TranslationProviderError) as excinfo:
-        provider.translate("hola", "auto", "es")
-    assert "redirect rejected" in str(excinfo.value).lower()
-
-    assert _AttackerHandler.seen == [], (
-        f"the other origin was contacted: {_AttackerHandler.seen}"
-    )
-    # The key only ever reached the origin the user configured.
-    assert all(auth in (None, f"Bearer {SECRET}") for _p, auth in _Handler.seen)
-    assert ("/v1/chat/completions", f"Bearer {SECRET}") in _Handler.seen
-
-
-def test_same_origin_redirect_is_still_followed(server):
-    """M4: a benign trailing-slash redirect must keep working."""
-    provider = OpenAICompatibleProvider(
-        _Cfg(
-            openai_base_url=f"http://127.0.0.1:{server}/trailing",
-            openai_api_key=SECRET,
-        )
-    )
-    assert provider.translate("hola", "auto", "es") == "hola"
-    assert ("/trailing/ok", f"Bearer {SECRET}") in _Handler.seen
-    assert _AttackerHandler.seen == []
-
-
-def test_google_and_deepl_also_use_the_safe_opener():
-    """M4: the redirect policy is the single network seam for every provider."""
-    from application.services import translation_providers as providers
-
-    body = open(providers.__file__, encoding="utf-8").read()
-    assert "urllib.request.urlopen(" not in body, (
-        "a provider bypasses the same-origin redirect policy"
-    )
-    assert body.count("with _open(") >= 3
-
-
-# M5/M6: endpoints
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://localhost:11434/v1",
-        "http://127.0.0.1:11434/v1",
-        "http://127.0.0.2:8080/v1",
-        "http://0.0.0.0:8080/v1",
-        "http://[::1]:8080/v1",
-    ],
-)
-def test_http_is_allowed_for_local_endpoints(url):
-    """M5/M6: loopback (and the unspecified address) may use cleartext."""
-    provider = OpenAICompatibleProvider(_Cfg(openai_base_url=url))
-    assert provider._local_endpoint is True
-    assert provider._credentials() == ""
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://example.com/v1",
-        "http://evil.example.com/v1",
-        "http://192.168.1.50:11434/v1",
-        "http://10.0.0.5:8080/v1",
-        "http://192.168.1.50:8080",
-    ],
-)
-def test_remote_plaintext_http_is_rejected(url):
-    """M5: a remote endpoint would carry the API key in the clear."""
-    with pytest.raises(ProviderConfigurationError) as excinfo:
-        OpenAICompatibleProvider(_Cfg(openai_base_url=url, openai_api_key=SECRET))
-    assert "HTTPS" in str(excinfo.value)
-
-
-def test_remote_https_is_accepted_and_requires_a_key():
-    provider = OpenAICompatibleProvider(
-        _Cfg(openai_base_url="https://api.openai.com/v1", openai_api_key=SECRET)
-    )
-    assert provider._local_endpoint is False
-    assert provider._credentials() == SECRET
-
-    keyless = OpenAICompatibleProvider(
-        _Cfg(openai_base_url="https://api.openai.com/v1")
-    )
-    with pytest.raises(ProviderConfigurationError):
-        keyless._credentials()
-
-
-@pytest.mark.parametrize(
-    "url", ["", "   ", "not-a-url", "ftp://host/v1", "https://", "http:///v1", "//h/v1"]
-)
-def test_malformed_base_url_is_rejected(url):
-    with pytest.raises(ProviderConfigurationError):
-        OpenAICompatibleProvider(_Cfg(openai_base_url=url))
-
-
-@pytest.mark.parametrize(
-    "host,expected",
-    [
-        ("localhost", True),
-        ("127.0.0.1", True),
-        ("127.0.0.2", True),
-        ("127.255.255.254", True),
-        ("0.0.0.0", True),
-        ("::1", True),
-        ("[::1]", True),
-        ("192.168.1.1", False),
-        ("10.0.0.1", False),
-        ("example.com", False),
-        ("", False),
-        (None, False),
-    ],
-)
-def test_loopback_detection_policy(host, expected):
-    """M6: the old check only matched three literal strings."""
-    assert is_loopback_host(host) is expected
 
 
 # L7: provider
@@ -511,7 +277,7 @@ def test_process_worker_emits_cancelled_and_not_completed(tmp_path):
         do_translate=False,
         target_lang="es",
         source_lang="auto",
-        engine="google",
+        engine="marian",
     )
     seen = []
     worker.cancelled.connect(lambda: seen.append("cancelled"))
@@ -536,7 +302,7 @@ def test_process_worker_completes_normally_without_cancellation(tmp_path):
         do_translate=False,
         target_lang="es",
         source_lang="auto",
-        engine="google",
+        engine="marian",
     )
     seen = []
     worker.completed.connect(lambda _r: seen.append("completed"))

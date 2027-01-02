@@ -201,11 +201,12 @@ def test_03_cleaning_keeps_the_real_content_intact():
     assert [it.start_ms for it in cleaned] == [it.start_ms for it in items]
 
 
-# Translation with the free engine
+# Translation with the local engine (its model downloads on first use)
 @pytest.mark.network
-def test_04_free_translation_engine_on_real_subtitles():
+def test_04_translation_engine_on_real_subtitles():
     """
-    The free engine must translate; without network it must report it cleanly.
+    The local engine must translate; without network for the first-use
+    model download it must report it cleanly.
 
     This is the only E2E point depending on the Internet, and it still covers
     both branches: with network, translated texts; without network, the original text intact and
@@ -217,7 +218,7 @@ def test_04_free_translation_engine_on_real_subtitles():
 
     subset = items[:5]
     translated = service.translate_subtitles(
-        subset, target_language="es", engine="google"
+        subset, target_language="es", engine="marian"
     )
 
     if service.last_translation_failures:
@@ -247,7 +248,7 @@ def test_05_processing_pipeline_end_to_end(tmp_path, caplog):
         do_clean=True,
         do_translate=True,
         target_language="es",
-        engine="google",
+        engine="marian",
         progress_callback=lambda step, payload: steps.append(step),
     )
 
@@ -561,7 +562,7 @@ def test_14_main_window_processes_the_real_file(qapp, tmp_path):
     # Form options
     win.cb_source_lang.setCurrentIndex(win.cb_source_lang.findData("en"))
     win.cb_target_lang.setCurrentIndex(win.cb_target_lang.findData("es"))
-    win.cb_engine.setCurrentIndex(win.cb_engine.findData("google"))
+    win.cb_engine.setCurrentIndex(win.cb_engine.findData("marian"))
 
     # Same worker launched by `_start_processing`, but without the progress modal
     worker = ProcessWorker(
@@ -764,13 +765,13 @@ def test_19_home_options_are_persisted(qapp, tmp_path):
 
     win.cb_source_lang.setCurrentIndex(win.cb_source_lang.findData("en"))
     win.cb_target_lang.setCurrentIndex(win.cb_target_lang.findData("de"))
-    win.cb_engine.setCurrentIndex(win.cb_engine.findData("google"))
+    win.cb_engine.setCurrentIndex(win.cb_engine.findData("marian"))
     win._persist_home_options()
 
     config = ConfigService()
     assert config.get("source_lang") == "en"
     assert config.get("target_lang") == "de"
-    assert config.get("preferred_engine") == "google"
+    assert config.get("preferred_engine") == "marian"
 
     # A fresh window restores the saved settings
     win2 = MainWindow()
@@ -808,6 +809,6 @@ def test_21_translation_service_reports_status_for_the_real_file():
     """The translation service stays stable with the real content."""
     service = TranslationService()
     result = service.translate_text(
-        "Okay guys, Hightail Chapter 1", "es", "auto", "google"
+        "Okay guys, Hightail Chapter 1", "es", "auto", "marian"
     )
     assert isinstance(result, str) and result.strip()

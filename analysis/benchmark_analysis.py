@@ -407,7 +407,7 @@ def data_quality(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     add(
         "missing_model",
         sum(1 for row in rows if not row.get("model")),
-        "providers without a model identifier (e.g. Google/DeepL here)",
+        "providers without a model identifier",
     )
     add(
         "missing_duration",

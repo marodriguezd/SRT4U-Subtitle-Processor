@@ -2,17 +2,16 @@
 
 **SRT4U Subtitle Processor** is a local-first desktop and headless tool to
 translate, clean, convert, analyze and burn in subtitle files. Processing
-runs on your own machine: the base install works offline except for the
-translation provider you explicitly choose, and no account or paid service
-is required — the free Google Translate tier needs no API key.
+runs on your own machine: translation is local (Marian/opus-mt, whose
+model for each language pair downloads on first use), and no account or
+paid service is required.
 
 ## What it does
 
-- **Translate** subtitles with interchangeable providers: Google Translate
-  (free tier, zero setup), DeepL (Free and Pro keys) and any
-  OpenAI-compatible endpoint (OpenAI, Ollama, OpenRouter). Errors are
-  normalized, retries are opt-in, and fallbacks are explicit — if a fallback
-  provider produces your translation, the app tells you.
+- **Translate** subtitles locally with Marian (opus-mt models, one per
+  language pair, downloaded on first use). Errors are normalized, retries
+  are opt-in, and fallbacks are explicit — if a fallback provider produces
+  your translation, the app tells you.
 - **Clean** subtitle files automatically: advertising, channel credits and
   musical markers are stripped while dialogue and formatting tags are
   preserved.
