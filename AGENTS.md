@@ -31,7 +31,7 @@ GPL-3.0-only (`LICENSE`); public description: `ABOUT.md`.
 | Release tag gate | `tools/release_check.py` |
 | CI + release pipeline | `.github/workflows/build.yml` |
 | Manual integration workflow | `.github/workflows/integration.yml` |
-| Product documentation | `docs/` (`cli`, `api`, `analytics`, `qa`, `transcription`, `pipeline`, `database`, `providers`, `benchmarking`, `benchmark_analysis`, `dependency-locking`, `testing`) |
+| Product documentation | `docs/` (`manual`, `cli`, `api`, `analytics`, `qa`, `transcription`, `pipeline`, `database`, `providers`, `benchmarking`, `benchmark_analysis`, `dependency-locking`, `testing`) |
 | Benchmark analysis layer | `analysis/` · `notebooks/` |
 
 Layout: `main.py` is the desktop entry point; `application/cli.py` is the
@@ -654,14 +654,16 @@ without it, the Python implementation computes the same results
 
 ## 14. Live state and pending items
 
-State as of 17 December 2026:
+State as of 2 January 2027:
 
-- Current version **1.1.2**, published as **pre-release**: the
-  Verdigris theme alignment (the fleet's house scheme, sampled from
-  Project Mountain's real render) over the 1.1.1 codebase. **Latest is
-  v1.1.1** (promoted 16 December 2026 after the fleet's designed
-  desktop test on the published binaries, per the 15 December
-  promotion policy).
+- Current version **1.3.0** in the tree: the audit backlog (D1–D7),
+  the desktop ASR chain (Cohere transcription, Marian translation,
+  hot words, the optional Qwen polish layer, remote translation
+  providers removed) and the two-route user manual are in; the
+  release itself is not yet published — when tagged it is born a
+  pre-release (§13) and its promotion is Miguel's act. **Latest
+  published is v1.2.0** (the sandwich release, promoted after his
+  test of the published binaries).
 - Open pull requests: none.
 
 Closed, verifiable pending list — when an item closes, it leaves this

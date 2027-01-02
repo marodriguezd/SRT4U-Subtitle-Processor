@@ -13,7 +13,7 @@
 
 Desktop app to translate, edit, clean, and convert subtitle files (`.srt`, `.vtt`, `.ass`/`.ssa`, `.txt`) with a real-time synchronized video player and direct video burn-in export.
 
-Current release: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)** (pre-release; the latest stable release is v1.1.1). See [RELEASE_NOTES.md](RELEASE_NOTES.md) for details.
+Current release: **[v1.2.0](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.2.0)** (Latest). See [RELEASE_NOTES.md](RELEASE_NOTES.md) for details.
 
 ![SRT4U Preview](assets/preview_en.png)
 
@@ -38,8 +38,8 @@ is compiled: `uv sync` and you are done.
 - **You need:** Python 3.14+ and `uv`. Nothing else.
 - **Good to know:** FFmpeg is only needed for video burn-in
   (and the video utilities); everything else works without it.
-  The optional extras (`api`, `transcription`) are only
-  installed if you need those features.
+  The optional `api` extra is only installed if you need
+  the REST API; transcription needs no extra.
 - **Best for:** trying SRT4U out, contributing, reading or
   learning from the code, and any setup where compiling is not
   an option.
@@ -55,8 +55,8 @@ same output — the engine is an optimization, never a requirement.
 - **Linux and macOS:** the engine is written in
   [Blood](https://blood-lang.org) and built from the sources in
   `engine/` with a single command (see the recipe). It currently
-  serves processing runs without translation for `.srt`, `.vtt`
-  and `.txt` files; translation runs and `.ass` files still go
+  serves processing runs without translation for `.srt`, `.vtt`,
+  `.ass` and `.txt` files; translation runs still go
   through the Python path.
 - **Windows:** the engine is a Rust twin of the Blood engine,
   held to the same contract and parity gate, and built from
@@ -86,7 +86,7 @@ section below walks through Route A in detail.
   - Dual access: Quick switcher in the top bar and persistent selection in the Settings page.
 - Video Burn-In (Hardsub Export):
   - Permanently embeds subtitles into video files (`.mp4`, `.mkv`, `.webm`, etc.).
-  - Visual customization: Font size, color (White, Yellow, Cyan), and reading boxes (Semitransparent, Solid, or Border outline).
+  - Visual customization: Font size, color (White, Yellow, Cyan), and reading boxes (Semitransparent, Solid, or None — a text border with no box).
   - Adaptive resolution rendering: Subtitles scale proportionally to video height (from 480p to 4K and vertical Reels/TikTok).
   - Automatic overlap sanitizer: Prevents overlapping subtitle timecodes from colliding on screen.
   - Real-time progress modal with encoding speed (x), elapsed time, and ETA.
@@ -104,10 +104,10 @@ section below walks through Route A in detail.
 - Local SQLite history: every execution recorded with aggregate metrics (History page, `history` CLI); no texts, keys, or media stored.
 - Local REST API (optional `[api]` extra): `/api/v1` with analyze, QA, translate/process/transcribe/pipeline jobs, history, benchmarks, OpenAPI docs; binds to localhost by default, no authentication.
 - Local Cohere transcription: audio/video → subtitles feeding analytics, QA, cleaning, translation, burn-in. The CrispASR runtime and the model are not bundled; they download once, pinned by version and SHA-256, on first use.
-- End-to-end media pipeline: `srt4u pipeline` / Pipeline page / `POST /api/v1/pipeline` chaining transcription → cleaning → analytics → QA → optional translation → final QA → export → optional burn-in, with per-stage errors and cooperative (best-effort) cancellation: queued jobs are dropped, running ones finish and their result is discarded.
+- End-to-end media pipeline: `srt4u pipeline` / Pipeline page / `POST /api/v1/pipeline` chaining transcription → cleaning → analytics → QA → optional translation → final QA → export → optional burn-in, with per-stage errors and cooperative cancellation between stages.
 - Headless CLI: Process batches, analyze subtitle metrics, and run deterministic QA with JSON/CSV exports without starting PyQt6.
 - Parallel Execution: Multi-threaded block translation to speed up large subtitle files.
-- Dark / Light Glass Theme: glass-style interface with instant theme switching.
+- Dark / Light Theme: the Verdigris house theme with instant switching between dark and light modes.
 
 ## Installation & Running
 
@@ -166,21 +166,25 @@ uv run python -m application.cli serve  # docs at http://127.0.0.1:8000/docs
 ```
 
 Architecture (GUI/CLI/API → services → providers/SQLite/FFmpeg) and per-area
-guides: [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md),
+guides: [docs/manual.md](docs/manual.md), [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md),
 [docs/transcription.md](docs/transcription.md), [docs/pipeline.md](docs/pipeline.md),
 [docs/database.md](docs/database.md).
 
 ### Pre-built Binaries
 
-The current pre-release is **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)**. GitHub Actions builds and attaches these assets for every `v*` tag:
+The current release is **[v1.2.0](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.2.0)**. GitHub Actions builds and attaches these assets for every `v*` tag:
 
 | Asset | Platform | Architecture |
 |---|---|---|
-| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
-| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
-| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
-| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **arm64 only**; will not launch on Intel Macs |
-| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/checksums.txt) | SHA-256 checksums of the assets above | — |
+| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
+| [`SRT4U-Windows-x64.msi`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Windows-x64.msi) | Windows 10/11 | x86_64 |
+| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.deb`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.deb) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.rpm`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.rpm) | Linux | x86_64 |
+| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **arm64 only**; will not launch on Intel Macs |
+| [`sbom.cdx.json`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/sbom.cdx.json) | CycloneDX SBOM | — |
+| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/checksums.txt) | SHA-256 checksums of the assets above | — |
 
 The CI builds bundle a version-pinned static FFmpeg executable, so burn-in
 works out of the box; platform runtime-library requirements still apply.

@@ -35,8 +35,8 @@ paid service is required.
 
 Three front-ends share the same core: a PyQt6 desktop application (6 UI
 languages: English, Spanish, German, Italian, French and
-Simplified Chinese, with dark/light glass themes), a headless CLI
-(`srt4u`, 8 subcommands) for batch and scripted work, and an optional local
+Simplified Chinese, with dark and light themes), a headless CLI
+(`srt4u`, 11 subcommands) for batch and scripted work, and an optional local
 REST API (`/api/v1`, OpenAPI-documented, bound to localhost by default)
 for integrations.
 
@@ -54,7 +54,7 @@ Silicon).
 
 ## Status and licence
 
-Current release: **1.2.0**. The full feature list
+Current release: **1.3.0**. The full feature list
 and installation instructions are in `README.md`, and per-area guides live
 in `docs/`.
 
