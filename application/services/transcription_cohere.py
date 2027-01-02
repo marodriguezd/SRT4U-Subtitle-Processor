@@ -1055,11 +1055,8 @@ class CohereProvider(TranscriptionProvider):
             )
             for key in (language, None)
         }
-        bias_terms = (
-            len(bias_by_language[language].split(","))
-            if bias_by_language[language]
-            else 0
-        )
+        run_bias = bias_by_language[language]
+        bias_terms = len(run_bias.split(",")) if run_bias else 0
 
         override = os.environ.get("SRT4U_COHERE_BIN")
         asset: Optional[RuntimeAsset] = None
