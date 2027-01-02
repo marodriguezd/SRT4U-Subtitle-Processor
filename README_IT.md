@@ -13,7 +13,7 @@
 
 App desktop per tradurre, modificare, pulire e convertire file di sottotitoli (`.srt`, `.vtt`, `.ass`/`.ssa`, `.txt`) con un video player sincronizzato in tempo reale ed export diretto di burn-in video.
 
-Release corrente: **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)** (prerelease; l'ultima release stabile è la v1.1.1). Vedi [RELEASE_NOTES.md](RELEASE_NOTES.md) per i dettagli.
+Release corrente: **[v1.2.0](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.2.0)** (Latest). Vedi [RELEASE_NOTES.md](RELEASE_NOTES.md) per i dettagli.
 
 ![Anteprima SRT4U](assets/preview_en.png)
 
@@ -38,9 +38,9 @@ compila nulla: `uv sync` e hai finito.
   sottotitoli calcolato dall'implementazione Python.
 - **Cosa ti serve:** Python 3.14+ e `uv`. Nient'altro.
 - **Da sapere:** FFmpeg serve solo per il burn-in video (e le
-  utilità video); tutto il resto funziona anche senza. Gli
-  extra opzionali (`api`, `transcription`) si installano
-  solo se ti servono quelle funzioni.
+  utilità video); tutto il resto funziona anche senza. L'extra
+  opzionale `api` si installa solo se ti serve l'API REST; la
+  trascrizione non richiede alcun extra.
 - **Ideale per:** provare SRT4U, contribuire, leggere il
   codice o imparare da esso, e qualsiasi ambiente in cui
   compilare non sia un'opzione.
@@ -57,9 +57,9 @@ il motore è un'ottimizzazione, mai un requisito.
 - **Linux e macOS:** il motore è scritto in
   [Blood](https://blood-lang.org) e si compila dai sorgenti in
   `engine/` con un solo comando (vedi la ricetta). Oggi serve
-  le elaborazioni senza traduzione per i file `.srt`, `.vtt` e
-  `.txt`; le elaborazioni con traduzione e i file `.ass`
-  passano ancora dal percorso Python.
+  le elaborazioni senza traduzione per i file `.srt`, `.vtt`,
+  `.ass` e `.txt`; le elaborazioni con traduzione passano
+  ancora dal percorso Python.
 - **Windows:** il motore è un gemello in Rust del motore
   Blood, vincolato allo stesso contratto e alla stessa soglia
   di parità, e si compila dai sorgenti in `engine-rs/` con un
@@ -91,7 +91,7 @@ sotto descrive il Percorso A in dettaglio.
   - Doppio accesso: selettore rapido nella barra superiore e selezione persistente nelle Impostazioni.
 - Burn-In video (export hardsub):
   - Incorpora permanentemente i sottotitoli nei file video (`.mp4`, `.mkv`, `.webm`, ecc.).
-  - Personalizzazione visiva: dimensione font, colore (bianco, giallo, ciano) e box di lettura (semitrasparenti, pieni o contorno).
+  - Personalizzazione visiva: dimensione font, colore (bianco, giallo, ciano) e box di lettura (semitrasparenti, pieni o nessuno — solo il contorno del testo, senza box).
   - Rendering a risoluzione adattiva: i sottotitoli scalano proporzionalmente all'altezza video (da 480p a 4K e Reels/TikTok verticali).
   - Sanitizer anti-sovrapposizione automatico: impedisce ai timecode sovrapposti di collidere sullo schermo.
   - Modale di avanzamento in tempo reale con velocità di codifica (x), tempo trascorso ed ETA.
@@ -109,10 +109,10 @@ sotto descrive il Percorso A in dettaglio.
 - Cronologia SQLite locale: ogni esecuzione registrata con metriche aggregate (pagina Cronologia, CLI `history`); mai testi, chiavi o media archiviati.
 - API REST locale (extra opzionale `[api]`): `/api/v1` con job di analisi, QA, traduzione/elaborazione/trascrizione/pipeline, cronologia, benchmark, docs OpenAPI; bind su localhost di default, nessuna autenticazione.
 - Trascrizione Cohere locale: audio/video → sottotitoli che alimentano analitica, QA, pulizia, traduzione, burn-in. Il runtime CrispASR e il modello non sono inclusi; si scaricano una volta, fissati per versione e SHA-256, al primo uso.
-- Pipeline media end-to-end: `srt4u pipeline` / pagina Pipeline / `POST /api/v1/pipeline` che concatena trascrizione → pulizia → analitica → QA → traduzione opzionale → QA finale → export → burn-in opzionale, con errori per fase e cancellazione cooperativa (best-effort): i job in coda sono scartati, quelli in corso finiscono e il loro risultato è scartato.
+- Pipeline media end-to-end: `srt4u pipeline` / pagina Pipeline / `POST /api/v1/pipeline` che concatena trascrizione → pulizia → analitica → QA → traduzione opzionale → QA finale → export → burn-in opzionale, con errori per fase e cancellazione cooperativa tra le fasi.
 - CLI headless: elabora batch, analizza metriche dei sottotitoli ed esegue QA deterministico con export JSON/CSV senza avviare PyQt6.
 - Esecuzione parallela: traduzione a blocchi multithread per velocizzare file di sottotitoli grandi.
-- Tema Glass scuro / chiaro: UI Glassmorphism con cambio tema istantaneo.
+- Tema scuro / chiaro (Verdigris): cambio istantaneo tra modalità scura e chiara.
 
 ## Installazione & Esecuzione
 
@@ -170,21 +170,25 @@ uv run python -m application.cli serve  # docs su http://127.0.0.1:8000/docs
 ```
 
 Architettura (GUI/CLI/API → servizi → provider/SQLite/FFmpeg) e guide
-per area: [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md),
+per area: [docs/manual.md](docs/manual.md), [docs/cli.md](docs/cli.md), [docs/api.md](docs/api.md),
 [docs/transcription.md](docs/transcription.md), [docs/pipeline.md](docs/pipeline.md),
 [docs/database.md](docs/database.md).
 
 ### Binari precompilati
 
-La prerelease corrente è **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)**. GitHub Actions compila e allega questi asset per ogni tag `v*`:
+La release corrente è **[v1.2.0](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.2.0)**. GitHub Actions compila e allega questi asset per ogni tag `v*`:
 
 | Asset | Piattaforma | Architettura |
 |---|---|---|
-| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
-| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
-| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
-| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **solo arm64**; non si avvia su Mac Intel |
-| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/checksums.txt) | Checksum SHA-256 degli asset sopra | — |
+| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
+| [`SRT4U-Windows-x64.msi`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Windows-x64.msi) | Windows 10/11 | x86_64 |
+| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.deb`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.deb) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.rpm`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.rpm) | Linux | x86_64 |
+| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-macOS.dmg) | macOS (Apple Silicon) | **solo arm64**; non si avvia su Mac Intel |
+| [`sbom.cdx.json`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/sbom.cdx.json) | SBOM CycloneDX | — |
+| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/checksums.txt) | Checksum SHA-256 degli asset sopra | — |
 
 Le build CI includono un eseguibile FFmpeg statico pinnato in versione, quindi il burn-in
 funziona out of the box; restano validi i requisiti di librerie runtime della piattaforma.

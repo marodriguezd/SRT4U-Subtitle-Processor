@@ -1,6 +1,7 @@
 # Historial local SQLite
 
-SQLite guarda el historial de ejecuciones (process, analyze, qa, benchmark)
+SQLite guarda el historial de ejecuciones (process, analyze, qa, benchmark,
+transcription, pipeline, extraction, merge, split)
 con sus métricas y hallazgos QA para consultas y análisis posterior. Es una
 capacidad auxiliar: si la BD falla, el procesamiento continúa y solo se
 registra un aviso en el log. JSON/CSV del benchmark coexisten sin cambios.

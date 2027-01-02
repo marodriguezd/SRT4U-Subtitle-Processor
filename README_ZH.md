@@ -13,7 +13,7 @@
 
 桌面应用，用于翻译、编辑、清理与转换字幕文件（`.srt`、`.vtt`、`.ass`/`.ssa`、`.txt`），带实时同步视频播放器与直接视频烧录导出。
 
-当前版本：**[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)**（预发布；最新稳定版为 v1.1.1）。详情见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+当前版本：**[v1.2.0](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.2.0)**（Latest）。详情见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
 ![SRT4U 预览](assets/preview_en.png)
 
@@ -36,8 +36,8 @@ SRT4U 是同一个应用，提供两种受支持的运行方式。两者的区�
   流水线——字幕核心由 Python 实现计算。
 - **你需要什么：** Python 3.14+ 和 `uv`。别无其他。
 - **需要知道：** FFmpeg 仅在视频烧录（及视频工具）时才需要；
-  其余功能无需它也能运行。可选附加组件（`api`、
-  `transcription`）仅在需要相应功能时才安装。
+  其余功能无需它也能运行。可选附加组件 `api` 仅在需要
+  REST API 时才安装；转写不需要任何附加组件。
 - **适合：** 试用 SRT4U、参与贡献、阅读代码或从中学习，以及
   任何无法编译的环境。
 
@@ -50,8 +50,8 @@ Python 实现会计算出相同的结果——引擎是优化手段，永远不�
 
 - **Linux 与 macOS：** 引擎用 [Blood](https://blood-lang.org)
   编写，一条命令即可从 `engine/` 中的源码构建（见配方）。目前它
-  服务于 `.srt`、`.vtt`、`.txt` 文件的无翻译处理；带翻译的处理
-  和 `.ass` 文件仍走 Python 路径。
+  服务于 `.srt`、`.vtt`、`.ass`、`.txt` 文件的无翻译处理；
+  带翻译的处理仍走 Python 路径。
 - **Windows：** 引擎是 Blood 引擎的 Rust 孪生实现，受同一契约
   与同一一致性门槛约束，一条命令即可从 `engine-rs/` 中的源码
   构建（见配方）。Windows 构建会将其打包进可执行文件，因此
@@ -77,7 +77,7 @@ Python 实现会计算出相同的结果——引擎是优化手段，永远不�
   - 双入口：顶栏快速切换器与设置页持久化选择。
 - 视频烧录（硬字幕导出）：
   - 将字幕永久嵌入视频文件（`.mp4`、`.mkv`、`.webm` 等）。
-  - 可视化定制：字号、颜色（白、黄、青）与阅读框（半透明、实心或描边）。
+  - 可视化定制：字号、颜色（白、黄、青）与阅读框（半透明、实心或无——仅文字描边、无背景框）。
   - 自适应分辨率渲染：字幕按视频高度等比缩放（从 480p 到 4K 及竖屏 Reels/TikTok）。
   - 自动重叠清理：防止重叠的字幕时间码在屏幕上碰撞。
   - 实时进度弹窗，含编码速度（x）、已用时间与 ETA。
@@ -95,10 +95,10 @@ Python 实现会计算出相同的结果——引擎是优化手段，永远不�
 - 本地 SQLite 历史：每次执行记录聚合指标（历史页、`history` CLI）；不存文本、密钥或媒体。
 - **本地 REST API**（可选 `[api]` extra）：`/api/v1`，含分析、QA、翻译/处理/转写/pipeline 任务、历史、基准、OpenAPI 文档；默认绑定 localhost，无鉴权。
 - **本地 Cohere 转写**：音频/视频 → 字幕，feeding 分析、QA、清理、翻译、烧录。CrispASR 运行时与模型不捆绑；首次使用时下载一次，按版本与 SHA-256 固定。
-- 端到端媒体流水线：`srt4u pipeline` / Pipeline 页 / `POST /api/v1/pipeline` 串联转写 → 清理 → 分析 → QA → 可选翻译 → 终检 QA → 导出 → 可选烧录，按阶段报错并协作式（尽力）取消：排队任务丢弃，运行中任务完成后丢弃其结果。
+- 端到端媒体流水线：`srt4u pipeline` / Pipeline 页 / `POST /api/v1/pipeline` 串联转写 → 清理 → 分析 → QA → 可选翻译 → 终检 QA → 导出 → 可选烧录，按阶段报错，并在阶段之间协作式取消。
 - Headless CLI：不启动 PyQt6 即可批量处理、分析字幕指标、运行确定性 QA 并导出 JSON/CSV。
 - 并行执行：多线程分块翻译，加速大字幕文件。
-- 深色 / 浅色 Glass 主题：Glassmorphism UI，主题即时切换。
+- 深色 / 浅色主题（Verdigris）：深浅模式即时切换。
 
 ## 安装与运行
 
@@ -152,21 +152,25 @@ uv run python -m application.cli serve  # 文档见 http://127.0.0.1:8000/docs
 ```
 
 架构（GUI/CLI/API → services → providers/SQLite/FFmpeg）与各领域指南：
-[docs/cli.md](docs/cli.md)、[docs/api.md](docs/api.md)、
+[docs/manual.md](docs/manual.md)、[docs/cli.md](docs/cli.md)、[docs/api.md](docs/api.md)、
 [docs/transcription.md](docs/transcription.md)、[docs/pipeline.md](docs/pipeline.md)、
 [docs/database.md](docs/database.md)。
 
 ### 预编译二进制
 
-当前预发布版为 **[v1.1.2](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.1.2)**。GitHub Actions 为每个 `v*` 标签构建并附加以下资产：
+当前版本为 **[v1.2.0](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/tag/v1.2.0)**。GitHub Actions 为每个 `v*` 标签构建并附加以下资产：
 
 | 资产 | 平台 | 架构 |
 |---|---|---|
-| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
-| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
-| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
-| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/SRT4U-macOS.dmg) | macOS（Apple Silicon） | **仅 arm64**；无法在 Intel Mac 启动 |
-| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.1.2/checksums.txt) | 上述资产的 SHA-256 校验和 | — |
+| [`SRT4U-Windows-x64.exe`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Windows-x64.exe) | Windows 10/11 | x86_64 |
+| [`SRT4U-Windows-x64.msi`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Windows-x64.msi) | Windows 10/11 | x86_64 |
+| [`SRT4U-Linux-x86_64.AppImage`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.AppImage) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.tar.gz`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.tar.gz) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.deb`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.deb) | Linux | x86_64 |
+| [`SRT4U-Linux-x86_64.rpm`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-Linux-x86_64.rpm) | Linux | x86_64 |
+| [`SRT4U-macOS.dmg`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/SRT4U-macOS.dmg) | macOS（Apple Silicon） | **仅 arm64**；无法在 Intel Mac 启动 |
+| [`sbom.cdx.json`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/sbom.cdx.json) | CycloneDX SBOM | — |
+| [`checksums.txt`](https://github.com/marodriguezd/SRT4U-Subtitle-Processor/releases/download/v1.2.0/checksums.txt) | 上述资产的 SHA-256 校验和 | — |
 
 CI 构建捆绑版本锁定的静态 FFmpeg 可执行文件，开箱即用支持烧录；平台运行时库要求仍然适用。
 源码安装（上一节）需要在 `PATH` 有可用的 FFmpeg 方可烧录。

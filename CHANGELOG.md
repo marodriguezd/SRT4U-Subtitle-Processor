@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-02
+
+### Added
+- **Local transcription (Cohere)**: Cohere Transcribe 2.0 Nano via the
+  pinned CrispASR companion binary — runtime and model download once,
+  pinned by version and SHA-256, on first use. Silence-map routing
+  with per-segment detected language, a declared backend on every
+  surface, and hot words: per-language dictionaries that bias decoding
+  and correct the transcript, with every fire recorded.
+- **Local translation (Marian)**: opus-mt models with CTranslate2
+  inference, one pinned model per language pair downloaded on first
+  use, translating in sentence units (default 3 cues, adjustable
+  1–3). An optional Qwen polish layer (off by default) refines
+  register and can restore fragments the draft omitted.
+- **Audit backlog**: retiming (shift, scale, frame-rate conversion),
+  extraction of embedded subtitle tracks, merge and split of subtitle
+  files, Studio cue-time editing and find & replace, automatic repair
+  of safe QA findings, ASS export for transcription and the pipeline,
+  and persisted theme and Home toggles.
+- **Surface parity battery**: the same input produces the same output
+  and the same declared result through the GUI, the CLI, the API and
+  the pipeline, certified permanently in the suite.
+- **Two-route user manual**: `docs/manual.md` — the fast route and
+  the detail route over the whole product.
+
+### Removed
+- **Remote translation providers**: Google, DeepL and the
+  OpenAI-compatible provider (with the `llm`/`ollama` aliases) are
+  gone; Marian is the only translation route and translation is
+  fully local. A persisted setting naming a removed provider
+  resolves to Marian.
+
+### Changed
+- **Documentation corrected**: the five audit discrepancies (burn-in
+  reading boxes, theme naming, history operations in
+  `docs/database.md`, the published-release state, and pipeline
+  cancellation semantics) now match the product in the README's six
+  languages, `ABOUT.md` and the guides.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added
