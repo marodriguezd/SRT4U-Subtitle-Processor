@@ -473,6 +473,25 @@ without it, the Python implementation computes the same results
   uploads 500 MB, enforced from `application/api/deps.py` constants and
   their route-level counterparts. Enforcement:
   `tests/test_hardening_portfolio.py::test_upload_caps_are_centralized_and_distinct`.
+- Surface parity (P6) is a permanent battery, not a one-off check: the
+  same job through the GUI, the CLI, the API and the pipeline produces
+  the same subtitle bytes and the same declared result (engine, backend,
+  languages, hot-word fires, polish state), the pipeline agrees with
+  the loose transcribe/translate routes, and every surface records the
+  same history row on the shared fields — a translation-only pipeline
+  row takes its model from the translation metrics when no
+  transcription ran. Per-run timing fields are the only allowed
+  difference. The battery drives the chain's stubs (CrispASR stand-in,
+  fake Marian runtime, stub polish server); the declared surface
+  differences are pinned in its module docstring. Enforcement:
+  `tests/test_asr_surface_parity.py::test_transcription_cli_matches_direct`,
+  `tests/test_asr_surface_parity.py::test_transcription_api_matches_direct`,
+  `tests/test_asr_surface_parity.py::test_transcription_gui_matches_direct`,
+  `tests/test_asr_surface_parity.py::test_transcription_pipeline_matches_direct`,
+  `tests/test_asr_surface_parity.py::test_translation_pipeline_matches_direct`,
+  `tests/test_asr_surface_parity.py::test_polish_api_matches_direct`
+  and
+  `tests/test_asr_surface_parity.py::test_distribution_engine_and_python_agree`.
 
 ## 9. API and security
 
