@@ -383,6 +383,23 @@ without it, the Python implementation computes the same results
   `tests/test_transcription_pre_asr.py::test_oscillation_warns_and_is_recorded`
   and
   `tests/test_transcription_pre_asr.py::test_fixed_language_disables_routing_detection`.
+- The post stage (`transcription_post.py`) owns the seams: where units
+  touch, each spoken word survives exactly once — the later unit owns
+  an overlap zone when it has words centered there, and a cross-unit
+  duplicate (same normalized text, spans overlapping by more than half
+  the shorter) keeps the copy centered inside its own unit's span. The
+  post formats digits, never recovers them: only an unambiguous
+  decimal separator is localized, thousands groups keep the engine's
+  form, the percent sign is spaced only in Spanish, and the measured
+  recognition losses stay as emitted. Segmentation breaks on sentence
+  ends, pauses over 700 ms and the 7 s / 84-char ceilings, preferring a
+  clause boundary when a ceiling forces the cut, and no cue crosses a
+  language run. Enforcement:
+  `tests/test_transcription_post.py::test_zone_ownership_later_unit_wins`,
+  `tests/test_transcription_post.py::test_duplicate_guard_drops_the_spilling_guest_copy`,
+  `tests/test_transcription_post.py::test_measured_losses_are_not_invented_back`
+  and
+  `tests/test_transcription_post.py::test_segments_never_cross_a_language_change`.
 - Upload caps are centralized and distinct: subtitle uploads 5 MB, media
   uploads 500 MB, enforced from `application/api/deps.py` constants and
   their route-level counterparts. Enforcement:

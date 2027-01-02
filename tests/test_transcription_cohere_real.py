@@ -25,6 +25,17 @@ study's battery, set ``SRT4U_TEST_EXPECT_SWITCHES`` to the number of
 language runs minus one and the rescued insert must appear in the
 transcript (covered by the WER/reference check when the reference
 contains it).
+
+The P3 post gates live in the long-form test below: point
+``SRT4U_TEST_MEDIA``/``SRT4U_TEST_REFERENCE`` at one of the long-form
+study's two videos and its reference, set ``SRT4U_TEST_LONGFORM=1`` and
+``SRT4U_TEST_MAX_WER`` to the study stitch's WER for that video (0.0482
+EN / 0.1778 ES — the routed chain must not come out worse than the
+stitch whose seam defect P3 retired). The seam density factor by the
+study's own method needs window boundaries the service result does not
+carry; in the same session it is computed with the study's analyze.py
+adapted to the recorded windows, and its result belongs in the session
+notes, not in a faked assertion here.
 """
 
 import os
@@ -121,3 +132,75 @@ def test_real_cohere_transcribes_media(tmp_path):
         f"wer={rate:.4f} (max {max_wer})"
     )
     assert rate <= max_wer
+
+
+def _cue_word_lists_from_srt(path: str) -> list:
+    """Normalized word list per cue of a reference SRT file."""
+    cues: list = []
+    current: list = []
+    for line in open(path, encoding="utf-8").read().splitlines():
+        stripped = line.strip()
+        if not stripped:
+            if current:
+                cues.append(current)
+                current = []
+            continue
+        if stripped.isdigit() or "-->" in stripped:
+            continue
+        current.extend(_normalize(stripped))
+    if current:
+        cues.append(current)
+    return cues
+
+
+def _boundary_duplicates(cues: list) -> int:
+    """Adjacent cue pairs sharing their boundary word (the seam signature)."""
+    return sum(
+        1
+        for first, second in zip(cues, cues[1:], strict=False)
+        if first and second and first[-1] == second[0]
+    )
+
+
+def test_real_cohere_longform_post_gates(tmp_path):
+    """P3 gates on a long-form study video; see the module docstring."""
+    from application.services.transcription_service import TranscriptionService
+
+    if os.environ.get("SRT4U_TEST_LONGFORM") != "1":
+        pytest.skip("long-form gates need SRT4U_TEST_LONGFORM=1")
+    media = os.environ.get("SRT4U_TEST_MEDIA", "")
+    assert media and os.path.isfile(media), "set SRT4U_TEST_MEDIA to a local file"
+    reference = os.environ.get("SRT4U_TEST_REFERENCE", "")
+    assert reference and os.path.isfile(reference), (
+        "set SRT4U_TEST_REFERENCE to the study reference SRT"
+    )
+    result = TranscriptionService().transcribe_file(
+        media,
+        provider_name="cohere",
+        language=os.environ.get("SRT4U_TEST_LANGUAGE", "auto"),
+        device=os.environ.get("SRT4U_TEST_DEVICE", "auto"),
+    )
+    assert result.success
+    assert result.segments, "no segments transcribed"
+    assert result.metadata.get("backend"), "the run must declare its backend"
+    reference_words = _reference_words(reference)
+    hypothesis_words = _normalize(" ".join(segment.text for segment in result.segments))
+    rate = _wer(reference_words, hypothesis_words)
+    max_wer = float(os.environ.get("SRT4U_TEST_MAX_WER", "0.08"))
+    ratio = len(hypothesis_words) / len(reference_words)
+    reference_cues = _cue_word_lists_from_srt(reference)
+    hypothesis_cues = [_normalize(segment.text) for segment in result.segments]
+    reference_dups = _boundary_duplicates(reference_cues)
+    hypothesis_dups = _boundary_duplicates(hypothesis_cues)
+    print(
+        f"\nbackend={result.metadata['backend']} segments={len(result.segments)} "
+        f"wer={rate:.4f} (max {max_wer}) word_ratio={ratio:.3f} "
+        f"boundary_dups={hypothesis_dups} (reference {reference_dups})"
+    )
+    assert rate <= max_wer
+    # Global word balance: the shipped rule measured 0.984 EN / 1.017 ES
+    # on the study material; a duplication regression leaves this band.
+    assert 0.95 <= ratio <= 1.05
+    # Seam tripwire: boundary-word duplications beyond the reference's
+    # own natural rate mean the touches are double-keeping words again.
+    assert hypothesis_dups <= reference_dups + 2
