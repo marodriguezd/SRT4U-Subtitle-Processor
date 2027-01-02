@@ -564,8 +564,8 @@ class QwenPolishService:
         root = polish_dir(self.config_service) / "runtime" / asset.variant
         installed = self._installed_binary(root, asset)
         if installed is not None:
-            lib_dir = root / "cudart"
-            return installed, lib_dir if lib_dir.is_dir() else None
+            cudart_dir = root / "cudart"
+            return installed, cudart_dir if cudart_dir.is_dir() else None
         root.mkdir(parents=True, exist_ok=True)
         archive = root / asset.filename
         logger.info(
