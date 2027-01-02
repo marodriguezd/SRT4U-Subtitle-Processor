@@ -79,8 +79,8 @@ async def pipeline(
         Optional[str], Form(description="Target language")
     ] = None,  # noqa: B008
     provider: Annotated[
-        str, Form(description="google, deepl, openai, ollama, llm")
-    ] = "google",  # noqa: B008
+        str, Form(description="marian, google, deepl, openai, ollama, llm")
+    ] = "marian",  # noqa: B008
     max_retries: Annotated[int, Form(description="Retry attempts")] = 0,  # noqa: B008
     no_fallback: Annotated[bool, Form(description="Disable fallback")] = False,  # noqa: B008
     output_format: Annotated[str, Form(description="srt, vtt or ass")] = "srt",  # noqa: B008

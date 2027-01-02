@@ -14,6 +14,7 @@ SubtitleService / GUI / CLI
    TranslationService
           ↓
    ProviderRegistry
+     ├── MarianProvider (local, el default)
      ├── GoogleProvider
      ├── DeepLProvider
      └── OpenAICompatibleProvider (openai, llm, ollama)
@@ -22,6 +23,20 @@ SubtitleService / GUI / CLI
 Google usa su integración HTTP propia con `urllib` (timeout de 10 s); la antigua vía opcional `deep-translator` se retiró porque la librería lleva sin mantenimiento desde 2023 y no admite timeout. DeepL mantiene endpoints free/pro, códigos de idioma existentes y cabecera de autenticación. OpenAI, Ollama y endpoints compatibles comparten la implementación HTTP; el endpoint base, modelo y clave continúan configurándose mediante las claves existentes `openai_base_url`, `openai_model` y `openai_api_key`. El prompt, `temperature=0.2`, ruta `/chat/completions` y parámetros anteriores se mantienen. El campo de contexto forma parte del contrato para futuros proveedores; ningún prompt cambia por pasar contexto ahora.
 
 `ollama` y `llm` son alias del endpoint compatible, no implementaciones duplicadas. La resolución tiene una única fuente de verdad: `ProviderRegistry` (`register("openai", OpenAICompatibleProvider, aliases=("llm", "ollama"))`). La CLI pasa el identificador tal cual al servicio, que conserva `requested_provider` (`"ollama"`, `"llm"` u `"openai"`) en las métricas aunque la implementación HTTP sea la misma; así el futuro benchmark distingue la intención del usuario. GUI sigue enviando su selección existente. Agregar un nuevo proveedor requiere implementar `TranslationProvider` y registrarlo una vez.
+
+## Marian: el provider local por defecto
+
+Desde P4 (2027-01-01), **Marian es el provider por defecto en todas las superficies** (GUI, CLI, API y pipeline). Es traducción local con CTranslate2 sobre modelos opus-mt de Helsinki-NLP, un modelo por par de idiomas, y vive en `application/services/translation_marian.py` — el único módulo que importa `ctranslate2`/`sentencepiece` (extra `[translation]` de `pyproject.toml`, que las builds empaquetadas instalan).
+
+**Entrega de modelos.** Los modelos no se empaquetan: cada par se descarga en el primer uso, con el mismo patrón que Cohere — revisión fijada y SHA-256 fijado por fichero (`model.bin`, `config.json`, `shared_vocabulary.json` o `shared_vocabulary.txt` según el par, `source.spm`, `target.spm`), anuncio previo al usuario (evento `downloading` con progreso) y aceptación de la caché solo si el marcador `install.json`, los tamaños y un re-hash de `model.bin` coinciden. El directorio es `SRT4U_MARIAN_DIR` si está definido; si no, `<directorio de configuración>/marian`, un subdirectorio por par. Un cambio de revisión o de hash en el catálogo **es** un cambio de motor.
+
+**Catálogo y frontera.** 24 pares dirigidos con conversión CTranslate2 verificada mecánicamente (repo, revisión y hashes reales): en→{es,de,fr,it,zh,ru}, es→{en,de,fr,it,ru}, de→{en,es,fr,it}, fr→{en,es,de,ru}, it→en, ja→en, ko→en, zh→en, ru→en (~150–173 MB por par). Fuera de ese conjunto no existe conversión verificable y Marian responde con un error de configuración que nombra los pares soportados; esos pares quedan en manos de los providers remotos si el usuario los elige. El idioma origen `auto` no es válido para Marian (no detecta idioma): el pipeline lo resuelve antes con el idioma detectado por la transcripción, y en traducción suelta el error lo dice explícitamente. Origen y destino iguales tras normalizar devuelven el texto intacto, sin descargar nada.
+
+**Unidad de traducción.** Marian no traduce cue a cue: agrupa cues consecutivos en **unidades de frases** de hasta `marian_unit_size` cues (clave de configuración, 1–3, editable en Ajustes y con `--marian-unit` en la CLI) sin cruzar un final de frase, traduce la unidad como una sola cadena y reparte el resultado entre los cues de forma proporcional. Si el reparto dejara un cue vacío, la unidad se retraduce cue a cue. La medición M-2 (P4, 2027-01-01, CPU int8 en la VM, método chrF del estudio) fijó el default: sobre el corpus TED2020 con entrada alineada por frases, las tres unidades dan chrF 68,30 (las unidades nunca cruzan un final de frase, así que la entrada alineada no las distingue; ese 68,30 reproduce el 68,23 del estudio medido en CUDA float16). Sobre la entrada con forma de subtítulos reales — las mismas 309 frases troceadas en 944 cues de ~8 palabras con cortes a mitad de frase — la unidad manda: **unidad 1 → 63,93; unidad 2 → 66,36; unidad 3 → 67,32**, con tiempos prácticamente empatados (27,0 / 24,6 / 24,4 s). El default medido es **3**.
+
+**Dispositivo declarado.** En cada carga, el log declara el dispositivo y el tipo de cómputo efectivos (CUDA float16 si hay GPU CUDA; CPU int8 en caso contrario) — el mismo principio que el backend declarado de Cohere: nada de degradación silenciosa.
+
+**Sin fallback.** Marian no tiene entrada en `DEFAULT_FALLBACKS`: si falla, el error tipado se ve. Los providers remotos son alternativas que el usuario elige explícitamente; nunca el default ni un fallback silencioso de Marian.
 
 ## Crear y registrar un provider
 

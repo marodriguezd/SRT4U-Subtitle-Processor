@@ -77,6 +77,31 @@ Without the opt-in switch the test is skipped, never passed. The first
 execution of this check is pending the measurement session on the reference
 laptop (piece P0 of the ASR chain).
 
+## Real Marian inference (opt-in)
+
+Prerequisites: the `[translation]` extra installed, a sentence-aligned
+source/reference text pair (one sentence per line, like the TED2020 sample
+of the translation study), and network access for the one-time download
+of the pinned model pair (~160 MB for EN→ES). The test drives the real
+`MarianProvider` over the sample and asserts the study's chrF floor.
+
+```bash
+SRT4U_TEST_REAL_MARIAN=1 SRT4U_TEST_MARIAN_SOURCE=/path/sample.en.txt \
+  SRT4U_TEST_MARIAN_REFERENCE=/path/sample.es.txt \
+  python -m pytest tests/test_translation_marian_real.py -q -s
+```
+
+Environment variables:
+
+- `SRT4U_TEST_REAL_MARIAN=1` — required opt-in switch.
+- `SRT4U_TEST_MARIAN_SOURCE` / `SRT4U_TEST_MARIAN_REFERENCE` — the aligned
+  sample pair (source EN, reference ES).
+- `SRT4U_TEST_MARIAN_MIN_CHRF` — chrF floor, default `65.0` (the desktop
+  translation study measured 68.23 for EN→ES cue by cue; the floor leaves
+  room for CPU quantization differences).
+
+Without the opt-in switch the test is skipped, never passed.
+
 ## Real-media end-to-end (opt-in)
 
 Prerequisites: the external `ffmpeg` and `ffprobe` executables on `PATH`
@@ -106,5 +131,7 @@ is network-marked (free Google translation).
 | Transcription service wiring (fake backend) | yes | — | default suite |
 | Cohere provider wiring (stub binary) | yes | — | default suite |
 | Real Cohere inference | — | `SRT4U_TEST_REAL_COHERE=1` | manual run (runtime + model download) |
+| Marian provider wiring (fake runtime) | yes | — | default suite |
+| Real Marian inference | — | `SRT4U_TEST_REAL_MARIAN=1` | manual run (model download) |
 | Real media pipeline + burn-in | — | `SRT4U_E2E_MEDIA` | manual run (media fixture) |
 | Windows/Linux/macOS packaging + launch smoke | CI builds | — | `Build & Release Multiplatform` |

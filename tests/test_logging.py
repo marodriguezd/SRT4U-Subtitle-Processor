@@ -169,7 +169,9 @@ def test_translation_failures_are_counted_and_logged(tmp_path, monkeypatch, capl
         SubtitleItem(index=2, start_ms=1000, end_ms=2000, text="World"),
     ]
     caplog.set_level(logging.WARNING, logger="srt4u")
-    service.translate_subtitles(items, target_language="es")
+    # The stub replaces the per-cue seam (translate_text); pin a per-cue
+    # engine so the grouped Marian path does not bypass it.
+    service.translate_subtitles(items, target_language="es", engine="google")
     assert service.last_translation_failures == 2
     assert "could not translate cue" in caplog.text
 
@@ -180,6 +182,7 @@ def test_translation_failures_are_counted_and_logged(tmp_path, monkeypatch, capl
         do_clean=False,
         do_translate=True,
         target_language="es",
+        engine="google",
     )
     assert result.stats.translation_failures == 2
     assert "Incomplete translation" in caplog.text
@@ -194,7 +197,9 @@ def test_translation_exceptions_are_logged(tmp_path, monkeypatch, caplog):
     items = [SubtitleItem(index=1, start_ms=0, end_ms=1000, text="Hello")]
 
     caplog.set_level(logging.WARNING, logger="srt4u")
-    translated = service.translate_subtitles(items, target_language="es")
+    translated = service.translate_subtitles(
+        items, target_language="es", engine="google"
+    )
 
     assert translated[0].text == "Hello"
     assert service.last_translation_failures == 1

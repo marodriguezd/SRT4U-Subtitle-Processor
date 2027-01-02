@@ -110,7 +110,7 @@ class PipelineConfig:
     translation_enabled: bool = False
     source_language: str = "auto"
     target_language: Optional[str] = None
-    provider: str = "google"
+    provider: str = "marian"
     max_retries: int = 0
     fallback_enabled: bool = True
     output_format: str = "srt"
@@ -605,11 +605,18 @@ class MediaPipeline:
                 raise TranscriptionCancelledError("pipeline cancelled")
             emit(STAGE_TRANSLATE, payload)
 
+        # An "auto" source resolves to the transcription's detected
+        # language: local Marian cannot detect it on its own.
+        source_language = config.source_language
+        if source_language.strip().casefold() == "auto":
+            transcription = result.transcription_result
+            if transcription is not None and transcription.language:
+                source_language = transcription.language
         try:
             translated = worker.translate_subtitles(
                 items=items,
                 target_language=config.target_language or "",
-                source_language=config.source_language,
+                source_language=source_language,
                 engine=config.provider,
                 parallel=False,
                 progress_callback=_progress,

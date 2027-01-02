@@ -249,16 +249,22 @@ without it, the Python implementation computes the same results
   CrispASR companion binary, not a Python dependency, and FastAPI may not
   leak into the base list. Enforcement:
   `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`.
+- The `[translation]` extra declares the local Marian runtime:
+  `ctranslate2>=4.9.5,<5` and `sentencepiece>=0.2.3,<0.3`. It is the one
+  sanctioned home of CTranslate2 (see §7); the base install stays free
+  of it. Enforcement:
+  `tests/test_guardrails.py::test_faster_whisper_is_not_part_of_the_product`.
 - `uv.lock` is the pinned, hashed record (format version 1, SHA-256 per
   artifact) of every direct dependency — base, all extras and the `build`
   group, all platforms. Enforcement:
   `tests/test_coherence.py::test_lockfile_exists_and_pins_match_pyproject_ranges`.
 - CI installs from the lockfile, never from ranges:
-  `uv sync --locked --extra api --extra dev`. Enforcement:
+  `uv sync --locked --extra api --extra dev --extra translation`. Enforcement:
   `tests/test_coherence.py::test_ci_test_job_installs_from_the_lockfile_not_ranges`.
 - The three build jobs install the lock plus the pinned `build` group
   (`pyinstaller==6.22.3`, `pillow==13.0.0`) with
-  `uv sync --locked --no-dev --group build`; build tools are never runtime
+  `uv sync --locked --no-dev --group build --extra translation`, so the
+  packaged app carries the Marian runtime; build tools are never runtime
   dependencies. Enforcement:
   `tests/test_coherence.py::test_ci_build_jobs_install_from_lockfile_with_pinned_build_tools`.
 - The declared PyQt6 bounds are verified: job "Compatibility (minimum
@@ -299,10 +305,35 @@ without it, the Python implementation computes the same results
 ## 7. Translation providers
 
 - `TranslationService` dispatches through `ProviderRegistry` to
-  `GoogleProvider`, `DeepLProvider` and `OpenAICompatibleProvider`;
+  `MarianProvider`, `GoogleProvider`, `DeepLProvider` and
+  `OpenAICompatibleProvider`;
   `openai`/`llm`/`ollama` are aliases of the OpenAI-compatible
   implementation, and the requested provider is preserved in the metrics.
   Enforcement: `tests/test_translation_providers.py::test_registry_registers_aliases_and_creates_valid_provider`.
+- **Marian is the default provider on every surface** (P4, 2027-01-01):
+  local CTranslate2 inference over one pinned opus-mt model per language
+  pair, in `application/services/translation_marian.py` — the only module
+  that may import `ctranslate2` or `sentencepiece`. Models are never
+  bundled: each pair downloads on first use at a pinned revision with a
+  pinned SHA-256 per file, after telling the user, and a cached pair is
+  only accepted when the marker, the sizes and a re-hash of `model.bin`
+  all match. Enforcement:
+  `tests/test_translation_marian.py::test_marian_catalogue_is_complete_and_well_formed`,
+  `tests/test_translation_marian.py::test_marian_acquisition_verifies_hash_and_caches`
+  and `tests/test_translation_marian.py::test_marian_cache_rejects_a_corrupted_model`.
+- Marian translates **sentence units**: consecutive cues are grouped up
+  to `marian_unit_size` (1–3, configurable in Settings; the default is
+  the size measured best on the TED2020 EN→ES corpus, recorded in
+  `docs/providers.md`) without crossing a sentence end, translated as
+  one string, and split back over the cues; a unit that cannot be split
+  without emptying a cue falls back to cue-by-cue translation *inside
+  the unit*. Enforcement:
+  `tests/test_translation_marian.py::test_form_units_respects_sentence_ends_and_cap`
+  and `tests/test_translation_marian.py::test_translate_batch_uses_the_group_path`.
+- The remote providers (Google, DeepL, OpenAI-compatible) are explicit
+  user choices only: never the default and never a fallback of Marian —
+  Marian has no fallback entry, so its failures surface as typed errors.
+  Enforcement: `tests/test_translation_marian.py::test_marian_has_no_silent_fallback`.
 - The Google provider is standard-library only (`urllib`, 10 s timeout).
   `deep-translator` is **not** a dependency and must not come back.
   Enforcement: `tests/test_coherence.py::test_install_contract_base_has_desktop_stack`
@@ -338,7 +369,8 @@ without it, the Python implementation computes the same results
 - Cohere Transcribe is the only transcription engine (Whisper was removed
   in P1b, 2027-01-01) and it is never a Python dependency: the engine is
   the CrispASR companion binary, and no product module imports
-  `faster_whisper` or `ctranslate2`. Enforcement:
+  `faster_whisper`. (CTranslate2 returned in P4 as the *translation*
+  runtime, confined to `translation_marian.py` — see §7.) Enforcement:
   `tests/test_guardrails.py::test_faster_whisper_is_not_part_of_the_product`
   and `tests/test_transcription.py::test_registry_has_cohere_and_rejects_unknown`.
 - The runtime and the model are never bundled. The catalogue is the single

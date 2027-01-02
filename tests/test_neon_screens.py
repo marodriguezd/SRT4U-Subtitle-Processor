@@ -275,8 +275,8 @@ def test_pipeline_combos_carry_codes_not_raw_values(qtbot) -> None:
     qtbot.addWidget(window)
     assert window.cb_pipeline_model.currentData() == "cohere-transcribe-2-nano"
     assert window.cb_pipeline_model.currentText() != "cohere-transcribe-2-nano"
-    assert window.cb_pipeline_provider.currentData() == "google"
-    assert window.cb_pipeline_provider.currentText() == "Google Translate"
+    assert window.cb_pipeline_provider.currentData() == "marian"
+    assert window.cb_pipeline_provider.currentText() == "Marian (local)"
     assert window.cb_pipeline_format.currentData() == "srt"
 
 

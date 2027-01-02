@@ -426,7 +426,10 @@ def test_parallel_translation_cancelled_error_handling(monkeypatch):
     monkeypatch.setattr(concurrent.futures, "as_completed", fake_as_completed)
 
     with pytest.raises(SubtitleCancelledError):
-        service.translate_subtitles(items, target_language="es", parallel=True)
+        # A per-cue engine keeps the call on the parallel branch under test.
+        service.translate_subtitles(
+            items, target_language="es", engine="google", parallel=True
+        )
 
 
 def test_subtitle_analytics_ignores_none_subtitle_index_for_rule_violations():

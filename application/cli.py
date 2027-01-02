@@ -105,6 +105,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="translation engine configured in SRT4U (Ollama/OpenRouter use OpenAI-compatible endpoint)",
     )
     process.add_argument(
+        "--marian-unit",
+        type=int,
+        choices=(1, 2, 3),
+        default=None,
+        help="Marian sentence-unit size in cues (1-3; default: configured)",
+    )
+    process.add_argument(
         "--format",
         dest="target_format",
         choices=("srt", "vtt", "ass", "ssa", "txt"),
@@ -214,8 +221,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     benchmark.add_argument(
         "--providers",
-        default="google",
-        help="comma-separated provider names (e.g. google,deepl,ollama)",
+        default="marian",
+        help="comma-separated provider names (e.g. marian,google,deepl,ollama)",
     )
     benchmark.add_argument(
         "--source", dest="source_language", default="en", help="source language code"
@@ -529,9 +536,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     pipeline.add_argument(
         "--provider",
-        default="google",
+        default="marian",
         choices=TRANSLATION_PROVIDERS,
-        help="translation provider (default: google)",
+        help="translation provider (default: marian)",
+    )
+    pipeline.add_argument(
+        "--marian-unit",
+        type=int,
+        choices=(1, 2, 3),
+        default=None,
+        help="Marian sentence-unit size in cues (1-3; default: configured)",
     )
     pipeline.add_argument(
         "--max-retries",
@@ -650,7 +664,7 @@ def _resolve_options(
     options.setdefault("clean", False)
     options.setdefault("translate", False)
     options.setdefault("source_language", "auto")
-    options.setdefault("engine", "google")
+    options.setdefault("engine", "marian")
     options.setdefault("parallel", True)
     if options.get("translate") and not options.get("target_language"):
         parser.error("--target is required when --translate is enabled")
@@ -826,6 +840,11 @@ def _process(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             parser.error("several files would produce the same output path")
 
     service = SubtitleService()
+    if getattr(args, "marian_unit", None) is not None:
+        # In-memory only: the flag scopes this run, never the saved settings.
+        service.translation_service.config_service.config["marian_unit_size"] = (
+            args.marian_unit
+        )
     failed = 0
     translation_failures = 0
     for source in sources:
@@ -1800,8 +1819,15 @@ def _run_pipeline(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
             if count:
                 print(f"... transcription: {count} segments", file=sys.stderr)
 
+    pipeline_service = MediaPipeline()
+    if getattr(args, "marian_unit", None) is not None:
+        from .services.config_service import ConfigService
+
+        run_config = ConfigService()
+        run_config.config["marian_unit_size"] = args.marian_unit
+        pipeline_service = MediaPipeline(config_service=run_config)
     try:
-        result = MediaPipeline().run(config, progress_callback=_progress)
+        result = pipeline_service.run(config, progress_callback=_progress)
     except Exception as exc:  # noqa: BLE001
         print(
             f"ERROR: could not complete the pipeline ({type(exc).__name__})",

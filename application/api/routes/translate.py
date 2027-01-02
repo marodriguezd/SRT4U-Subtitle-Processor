@@ -86,8 +86,8 @@ async def translate(
     source_language: Annotated[str, Form(description="Source language code")] = "auto",  # noqa: B008
     target_language: Annotated[str, Form(description="Target language code")] = "es",  # noqa: B008
     provider: Annotated[
-        str, Form(description="google, deepl, openai, ollama, llm")
-    ] = "google",  # noqa: B008
+        str, Form(description="marian, google, deepl, openai, ollama, llm")
+    ] = "marian",  # noqa: B008
     max_retries: Annotated[
         int, Form(description="Retry attempts on transient errors")
     ] = 0,  # noqa: B008
@@ -183,8 +183,8 @@ async def process(
         Optional[str], Form(description="Target language code")
     ] = None,  # noqa: B008
     provider: Annotated[
-        str, Form(description="google, deepl, openai, ollama, llm")
-    ] = "google",  # noqa: B008
+        str, Form(description="marian, google, deepl, openai, ollama, llm")
+    ] = "marian",  # noqa: B008
     target_format: Annotated[
         Optional[str], Form(description="srt, vtt, ass, ssa, txt")
     ] = None,  # noqa: B008

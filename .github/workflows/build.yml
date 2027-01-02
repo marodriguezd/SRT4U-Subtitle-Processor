@@ -66,7 +66,7 @@ jobs:
           # pyproject.toml instead of the lock, resolving them with uv too.
           # `.[api]` is mandatory: three test modules import fastapi at module
           # level, so without it collection fails and no build or release runs.
-          uv sync --locked --extra api --extra dev
+          uv sync --locked --extra api --extra dev --extra translation
 
       - name: Install Blood 0.0.25
         shell: bash
@@ -299,7 +299,7 @@ jobs:
           # Base stack from uv.lock; PyInstaller + Pillow come from the
           # [dependency-groups] build group, pinned in pyproject.toml and
           # hash-locked in uv.lock (see docs/dependency-locking.md).
-          uv sync --locked --no-dev --group build
+          uv sync --locked --no-dev --group build --extra translation
 
       - name: Build the Rust engine
         # The windows-latest image ships the Rust toolchain (Cargo/Rust
@@ -460,7 +460,7 @@ jobs:
         run: |
           # Base stack from uv.lock; PyInstaller + Pillow from the build
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
-          uv sync --locked --no-dev --group build
+          uv sync --locked --no-dev --group build --extra translation
 
       - name: Install Clang 18 for the Blood engine
         shell: bash
@@ -611,7 +611,7 @@ jobs:
         run: |
           # Base stack from uv.lock; PyInstaller + Pillow from the build
           # group, pinned in pyproject.toml (see docs/dependency-locking.md).
-          uv sync --locked --no-dev --group build
+          uv sync --locked --no-dev --group build --extra translation
 
       - name: Install Blood 0.0.25
         shell: bash
